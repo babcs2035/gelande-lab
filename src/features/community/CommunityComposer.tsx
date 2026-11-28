@@ -1033,6 +1033,23 @@ export function CommunityComposer({
     if (saved) close();
     else setConfirmClose(true);
   };
+  // モーダル（Dialog）として開いているとき、Esc は Dialog 側の閉じ処理で
+  // 下書き保存をスキップしてしまう。capture で先回りして requestClose へ回す。
+  // 確認ダイアログ・写真ライトボックスが開いていれば、それぞれが Esc を
+  // 処理するためここで握らない。
+  const requestCloseRef = useRef(requestClose);
+  requestCloseRef.current = requestClose;
+  useEffect(() => {
+    if (!embedded) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || confirmClose || photoPreview) return;
+      event.stopPropagation();
+      event.preventDefault();
+      void requestCloseRef.current();
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [embedded, confirmClose, photoPreview]);
   const header = (title: string, onBack?: () => void) => (
     <PanelHeader
       title={title}

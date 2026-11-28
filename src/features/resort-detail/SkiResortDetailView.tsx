@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { z } from "zod";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { CommunityComposer } from "@/features/community/CommunityComposer";
 import { CommunityFeed } from "@/features/community/CommunityFeed";
 import { CommunityMapPreview } from "@/features/community/CommunityMapPreview";
@@ -1130,31 +1131,6 @@ export const SkiResortDetailView = ({
       </Portal>
     );
 
-  if (composer && isSidePanel)
-    return (
-      <Portal>
-        <div
-          className={cn(
-            "fixed inset-0 z-[420] flex justify-end pointer-events-none",
-            isSidePanel && isDesktopMapExpanded && "p-3",
-          )}
-        >
-          <AnimatedPanel
-            visible
-            rootClassName="h-full w-full md:w-auto"
-            contentClassName={cn(
-              "@container/resort-detail relative flex h-full min-h-0 w-full flex-col overflow-hidden border border-gray-200 bg-white pointer-events-auto shadow-2xl md:w-[var(--desktop-detail-panel-width)]",
-              isSidePanel &&
-                isDesktopMapExpanded &&
-                "md:w-[min(400px,40vw)] rounded-xl",
-            )}
-          >
-            {composer}
-          </AnimatedPanel>
-        </div>
-      </Portal>
-    );
-
   return (
     <>
       {shouldRenderDesktopPanel && (
@@ -1191,6 +1167,34 @@ export const SkiResortDetailView = ({
             </AnimatedPanel>
           </div>
         </Portal>
+      )}
+      {/* 投稿作成は右メニューの上に重ねたモーダル（ダイアログ）として出す。
+          右メニューは非にせず常時マウントし、地図は全て見える状態を保つ。
+          位置選択は背後の地図を長押しで行うため、overlay は pointer-events-none
+          で地図への操作を透過し、modal={false} で背景のスクロールロック・フォーカス
+          閉じ込めを効かせない。閉じる操作は composer 内の×（下書き保存フロー）が
+          正しく、Esc も composer 側で capture して同じフローへ回す。 */}
+      {composer && isSidePanel && (
+        <Dialog
+          open
+          modal={false}
+          onOpenChange={next => {
+            if (!next) closeComposer();
+          }}
+        >
+          <DialogContent
+            showCloseButton={false}
+            overlayClassName="pointer-events-none bg-black/20 backdrop-blur-none z-[430]"
+            className={cn(
+              // 幅は右メニューと同じ var を使い、base の sm:max-w-sm（384px）の
+              // 上限を sm:max-w-none で外して右メニューと揃える。
+              "@container/resort-detail top-3 right-3 bottom-3 left-auto z-[431] flex w-[var(--desktop-detail-panel-width)] max-w-none sm:max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-xl border p-0 shadow-2xl",
+              isDesktopMapExpanded && "w-[min(400px,40vw)]",
+            )}
+          >
+            {composer}
+          </DialogContent>
+        </Dialog>
       )}
       {!isSidePanel && shouldRenderMobilePanel && (
         <div
