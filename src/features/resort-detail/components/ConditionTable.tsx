@@ -65,12 +65,12 @@ export function ConditionTable({
       containerClassName="@container/conditions isolate rounded-lg"
       className="text-left"
     >
-      <TableHeader className="bg-muted/60">
+      <TableHeader className="bg-muted">
         <TableRow>
           {showLocation && (
             <TableHead
               scope="col"
-              className="sticky left-0 z-10 whitespace-nowrap bg-muted/60 px-2 py-1.5 font-medium shadow-[1px_0_0_0_var(--color-border)] will-change-transform md:@min-[28rem]/conditions:py-2"
+              className="sticky left-0 z-10 whitespace-nowrap bg-muted px-2 py-1.5 font-medium shadow-[1px_0_0_0_var(--color-border)] will-change-transform md:@min-[28rem]/conditions:py-2"
             >
               地点
             </TableHead>
@@ -89,7 +89,7 @@ export function ConditionTable({
       {points.map(point => (
         <TableBody
           key={point.name}
-          className="even:bg-muted/20 border-b border-border last:border-b-0"
+          className="even:bg-muted border-b border-border last:border-b-0"
         >
           <TableRow>
             {showLocation && (

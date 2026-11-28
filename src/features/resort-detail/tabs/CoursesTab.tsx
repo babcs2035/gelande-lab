@@ -451,12 +451,10 @@ export const CoursesTab = ({
           <span className="inline-flex items-center leading-none">— 不明</span>
         </div>
         <Table
-          // 縦にもスクロールする 2D 領域にする：sticky top-0 のヘッダーと
-          // sticky left-0 の先頭列が機能する。max-h は「戻るバーの下から
-          // 下端 padding（フローティングアクション分）を引いたビューポート下端」
-          // の空きより小さく取り、最下部スクロールでヘッダーが戻るバーの後ろに
-          // 隠れないようにする（offset はリゾートヘッダー＋タブ＋戻るバー分）。
-          containerClassName="isolate max-h-[calc(100dvh-240px-var(--floating-actions-space,0px))] overflow-y-auto rounded-lg border-border"
+          // 縦スクロールは右メニュー（親）のスクロール領域に任せる。
+          // max-h を設けないことでテーブル自体の縦スクロール（二重スクロール）を避け、
+          // 横スクロールのみをこのコンテナで行う。
+          containerClassName="isolate rounded-lg border-border"
           containerProps={{
             role: "region",
             "aria-label": "コース一覧・横スクロール",
@@ -480,7 +478,7 @@ export const CoursesTab = ({
                   key={label}
                   scope="col"
                   aria-sort={ariaSort(sort, label)}
-                  className={`${label === "状況" ? "px-1 py-2" : tableCellPadding} sticky top-0 z-10 bg-muted/70 text-left whitespace-nowrap ${label === "状況" ? `left-0 z-30 ${statusColumnWidth}` : label === "コース名" ? `${nameColumnOffset} z-30 min-w-24` : ""}`}
+                  className={`${label === "状況" ? "px-1 py-2" : tableCellPadding} sticky top-0 z-10 bg-muted text-left whitespace-nowrap ${label === "状況" ? `left-0 z-30 ${statusColumnWidth}` : label === "コース名" ? `${nameColumnOffset} z-30 min-w-24` : ""}`}
                 >
                   {!isSortable(label) ? (
                     label
