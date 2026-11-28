@@ -63,10 +63,26 @@ async function readArtifactHtml(
   }
 }
 
-/** 強調表示だけを行う。ページ自身のスクリプトはCSPで動かない。 */
+// <base> の href に埋め込む値を HTML エスケープする。& を先頭に置かないと
+// &quot; 等のエンティティが二重にエスケープされる。
+const escapeHtmlAttribute = (value: string) =>
+  value
+    .replaceAll("&", "&amp;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+
+/**
+ * 強調表示だけを行う。ページ自身のスクリプトはCSPで動かない。
+ * selector はクエリパラメータ（ユーザー入力）なので、インラインスクリプトに
+ * 埋め込む際 </script> による閉じタグ突破を防ぐため < と > を < / > に
+ * エスケープする。JS 文字列として解釈される値自体は変わらない。
+ */
 const highlightScript = (selector: string | null) => `
 (() => {
-  const selector = ${JSON.stringify(selector)};
+  const selector = ${JSON.stringify(selector)
+    .replaceAll("<", "\\u003c")
+    .replaceAll(">", "\\u003e")};
   if (!selector) return;
   let nodes = [];
   try { nodes = [...document.querySelectorAll(selector)]; } catch {}
@@ -109,13 +125,20 @@ export async function GET(
 
   const nonce = randomBytes(16).toString("base64");
   const head = [
-    base.success ? `<base href="${base.data.replaceAll('"', "&quot;")}">` : "",
+    base.success ? `<base href="${escapeHtmlAttribute(base.data)}">` : "",
     `<script nonce="${nonce}">document.addEventListener("DOMContentLoaded",()=>{${highlightScript(selector)}});</script>`,
   ].join("");
-  const body = html
-    .replace(/<script\b[\s\S]*?<\/script>/giu, "")
-    .replace(/<meta\b[^>]*http-equiv=["']?refresh[^>]*>/giu, "")
-    .replace(/<base\b[^>]*>/giu, "");
+  // 単一パスでは <scri<script>pt> のような入れ子や </script > のような空白付き
+  // 閉じタグが残り得るため、文字列が変化しなくなるまで繰り返し除去する。
+  let body = html;
+  let previous = body;
+  do {
+    previous = body;
+    body = body
+      .replace(/<script\b[\s\S]*?<\/script\s*>/giu, "")
+      .replace(/<meta\b[^>]*http-equiv=["']?refresh[^>]*>/giu, "")
+      .replace(/<base\b[^>]*>/giu, "");
+  } while (body !== previous);
   const withHead = /<head\b[^>]*>/iu.test(body)
     ? body.replace(/<head\b[^>]*>/iu, match => `${match}${head}`)
     : `${head}${body}`;
