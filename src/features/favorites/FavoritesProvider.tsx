@@ -465,31 +465,14 @@ function FavoritesState({
             title="アカウント"
             onClose={() => setAccountOpen(false)}
           />
-          <div className="grid max-h-[calc(100dvh-7rem)] gap-3 overflow-y-auto p-4">
-            <DialogDescription className="break-words text-sm md:text-sm">
+          <div className="grid max-h-[calc(100dvh-7rem)] gap-4 overflow-y-auto p-4">
+            <DialogDescription className="break-words text-sm font-semibold md:text-sm">
               {session?.user?.name}
               <br />
-              {session?.user?.email}
+              <span className="text-xs font-normal text-gray-500">
+                {session?.user?.email}
+              </span>
             </DialogDescription>
-            <CommunityNotificationsLink
-              onOpen={view => {
-                setAccountOpen(false);
-                setCommunitySuspended(false);
-                setEditingPost(null);
-                setCommunityKey(key => key + 1);
-                setCommunityView(view);
-              }}
-            />
-            <Button
-              variant="outline"
-              className="h-12 w-full text-sm font-semibold text-gray-800"
-              onClick={() => {
-                setAccountOpen(false);
-                setSkiTracksOpen(true);
-              }}
-            >
-              SkiTracksの滑走履歴をアップロード
-            </Button>
             {needsCommunityName && (
               <section className="space-y-2 rounded-lg border border-sky-200 bg-sky-50 p-3">
                 <h3 className="font-semibold">
@@ -547,16 +530,47 @@ function FavoritesState({
                 )}
               </section>
             )}
-            <Button
-              variant="outline"
-              className="h-12 w-full text-sm font-semibold text-gray-800"
-              onClick={() => {
-                setAccountOpen(false);
-                logout();
-              }}
-            >
-              ログアウト
-            </Button>
+            <section className="space-y-2">
+              <h3 className="text-xs font-semibold tracking-wide text-gray-500">
+                コミュニティ
+              </h3>
+              <CommunityNotificationsLink
+                onOpen={view => {
+                  setAccountOpen(false);
+                  setCommunitySuspended(false);
+                  setEditingPost(null);
+                  setCommunityKey(key => key + 1);
+                  setCommunityView(view);
+                }}
+              />
+            </section>
+            <section className="space-y-2">
+              <h3 className="text-xs font-semibold tracking-wide text-gray-500">
+                その他
+              </h3>
+              <Button
+                variant="outline"
+                className="h-12 w-full text-sm font-semibold text-gray-800"
+                onClick={() => {
+                  setAccountOpen(false);
+                  setSkiTracksOpen(true);
+                }}
+              >
+                SkiTracksの滑走履歴をアップロード
+              </Button>
+            </section>
+            <section className="border-t border-gray-200 pt-3">
+              <Button
+                variant="outline"
+                className="h-12 w-full text-sm font-semibold text-red-700"
+                onClick={() => {
+                  setAccountOpen(false);
+                  logout();
+                }}
+              >
+                ログアウト
+              </Button>
+            </section>
           </div>
         </DialogContent>
       </Dialog>
