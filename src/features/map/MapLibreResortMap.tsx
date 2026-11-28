@@ -409,27 +409,16 @@ function MapLibreResortMapContent({
     },
     [onCourseColorModeChange, setPersistedCourseColorMode],
   );
-  // 詳細地図は単色を維持する（背景を抑制してコースを際立たせる）。
-  // それ以外はグローバルな保存値を使う。
-  const mapDisplaySettings = controlledMapDisplaySettings ?? {
-    ...persistedMapDisplaySettings,
-    monochrome: isDetailMap || persistedMapDisplaySettings.monochrome,
-  };
+  // 白黒/カラーはホーム・詳細・比較の全地図でグローバルな保存値を共有し、
+  // 詳細地図でも設定ダイアログから切り替え可能にする。
+  const mapDisplaySettings =
+    controlledMapDisplaySettings ?? persistedMapDisplaySettings;
   const setMapDisplaySettings = useCallback(
     (settings: MapDisplaySettings) => {
-      // 詳細地図では monochrome が強制されるので、保存はユーザーの設定（前回値）を維持する
-      const monochrome = isDetailMap
-        ? persistedMapDisplaySettings.monochrome
-        : settings.monochrome;
-      setPersistedMapDisplaySettings({ ...settings, monochrome });
+      setPersistedMapDisplaySettings(settings);
       onMapDisplaySettingsChange?.(settings);
     },
-    [
-      onMapDisplaySettingsChange,
-      setPersistedMapDisplaySettings,
-      persistedMapDisplaySettings,
-      isDetailMap,
-    ],
+    [onMapDisplaySettingsChange, setPersistedMapDisplaySettings],
   );
   const showOpenOnly = controlledShowOpenOnly ?? persistedShowOpenOnly;
   const setShowOpenOnly = useCallback(
