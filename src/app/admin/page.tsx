@@ -48,7 +48,7 @@ export default async function AdminDashboardPage() {
           link => actor.role === "admin" || link.href !== "/admin/crawl",
         ).map(link => (
           <Link key={link.href} href={link.href} className="block h-full">
-            <Card className="shadow-lg transition-all duration-200 h-full border-gray-200 hover:border-gray-300 hover:-translate-y-0.5">
+            <Card className="shadow-lg transition-colors duration-200 h-full border-gray-200 hover:border-gray-300">
               <CardContent className="p-4 flex items-center">
                 <CardTitle className="text-sm font-medium text-gray-700">
                   {link.label}

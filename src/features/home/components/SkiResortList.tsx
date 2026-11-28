@@ -608,7 +608,7 @@ const SkiResortListItem = memo(
             }
             handleSelect();
           }}
-          className="w-full cursor-pointer text-left transition-all duration-200 ease-in-out border-b border-gray-100 md:border md:rounded-xl md:border-gray-200 md:bg-white md:px-4 md:py-2.5 md:shadow-sm hover:md:border-blue-600 hover:md:shadow-md hover:md:-translate-y-0.5 focus-visible:outline-none focus-visible:border-blue-600 focus-visible:ring-2 focus-visible:ring-blue-600/10"
+          className="w-full cursor-pointer text-left transition-colors duration-200 ease-in-out border-b border-gray-100 md:border md:rounded-xl md:border-gray-200 md:bg-white md:px-4 md:py-2.5 md:shadow-sm hover:md:border-blue-600 focus-visible:outline-none focus-visible:border-blue-600 focus-visible:ring-2 focus-visible:ring-blue-600/10"
         >
           <div className="flex min-w-0 flex-col gap-y-0.5 py-1 md:py-1">
             <p className="min-w-0 break-words font-bold text-base leading-tight text-gray-900 font-heading">

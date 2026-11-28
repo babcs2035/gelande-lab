@@ -22,7 +22,7 @@ export const StatCard = ({
   <Card
     className={`h-full overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm${
       interactive
-        ? " transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-600 hover:shadow-md"
+        ? " transition-colors duration-200 hover:border-blue-600"
         : ""
     }`}
   >

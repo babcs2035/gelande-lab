@@ -875,7 +875,7 @@ export function ReviewEditWorkspace({
                   onClick={() => openWarning(warning)}
                 >
                   <Card>
-                    <CardContent className="w-full p-4 md:p-5 border-orange-300 hover:border-orange-500 hover:shadow-md">
+                    <CardContent className="w-full p-4 md:p-5 border-orange-300 hover:border-orange-500">
                       <div className="flex items-start gap-3">
                         <AlertTriangle size={19} color="#c2410c" />
                         <div className="flex-1">
