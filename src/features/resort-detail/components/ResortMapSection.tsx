@@ -9,12 +9,7 @@ import { Button } from "@/components/ui/button";
 import { ResortFinalizedMap } from "@/features/map/components/ResortFinalizedMap";
 import { usePersistentMapSettings } from "@/features/map/hooks/usePersistentMapSettings";
 import { useMapSession } from "@/features/map/session/MapSessionProvider";
-import {
-  mapSessionKey,
-  mapSessionSchema,
-  readStorage,
-  writeStorage,
-} from "@/features/map/session/storage";
+import { readStorage, writeStorage } from "@/features/map/session/storage";
 import type {
   CourseColorMode,
   ElevationProfileMapPoint,
@@ -209,17 +204,11 @@ export const ResortMapSection = ({
   };
   const sessionEnabled = useMapSession() !== null;
   // セッションには viewport（地図の位置）だけ保存する。表示設定はグローバルな
-  // localStorage（usePersistentMapSettings）が担当するため、ここでは読み書きしない。
-  // 比較ビューは制御プロップで共有設定を持つため、セッション書き込みはしない。
-  const sessionKey = `${mapSessionKey(resortId)}:expanded`;
-  useEffect(() => {
-    if (!sessionEnabled || controlledShowOpenOnly !== undefined) return;
-    const existing = readStorage(sessionKey, mapSessionSchema);
-    writeStorage(sessionKey, {
-      version: 1,
-      viewport: existing?.viewport ?? null,
-    });
-  }, [sessionEnabled, sessionKey, controlledShowOpenOnly]);
+  // localStorage（usePersistentMapSettings）が担当する。viewport の書き込みは
+  // 地図本体（MapLibreResortMap）の moveend 等で担当するため、ここでは
+  // 初期化・上書きをしない（マウント時に viewport: null を書くと地図の
+  // 保存より先に走って位置を失う）。非推奨フィールドは mapSessionSchema が
+  // 読み捨てするため、ここでのクリーンアップは不要。
   const expandedKey = `rusutsu:expanded:v1:${resortId}`;
   const [isExpanded, setExpanded] = useState(false);
   useEffect(() => {
