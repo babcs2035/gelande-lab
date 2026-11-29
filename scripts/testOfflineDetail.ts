@@ -271,9 +271,15 @@ try {
   );
   await context.setOffline(true);
   await page.getByRole("tab", { name: "ゲレンデ", exact: true }).click();
-  await page.getByRole("button", { name: "詳細", exact: true }).first().click();
+  // コース一覧は畳み込みセクション内（デフォルトで閉じている）。
+  // 見出し（<summary>、名前に「コース」を含む）を押して開く。
   await page
-    .getByRole("button", { name: /の詳細$/ })
+    .getByRole("button", { name: /コース/ })
+    .first()
+    .click();
+  // コース名ボタンは地図上で選択する（selectedFeature をセッションに保存する）
+  await page
+    .getByRole("button", { name: /を地図で選択$/ })
     .first()
     .click();
   await page.waitForFunction(() => {
