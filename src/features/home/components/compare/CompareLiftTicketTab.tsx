@@ -5,6 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { TicketPlanCard } from "@/features/lift-ticket/components/TicketPlanCard";
 import { useTicketPlans } from "@/features/lift-ticket/components/useTicketPlans";
 import type { LiftTicketSearchInput } from "@/features/lift-ticket/types";
+import { getResortLabelName } from "@/lib/resortAliases";
 import { LoadingSpinner } from "@/shared/components/LoadingSpinner";
 import { CompareResortDetailButton } from "./CompareResortNameCell";
 import { COMPARE_CARD_GRID_CLASS } from "./constants";
@@ -37,8 +38,12 @@ export const CompareLiftTicketTab = ({
             <Card key={resort.id}>
               <CardContent className="p-4">
                 <div className="mb-3 flex min-w-0 items-center gap-2">
-                  <p className="min-w-0 font-semibold break-words text-gray-900 font-heading">
-                    {resort.nameJa}
+                  <p className="min-w-0 text-sm leading-tight font-bold break-words text-gray-900 font-heading">
+                    {getResortLabelName(
+                      resort.id,
+                      resort.nameJa,
+                      resort.shortName,
+                    )}
                   </p>
                   {onSelectResort && (
                     <CompareResortDetailButton

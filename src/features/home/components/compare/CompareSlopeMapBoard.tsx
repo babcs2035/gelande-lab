@@ -30,6 +30,7 @@ import {
 import { createLiftStatusSummary } from "@/features/resort-detail/utils/liftStatusSummary";
 import type { CourseStatusSummary } from "@/lib/courseStatusSummary";
 import {
+  getResortLabelName,
   getResortSearchName,
   getResortSearchWordName,
 } from "@/lib/resortAliases";
@@ -660,7 +661,7 @@ const SlopeMapCardShell = ({
       <div className="flex min-w-0 items-center gap-2">
         {/* 名前は省略しない。どのスキー場の地図かが分からなくなるため */}
         <p className="min-w-0 text-sm leading-tight font-bold break-words text-gray-900 font-heading">
-          {resort.nameJa}
+          {getResortLabelName(resort.id, resort.nameJa, resort.shortName)}
         </p>
         {onSelectResort && (
           <CompareResortDetailButton

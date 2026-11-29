@@ -129,7 +129,7 @@ const ResortCard = ({
     <section
       // 出典は詳細の営業状況と同じ大きさにする（SourceLine compact は
       // overview コンテナの幅で縮むので、カードにも同じ名前を付ける）
-      className="@container/overview flex min-w-0 flex-col gap-2 rounded-xl border border-gray-200 bg-white p-2.5"
+      className="@container/overview flex min-w-0 flex-col gap-2 rounded-xl border border-gray-200 bg-white p-2.5 shadow-sm"
     >
       {/* 1 行目: 名前（所在地）・詳細。 */}
       <div className="flex min-w-0 items-center gap-2">

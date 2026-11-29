@@ -203,7 +203,7 @@ export function CompareDataTab({
               >
                 {item.loading ? (
                   <div className="space-y-1">
-                    <p className="text-sm font-bold text-slate-900">
+                    <p className="text-sm leading-tight font-bold break-words text-gray-900 font-heading">
                       {item.name}
                     </p>
                     <div className="relative min-h-36 rounded bg-gray-50">
