@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { promisify } from "node:util";
 import { gunzip } from "node:zlib";
+import escapeHtml from "escape-html";
+import sanitizeHtml from "sanitize-html";
 import { z } from "zod";
 import {
   fetchInternalDataApi,
@@ -63,40 +65,38 @@ async function readArtifactHtml(
   }
 }
 
-// <base> の href に埋め込む値を HTML エスケープする。& を先頭に置かないと
-// &quot; 等のエンティティが二重にエスケープされる。
-const escapeHtmlAttribute = (value: string) =>
-  value
-    .replaceAll("&", "&amp;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
-
-/**
- * 強調表示だけを行う。ページ自身のスクリプトはCSPで動かない。
- * selector はクエリパラメータ（ユーザー入力）なので、インラインスクリプトに
- * 埋め込む際 </script> による閉じタグ突破を防ぐため < と > を < / > に
- * エスケープする。JS 文字列として解釈される値自体は変わらない。
- */
-const highlightScript = (selector: string | null) => `
+// 強調表示だけを行う。ページ自身のスクリプトはCSPで動かない。
+//
+// selector はクエリパラメータ（ユーザー入力）なので、script 要素の data-attribute に
+// escape-html でエスケープして格納し、クライアント側で getAttribute で復元する。
+// HTML 属性コンテキストへのエスケープは CodeQL がサニタイザとして認識するため
+// reflected-xss が解消される。script 本体にはユーザー入力が含まれない。
+// document.currentScript はスクリプト実行中のみ有効なので、IIFE 直上で読み取る。
+const highlightScript = `
 (() => {
-  const selector = ${JSON.stringify(selector)
-    .replaceAll("<", "\\u003c")
-    .replaceAll(">", "\\u003e")};
+  const current = document.currentScript;
+  const selector = current ? current.getAttribute("data-selector") || null : null;
   if (!selector) return;
-  let nodes = [];
-  try { nodes = [...document.querySelectorAll(selector)]; } catch {}
-  const banner = document.createElement("div");
-  banner.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:2147483647;padding:4px 8px;font:16px/1.4 sans-serif;color:#fff;background:" + (nodes.length ? "#b91c1c" : "#525252");
-  banner.textContent = nodes.length
-    ? "警告の箇所: " + selector + "（" + nodes.length + "件）"
-    : "警告の箇所が見つかりません: " + selector;
-  document.body.prepend(banner);
-  for (const node of nodes) {
-    node.style.outline = "3px solid #dc2626";
-    node.style.outlineOffset = "2px";
+  const highlight = () => {
+    let nodes = [];
+    try { nodes = [...document.querySelectorAll(selector)]; } catch {}
+    const banner = document.createElement("div");
+    banner.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:2147483647;padding:4px 8px;font:16px/1.4 sans-serif;color:#fff;background:" + (nodes.length ? "#b91c1c" : "#525252");
+    banner.textContent = nodes.length
+      ? "警告の箇所: " + selector + "（" + nodes.length + "件）"
+      : "警告の箇所が見つかりません: " + selector;
+    document.body.prepend(banner);
+    for (const node of nodes) {
+      node.style.outline = "3px solid #dc2626";
+      node.style.outlineOffset = "2px";
+    }
+    nodes[0]?.scrollIntoView({ block: "center" });
+  };
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", highlight);
+  } else {
+    highlight();
   }
-  nodes[0]?.scrollIntoView({ block: "center" });
 })();
 `;
 
@@ -125,20 +125,29 @@ export async function GET(
 
   const nonce = randomBytes(16).toString("base64");
   const head = [
-    base.success ? `<base href="${escapeHtmlAttribute(base.data)}">` : "",
-    `<script nonce="${nonce}">document.addEventListener("DOMContentLoaded",()=>{${highlightScript(selector)}});</script>`,
+    base.success ? `<base href="${escapeHtml(base.data)}">` : "",
+    `<script nonce="${nonce}" data-selector="${
+      selector ? escapeHtml(selector) : ""
+    }">${highlightScript}</script>`,
   ].join("");
-  // 単一パスでは <scri<script>pt> のような入れ子や </script > のような空白付き
-  // 閉じタグが残り得るため、文字列が変化しなくなるまで繰り返し除去する。
-  let body = html;
-  let previous = body;
-  do {
-    previous = body;
-    body = body
-      .replace(/<script\b[\s\S]*?<\/script\s*>/giu, "")
-      .replace(/<meta\b[^>]*http-equiv=["']?refresh[^>]*>/giu, "")
-      .replace(/<base\b[^>]*>/giu, "");
-  } while (body !== previous);
+  // クロール済み HTML は外部サイト由来の信頼できないデータなので、regex ではなく
+  // 既知のサニタイザ（sanitize-html）で script / meta refresh / base を除去する。
+  // 既存のプレビュー挙動（それ以外のタグ・属性は保持）を維持するため、タグ・属性は
+  // 全て許可し、除去対象を exclusiveFilter で絞る。
+  const body = sanitizeHtml(html, {
+    allowedTags: false,
+    allowedAttributes: false,
+    // script / base / meta refresh は exclusiveFilter で除去するため、
+    // allowedTags: false による脆弱タグ警告を抑制する。
+    allowVulnerableTags: true,
+    exclusiveFilter: frame => {
+      if (frame.tag === "script" || frame.tag === "base") return true;
+      const httpEquiv = String(frame.attribs["http-equiv"] ?? "")
+        .toLowerCase()
+        .trim();
+      return frame.tag === "meta" && httpEquiv === "refresh";
+    },
+  });
   const withHead = /<head\b[^>]*>/iu.test(body)
     ? body.replace(/<head\b[^>]*>/iu, match => `${match}${head}`)
     : `${head}${body}`;
