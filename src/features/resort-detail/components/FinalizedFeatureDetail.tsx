@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, List } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CommunityFeed } from "@/features/community/CommunityFeed";
 import type { ElevationProfileMapPoint } from "@/features/map/types";
@@ -36,7 +36,6 @@ export const FinalizedFeatureDetail = ({
   onSelectedElevationProfilePointChange,
   onClose,
   onBack,
-  onOpenList,
 }: {
   resortId?: string;
   /** 表示中のスキー場の地図データ。コース比較の地図に使い回す */
@@ -59,12 +58,9 @@ export const FinalizedFeatureDetail = ({
   onClose: () => void;
   /** 指定すると「×」の代わりに左に「←」を出し、選ぶ前の画面へ戻る */
   onBack?: () => void;
-  /** 一覧へ戻る導線。地図の下に出す形（× で一覧へ戻る）では渡さない */
-  onOpenList?: () => void;
 }) => {
   if (!courseGroup && !lift) return null;
 
-  const isCourse = Boolean(courseGroup);
   const title = courseGroup?.displayName ?? lift?.name ?? "";
 
   return (
@@ -101,17 +97,6 @@ export const FinalizedFeatureDetail = ({
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          {onOpenList && (
-            <Button
-              type="button"
-              variant="outline"
-              className="h-7 gap-1 px-2 text-xs font-semibold text-gray-700 md:h-8 md:px-2.5"
-              onClick={onOpenList}
-            >
-              <List size={14} />
-              {isCourse ? "コース一覧" : "リフト一覧"}
-            </Button>
-          )}
           {/* 「←」を出すときは「×」を出さず、戻り先を一つに絞る */}
           {!onBack && (
             <PanelCloseButton label="選択を解除する" onClose={onClose} />

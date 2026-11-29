@@ -104,6 +104,7 @@ export const LiftsTab = ({
   finalizedMapData,
   selectedFinalizedFeature,
   onSelectedFinalizedFeatureChange,
+  hideStatusTable = false,
 }: {
   resort: Resort;
   finalizedMapData: FinalizedResortMapData | null;
@@ -111,6 +112,8 @@ export const LiftsTab = ({
   onSelectedFinalizedFeatureChange: (
     feature: SelectedMapFeature | null,
   ) => void;
+  /** 営業状況の要約行を非表示にする（畳み込みの見出しに出す場合） */
+  hideStatusTable?: boolean;
 }) => {
   const [filter, setFilter] = useScreenState(
     `rusutsu:detail:v1:${resort.id}:LiftsTab:filter`,
@@ -313,32 +316,34 @@ export const LiftsTab = ({
     setSort(nextTableSort(sort, key, isNumericColumn(key) ? "desc" : "asc"));
   return (
     <div className="space-y-3">
-      <CourseStatusTable
-        inline
-        kind="lift"
-        summary={liftStatus}
-        unavailable={!hasSource}
-        observedTime={
-          hasSource ? (
-            <ObservationTimes
-              align="left"
-              entries={[{ label: "リフト", time: section?.observedAt }]}
-            />
-          ) : undefined
-        }
-        source={
-          hasSource ? (
-            <SourceLine
-              compact
-              label="リフト"
-              showLabel={false}
-              showFetched={false}
-              urls={section?.sourceUrls}
-              updates={liftStatus?.updates}
-            />
-          ) : undefined
-        }
-      />
+      {!hideStatusTable && (
+        <CourseStatusTable
+          inline
+          kind="lift"
+          summary={liftStatus}
+          unavailable={!hasSource}
+          observedTime={
+            hasSource ? (
+              <ObservationTimes
+                align="left"
+                entries={[{ label: "リフト", time: section?.observedAt }]}
+              />
+            ) : undefined
+          }
+          source={
+            hasSource ? (
+              <SourceLine
+                compact
+                label="リフト"
+                showLabel={false}
+                showFetched={false}
+                urls={section?.sourceUrls}
+                updates={liftStatus?.updates}
+              />
+            ) : undefined
+          }
+        />
+      )}
       <LiftStatusChart rows={chartRows} unavailable={!hasSource} />
       <section className="@container/lift-list">
         <div className="flex items-center justify-between gap-2">

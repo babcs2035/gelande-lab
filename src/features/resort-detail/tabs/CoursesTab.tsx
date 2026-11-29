@@ -178,6 +178,7 @@ export const CoursesTab = ({
   finalizedMapData,
   selectedFinalizedFeature,
   onSelectedFinalizedFeatureChange,
+  hideStatusTable = false,
 }: {
   resort: Resort;
   finalizedMapData: FinalizedResortMapData | null;
@@ -185,6 +186,8 @@ export const CoursesTab = ({
   onSelectedFinalizedFeatureChange: (
     feature: SelectedMapFeature | null,
   ) => void;
+  /** 営業状況の要約行を非表示にする（畳み込みの見出しに出す場合） */
+  hideStatusTable?: boolean;
 }) => {
   const [filter, setFilter] = useScreenState(
     `rusutsu:detail:v1:${resort.id}:CoursesTab:filter`,
@@ -361,42 +364,46 @@ export const CoursesTab = ({
   };
   return (
     <div className="space-y-3">
-      <div className="space-y-1">
-        <CourseStatusTable
-          inline
-          summary={courseStatus}
-          unavailable={!hasSource}
-          observedTime={
-            hasSource ? (
-              <ObservationTimes
-                align="left"
-                entries={[
-                  {
-                    label: "コース",
-                    time: courseStatus?.observedAt ?? section?.observedAt,
-                  },
-                ]}
-              />
-            ) : undefined
-          }
-          source={
-            hasSource ? (
-              <SourceLine
-                compact
-                label="コース"
-                showLabel={false}
-                showFetched={false}
-                urls={courseStatus?.sourceUrls ?? section?.sourceUrls}
-                urlLabels={finalizedMapData?.courseStatusSummary?.sourceLabels}
-                updates={
-                  courseStatus?.updates ??
-                  features.map(c => c.properties.update ?? "")
-                }
-              />
-            ) : undefined
-          }
-        />
-      </div>
+      {!hideStatusTable && (
+        <div className="space-y-1">
+          <CourseStatusTable
+            inline
+            summary={courseStatus}
+            unavailable={!hasSource}
+            observedTime={
+              hasSource ? (
+                <ObservationTimes
+                  align="left"
+                  entries={[
+                    {
+                      label: "コース",
+                      time: courseStatus?.observedAt ?? section?.observedAt,
+                    },
+                  ]}
+                />
+              ) : undefined
+            }
+            source={
+              hasSource ? (
+                <SourceLine
+                  compact
+                  label="コース"
+                  showLabel={false}
+                  showFetched={false}
+                  urls={courseStatus?.sourceUrls ?? section?.sourceUrls}
+                  urlLabels={
+                    finalizedMapData?.courseStatusSummary?.sourceLabels
+                  }
+                  updates={
+                    courseStatus?.updates ??
+                    features.map(c => c.properties.update ?? "")
+                  }
+                />
+              ) : undefined
+            }
+          />
+        </div>
+      )}
       <DistributionChart
         title="難易度"
         columns={levelColumns}
@@ -518,7 +525,7 @@ export const CoursesTab = ({
                     <button
                       type="button"
                       className="min-h-8 text-left underline-offset-2 hover:underline"
-                      aria-label={`${row.name}・${row.difficulties.map(key => COURSE_DIFFICULTY_META[key].label).join("・")}の詳細`}
+                      aria-label={`${row.name}・${row.difficulties.map(key => COURSE_DIFFICULTY_META[key].label).join("・")}を地図で選択`}
                       onClick={() =>
                         onSelectedFinalizedFeatureChange(row.selection)
                       }
