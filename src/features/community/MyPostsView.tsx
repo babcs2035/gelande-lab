@@ -47,7 +47,8 @@ export function MyPostsView({
   initial,
 }: {
   onClose: () => void;
-  onSettings: () => void;
+  /** 設定ビューへの遷移。未指定なら「設定」ボタンを出さない（設定が別画面にある場合） */
+  onSettings?: () => void;
   onViewDay?: (authorId: string, observedOn: string) => void;
   /** 指定すると、画面を移らずに編集を開く（閉じたら一覧へ戻る） */
   onEdit?: (post: OwnPost) => void;
@@ -161,14 +162,16 @@ export function MyPostsView({
         title="自分の投稿"
         onClose={onClose}
         actions={
-          <Button
-            type="button"
-            variant="outline"
-            className="h-8 font-semibold text-sm"
-            onClick={onSettings}
-          >
-            設定
-          </Button>
+          onSettings ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-8 font-semibold text-sm"
+              onClick={onSettings}
+            >
+              設定
+            </Button>
+          ) : undefined
         }
       />
       <div className="min-h-0 flex-1 overflow-y-auto p-3 md:p-4">

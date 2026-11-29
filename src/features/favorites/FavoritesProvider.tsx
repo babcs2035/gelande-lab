@@ -24,7 +24,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { AccountCommunityDialog } from "@/features/community/AccountCommunityDialog";
 import { saveCommunityProfile } from "@/features/community/actions";
-import { CommunityNotificationsLink } from "@/features/community/CommunityNotificationsLink";
+import { CommunitySettingsSections } from "@/features/community/CommunitySettingsSections";
 import {
   COMPOSER_RETURN_EVENT,
   openResortComposer,
@@ -530,19 +530,24 @@ function FavoritesState({
                 )}
               </section>
             )}
-            <section className="space-y-2">
+            <section className="space-y-3">
               <h3 className="text-xs font-semibold tracking-wide text-gray-500">
-                コミュニティ
+                設定
               </h3>
-              <CommunityNotificationsLink
-                onOpen={view => {
+              <CommunitySettingsSections />
+              <Button
+                variant="outline"
+                className="h-12 w-full text-sm font-semibold text-gray-800"
+                onClick={() => {
                   setAccountOpen(false);
                   setCommunitySuspended(false);
                   setEditingPost(null);
                   setCommunityKey(key => key + 1);
-                  setCommunityView(view);
+                  setCommunityView("posts");
                 }}
-              />
+              >
+                自分の投稿
+              </Button>
             </section>
             <section className="space-y-2">
               <h3 className="text-xs font-semibold tracking-wide text-gray-500">
@@ -580,6 +585,7 @@ function FavoritesState({
           initialView={communityView}
           suspended={communitySuspended}
           editedPost={editingPost}
+          showSettingsButton={false}
           onEdit={post => {
             setCommunitySuspended(true);
             setEditingPost({ id: post.id, token: 0 });

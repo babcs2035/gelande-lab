@@ -22,6 +22,7 @@ export function AccountCommunityDialog({
   suspended = false,
   onEdit,
   editedPost,
+  showSettingsButton = true,
 }: {
   initialView: "posts" | "settings";
   initialPosts?: Parameters<typeof MyPostsView>[0]["initial"];
@@ -31,6 +32,8 @@ export function AccountCommunityDialog({
   suspended?: boolean;
   onEdit?: (post: OwnPost) => void;
   editedPost?: { id: string; token: number } | null;
+  /** 設定が別の画面（アカウントメニュー）にある場合は false で「設定」ボタンを非表示にする */
+  showSettingsButton?: boolean;
 }) {
   const [view, setView] = useState(initialView);
   const [postsOpened, setPostsOpened] = useState(initialView === "posts");
@@ -116,7 +119,9 @@ export function AccountCommunityDialog({
                 })
               }
               editedPost={editedPost}
-              onSettings={() => setView("settings")}
+              onSettings={
+                showSettingsButton ? () => setView("settings") : undefined
+              }
               onViewDay={(authorId, observedOn) =>
                 void loadDay(authorId, observedOn)
               }
