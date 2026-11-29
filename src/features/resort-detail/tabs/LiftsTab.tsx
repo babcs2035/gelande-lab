@@ -20,7 +20,8 @@ import type { FinalizedResortMapData } from "@/lib/finalizedResortGeojsonShared"
 import { SourceLine, StatusMark } from "../components/CompactInfo";
 import { CourseStatusTable } from "../components/CourseStatusTable";
 import { createMapCourseSummary } from "../components/CurrentOverview";
-import { LiftStatusChart } from "../components/LiftStatusChart";
+import { formatKm } from "../components/DistributionChart";
+import { DonutChart } from "../components/DonutChart";
 import { ObservationTimes } from "../components/ObservationTimes";
 import { ariaSort, SortableHeader } from "../components/SortableHeader";
 import type { Resort } from "../types";
@@ -35,7 +36,11 @@ import {
 } from "../utils/detailMetrics";
 import { buildLiftChartRows } from "../utils/liftChartRows";
 import { createLiftStatusSummary } from "../utils/liftStatusSummary";
-import { getLiftTypeLabel, type LiftTypeLabel } from "../utils/liftTypes";
+import {
+  getLiftTypeLabel,
+  LIFT_TYPE_COLORS,
+  type LiftTypeLabel,
+} from "../utils/liftTypes";
 import {
   nextTableSort,
   type SortValue,
@@ -185,6 +190,17 @@ export const LiftsTab = ({
       distance: row.properties.distance,
     })),
   );
+  // 種別ドーナツ。距離が分かるリフトがあるときは距離で、なければ本数で割合を出す
+  const hasLiftDistance = chartRows.some(row => row.distance != null);
+  // buildLiftChartRows は LiftTypeLabel のラベルしか出さない（型は string）
+  const liftTypeColor = (label: string) =>
+    LIFT_TYPE_COLORS[label as LiftTypeLabel] ?? "#6B7280";
+  const liftTypeSegments = chartRows.map(row => ({
+    label: row.label,
+    value: hasLiftDistance ? (row.distance ?? 0) : row.summary.total,
+    color: liftTypeColor(row.label),
+  }));
+  const liftTypeTotal = liftTypeSegments.reduce((sum, s) => sum + s.value, 0);
   const types = [
     ...new Set(
       rows
@@ -344,7 +360,20 @@ export const LiftsTab = ({
           }
         />
       )}
-      <LiftStatusChart rows={chartRows} unavailable={!hasSource} />
+      <DonutChart
+        title="種別"
+        segments={liftTypeSegments}
+        emptyText="リフトデータがありません"
+        centerLabel={
+          hasLiftDistance ? formatKm(liftTypeTotal) : String(liftTypeTotal)
+        }
+        centerSublabel={hasLiftDistance ? "km" : "本"}
+        formatValue={
+          hasLiftDistance
+            ? value => `${formatKm(value)}km`
+            : value => `${value}本`
+        }
+      />
       <section className="@container/lift-list">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm font-semibold font-heading">リフト一覧</h2>

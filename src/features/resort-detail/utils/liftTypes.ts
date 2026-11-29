@@ -18,6 +18,23 @@ export const LIFT_TYPE_ORDER = [
 
 export type LiftTypeLabel = (typeof LIFT_TYPE_ORDER)[number];
 
+/**
+ * 種別ドーナツの色。リフト一覧に種別色がないため、検証済みのカテゴリパレットを
+ * 表示順（LIFT_TYPE_ORDER）に固定割り当てする。「その他」はアプリの「不明」グレー
+ * （COURSE_DIFFICULTY_META.unknown）に揃える。色は実体（種別）に固定し、順位に依存させない。
+ */
+export const LIFT_TYPE_COLORS: Record<LiftTypeLabel, string> = {
+  ロープウェイ: "#2a78d6",
+  ケーブルカー: "#eb6834",
+  ゴンドラ: "#1baf7a",
+  高速リフト: "#eda100",
+  低速リフト: "#e87ba4",
+  リフト: "#008300",
+  動く歩道: "#6250d6",
+  "ロープトウ・Tバー": "#e34948",
+  その他: "#6B7280",
+};
+
 /** 種別が空の索道もあるので、名前と速度も手掛かりに使う。 */
 export const getLiftTypeLabel = ({
   type,

@@ -30,7 +30,8 @@ import {
 import { ExternalLinkComponent } from "@/shared/components/ExternalLink";
 import { SourceLine, StatusMark } from "../components/CompactInfo";
 import { CourseStatusTable } from "../components/CourseStatusTable";
-import { DistributionChart } from "../components/DistributionChart";
+import { formatKm } from "../components/DistributionChart";
+import { DonutChart } from "../components/DonutChart";
 import { ObservationTimes } from "../components/ObservationTimes";
 import { ariaSort, SortableHeader } from "../components/SortableHeader";
 import type { Resort } from "../types";
@@ -59,6 +60,7 @@ import {
   PISTE_STATUS_DESCRIPTION,
   type StatusSymbol,
 } from "../utils/detailMetrics";
+import { mutedColor } from "../utils/mutedColor";
 import {
   nextTableSort,
   type SortValue,
@@ -270,6 +272,21 @@ export const CoursesTab = ({
   }));
   const levelColumns = buildLevelColumns(features, statusFilter);
   const { columns: slopeColumns } = buildSlopeColumns(features, statusFilter);
+  const isStatusFiltered = statusFilter !== null;
+  // ドーナツは「営業中のみ」中は営業中の距離、通常は全体の距離で割合を出す。
+  // 色は原色が強すぎないよう、難易度は減色パレット、斜度は彩度を下げて出す。
+  const levelSegments = levelColumns.map(column => ({
+    label: column.label,
+    value: isStatusFiltered ? (column.openDistance ?? 0) : column.distance,
+    color: colors[column.key as keyof typeof colors] ?? column.color,
+  }));
+  const slopeSegments = slopeColumns.map(column => ({
+    label: column.label,
+    value: isStatusFiltered ? (column.openDistance ?? 0) : column.distance,
+    color: mutedColor(column.color),
+  }));
+  const levelTotal = levelSegments.reduce((sum, s) => sum + s.value, 0);
+  const slopeTotal = slopeSegments.reduce((sum, s) => sum + s.value, 0);
   // 難易度に加え、該当するコースがあるときだけ圧雪・早朝・ナイターでも絞り込める
   const hasSymbol = (sections: SectionSymbol[], symbols: StatusSymbol[]) =>
     sections.some(
@@ -404,22 +421,24 @@ export const CoursesTab = ({
           />
         </div>
       )}
-      <DistributionChart
+      <DonutChart
         title="難易度"
-        columns={levelColumns}
-        filtered={statusFilter !== null}
+        segments={levelSegments}
         emptyText="難易度データなし"
+        centerLabel={formatKm(levelTotal)}
+        centerSublabel={isStatusFiltered ? "営業中" : "km"}
       />
-      <DistributionChart
+      <DonutChart
         title="斜度"
         note={
           distribution.omitted > 0
             ? `標高不明の${distribution.omitted}区間を除く`
             : undefined
         }
-        columns={slopeColumns}
-        filtered={statusFilter !== null}
+        segments={slopeSegments}
         emptyText="標高付きのコースデータがないため集計できません。"
+        centerLabel={formatKm(slopeTotal)}
+        centerSublabel={isStatusFiltered ? "営業中" : "km"}
       />
       <section className="@container/course-list">
         <div className="flex items-center justify-between gap-2">
