@@ -15,7 +15,6 @@ import {
 import { formatOperationDate } from "../utils/operationDates";
 import { NotFetchedBadge, SourceLine } from "./CompactInfo";
 import { ConditionTable } from "./ConditionTable";
-import { CourseStatusTable } from "./CourseStatusTable";
 import { ObservationTimes } from "./ObservationTimes";
 import { ResortComment } from "./ResortComment";
 import { ResortElevation } from "./ResortElevation";
@@ -41,17 +40,12 @@ export const createMapCourseSummary = (
 export function CurrentOverview({
   resort,
   summaryOnly = false,
-  onShowCourseDetail,
-  onShowLiftDetail,
   operationStatus,
 }: {
   resort: Resort;
   /** 地図抜きの詳細に付く営業集計。finalizedMapData があればそちらを優先する */
   operationStatus?: ResortOperationStatus;
   summaryOnly?: boolean;
-  /** 渡すと、コース／リフトのブロックにそれぞれ「詳細」ボタンを出す */
-  onShowCourseDetail?: () => void;
-  onShowLiftDetail?: () => void;
 }) {
   const newsLinks = resort.newsLinks ?? [];
   // 地図があればそこから、無ければサーバーで集計済みの operationStatus を使う
@@ -72,8 +66,6 @@ export function CurrentOverview({
   );
   const hasLiftSource = hasSourceUrl(status?.liftSourceUrls);
   const hasAnyCondition = conditions.some(item => item.weather);
-  const courseSummary = courseStatus;
-  const liftSummary = status?.lifts ?? null;
   const operationEntries = [
     ...(hasCourseSource
       ? [
@@ -127,49 +119,7 @@ export function CurrentOverview({
           )}
         </div>
       )}
-      {/* コースとリフトは常に横に並べ、縦の場所を取らないようにする */}
-      <div className="grid grid-cols-2 gap-1.5 @min-[28rem]/overview:gap-2">
-        <div className="min-w-0">
-          <CourseStatusTable
-            summary={courseSummary}
-            unavailable={!hasCourseSource}
-            onShowDetail={onShowCourseDetail}
-            source={
-              hasCourseSource ? (
-                <SourceLine
-                  compact
-                  label="コース"
-                  showLabel={false}
-                  showFetched={false}
-                  urls={courseStatus?.sourceUrls ?? status?.courseSourceUrls}
-                  urlLabels={status?.courseSourceLabels}
-                  updates={courseStatus?.updates ?? status?.courseUpdates}
-                />
-              ) : undefined
-            }
-          />
-        </div>
-        <div className="min-w-0">
-          <CourseStatusTable
-            summary={liftSummary}
-            kind="lift"
-            unavailable={!hasLiftSource}
-            onShowDetail={onShowLiftDetail}
-            source={
-              hasLiftSource ? (
-                <SourceLine
-                  compact
-                  label="リフト"
-                  showLabel={false}
-                  showFetched={false}
-                  urls={status?.liftSourceUrls}
-                  updates={liftSummary?.updates}
-                />
-              ) : undefined
-            }
-          />
-        </div>
-      </div>
+      {/* コース・リフトの営業状況はゲレンデタブの畳み込み見出しに出すため、ここでは出さない */}
       {!summaryOnly && newsLinks.length > 0 && (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-700">
           <span className="font-semibold text-slate-900">お知らせ</span>
