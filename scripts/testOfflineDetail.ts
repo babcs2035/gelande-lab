@@ -272,12 +272,9 @@ try {
   await context.setOffline(true);
   await page.getByRole("tab", { name: "ゲレンデ", exact: true }).click();
   // コース一覧は畳み込みセクション内（デフォルトで閉じている）。
-  // 見出し（<summary>、名前の先頭が「コース」）を押して開く。
-  // 「営業中のコースのみ表示」ボタンも「コース」を含むため先頭アンカーで絞る。
-  await page
-    .getByRole("button", { name: /^コース/ })
-    .first()
-    .click();
+  // <summary> は Chromium で role が DisclosureTriangle になるため
+  // getByRole("button") では拾えず、aria-label で直接狙う。
+  await page.locator('summary[aria-label="コース一覧"]').click();
   // コース名ボタンは地図上で選択する（selectedFeature をセッションに保存する）
   await page
     .getByRole("button", { name: /を地図で選択$/ })

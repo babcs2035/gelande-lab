@@ -35,17 +35,23 @@ import { LiftsTab } from "./LiftsTab";
  * 開閉を管理するため、summary クリックで発火する toggle イベントで親 state
  * を同期させている。親が state を保持することで、このセクションがアンマウント
  * されても（詳細パネル表示など）開閉状態が失われない。
+ *
+ * summary の aria-label は、中身（件数・記号・出典）を name-from-content で
+ * 羅列した脆い名に頼らず、開閉対象を一意に示す安定した名前にする。
  */
 function CollapsibleSection({
   summary,
   children,
   open,
   onToggle,
+  ariaLabel,
 }: {
   summary: ReactNode;
   children: ReactNode;
   open: boolean;
   onToggle: (open: boolean) => void;
+  /** 開閉対象を示す安定なアクセシブル名（例:「コース一覧」） */
+  ariaLabel: string;
 }) {
   return (
     <details
@@ -53,7 +59,10 @@ function CollapsibleSection({
       open={open}
       onToggle={event => onToggle((event.target as HTMLDetailsElement).open)}
     >
-      <summary className="flex cursor-pointer list-none items-center gap-1.5 py-1 select-none [&::-webkit-details-marker]:hidden">
+      <summary
+        aria-label={ariaLabel}
+        className="flex cursor-pointer list-none items-center gap-1.5 py-1 select-none [&::-webkit-details-marker]:hidden"
+      >
         <ChevronDown className="size-4 shrink-0 text-slate-500 transition-transform group-not-open:-rotate-90" />
         {summary}
       </summary>
@@ -145,6 +154,7 @@ export function OverviewTab({
       <CollapsibleSection
         open={collapsibleOpen.course}
         onToggle={open => onCollapsibleToggle("course", open)}
+        ariaLabel="コース一覧"
         summary={
           <CourseStatusTable
             inline
@@ -172,6 +182,7 @@ export function OverviewTab({
       <CollapsibleSection
         open={collapsibleOpen.lift}
         onToggle={open => onCollapsibleToggle("lift", open)}
+        ariaLabel="リフト一覧"
         summary={
           <CourseStatusTable
             inline
