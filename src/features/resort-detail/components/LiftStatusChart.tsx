@@ -114,8 +114,8 @@ export function LiftStatusChart({
   );
   return (
     <section className="space-y-1">
-      {/* 外枠・角丸・背景は共通 Table と揃える */}
-      <div className="overflow-hidden rounded-xl border border-border bg-card">
+      {/* 外枠・角丸・背景は一覧表（共通 Table の rounded-lg）と揃える */}
+      <div className="overflow-hidden rounded-lg border border-border bg-card">
         <div
           className="grid text-sm"
           style={{

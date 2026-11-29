@@ -30,7 +30,9 @@ const PERCENT_WIDTH = "3rem";
 const ROW_CLASS = "border-b border-border py-1";
 const NUMBER_CELL_CLASS = `${ROW_CLASS} border-l border-border px-2 text-right whitespace-nowrap`;
 const HEADER_CLASS = `${NUMBER_CELL_CLASS} text-xs leading-5 text-slate-500`;
-const VALUE_CLASS = `${NUMBER_CELL_CLASS} font-mono font-semibold text-slate-900 tabular-nums`;
+// 一覧表と同じく「距離（測定値）だけ数値フォント、割合は本文フォント」にする
+const VALUE_CLASS = `${NUMBER_CELL_CLASS} font-semibold text-slate-900 tabular-nums`;
+const DISTANCE_VALUE_CLASS = `${VALUE_CLASS} font-mono`;
 /** 「営業中/全体」の分母。分子と同じ大きさのまま、細く薄くして分子を読ませる */
 const DENOMINATOR_CLASS = "font-normal text-slate-500";
 
@@ -101,7 +103,7 @@ export function DistributionChart({
   const valueColumns = `${DISTANCE_WIDTH} ${PERCENT_WIDTH}`;
   const renderValues = (row: ValueRow) =>
     filtered ? (
-      <span className={`col-span-2 ${VALUE_CLASS}`}>
+      <span className={`col-span-2 ${DISTANCE_VALUE_CLASS}`}>
         <Fraction
           open={formatKm(row.openDistance)}
           total={formatKm(row.distance)}
@@ -110,7 +112,7 @@ export function DistributionChart({
       </span>
     ) : (
       <>
-        <span className={VALUE_CLASS}>
+        <span className={DISTANCE_VALUE_CLASS}>
           {formatKm(row.distance)}
           <Unit>km</Unit>
         </span>
@@ -132,8 +134,8 @@ export function DistributionChart({
   return (
     <section className="space-y-1">
       {/* 区分名・棒・数値の表を列でそろえ、上下で見比べやすくする。
-          外枠・角丸・背景は共通 Table と揃える。 */}
-      <div className="overflow-hidden rounded-xl border border-border bg-card">
+          外枠・角丸・背景は一覧表（共通 Table の rounded-lg）と揃える。 */}
+      <div className="overflow-hidden rounded-lg border border-border bg-card">
         <div
           className="grid text-sm"
           style={{
