@@ -1,3 +1,4 @@
+import escapeHtml from "escape-html";
 import { readResortLinksMap } from "@/features/lift/server/liftFiles";
 import { boundResponseBody } from "@/server/boundedResponse";
 import { readPublicResortAccess } from "@/server/ski-resorts/publicAccess";
@@ -11,6 +12,8 @@ const isAllowedType = (contentType: string): boolean =>
 
 // 中継先が失敗したとき、iframe / img で表示されるため生のテキストではなく
 // 簡易 HTML エラーページを返す。元の URL へのリンクを添えて再試行を促す。
+// originalUrl はクエリパラメータ由来なので href に埋め込む前に escape-html で
+// エスケープし、属性からの抜け（reflected-xss）を防ぐ。
 const errorPage = (
   status: number,
   message: string,
@@ -33,7 +36,7 @@ a{color:#2563eb;text-decoration:underline}
 <body>
 <div class="box">
 <p>${message}</p>
-${originalUrl ? `<a href="${originalUrl}" rel="noopener noreferrer">元のページを開く</a>` : ""}
+${originalUrl ? `<a href="${escapeHtml(originalUrl)}" rel="noopener noreferrer">元のページを開く</a>` : ""}
 </div>
 </body>
 </html>`,
