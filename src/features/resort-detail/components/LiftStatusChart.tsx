@@ -25,9 +25,10 @@ export const LIFT_STATUS_SEGMENTS: Array<{
 ];
 const SEGMENTS = LIFT_STATUS_SEGMENTS;
 
-/** DistributionChart と同じ罫線・列の組み方にして、コースタブと見た目をそろえる */
-const ROW_CLASS = "border-b border-slate-200 py-1";
-const NUMBER_CELL_CLASS = `${ROW_CLASS} border-l px-2 text-right whitespace-nowrap`;
+/** DistributionChart と同じ罫線・列の組み方にして、コースタブと見た目をそろえる。
+ *  罫線色は共通 Table（border-border）と揃える。 */
+const ROW_CLASS = "border-b border-border py-1";
+const NUMBER_CELL_CLASS = `${ROW_CLASS} border-l border-border px-2 text-right whitespace-nowrap`;
 const HEADER_CLASS = `${NUMBER_CELL_CLASS} text-xs leading-5 text-slate-500`;
 const VALUE_CLASS = `${NUMBER_CELL_CLASS} font-semibold text-slate-900 tabular-nums`;
 /** 距離（km）の数値だけ数値フォントにする。本数は件数なので本文フォントのまま */
@@ -113,69 +114,72 @@ export function LiftStatusChart({
   );
   return (
     <section className="space-y-1">
-      <div
-        className="grid border-t border-slate-200 text-sm"
-        style={{
-          gridTemplateColumns: `auto minmax(0, 1fr) ${unavailable ? "4.25rem" : "6.75rem"} 3.5rem`,
-        }}
-      >
-        <h2
-          className={`col-span-2 ${ROW_CLASS} self-stretch text-sm font-bold text-slate-900`}
+      {/* 外枠・角丸・背景は共通 Table と揃える */}
+      <div className="overflow-hidden rounded-xl border border-border bg-card">
+        <div
+          className="grid text-sm"
+          style={{
+            gridTemplateColumns: `auto minmax(0, 1fr) ${unavailable ? "4.25rem" : "6.75rem"} 3.5rem`,
+          }}
         >
-          {title}
-        </h2>
-        <span className={HEADER_CLASS}>距離</span>
-        <span className={HEADER_CLASS}>本数</span>
-        {rows.map(row => (
-          <div key={row.label} className="contents">
-            <span
-              className={`${ROW_CLASS} pr-2 whitespace-nowrap text-slate-700`}
-            >
-              {row.label}
-            </span>
-            <div
-              role="img"
-              aria-label={`${row.label}: ${SEGMENTS.filter(
-                s => row.summary[s.key],
-              )
-                .map(s => `${s.label}${row.summary[s.key]}本`)
-                .join("・")}`}
-              className={`${ROW_CLASS} flex h-full items-center pr-2`}
-            >
-              <div
-                className="flex h-3.5 overflow-hidden rounded-r"
-                style={{
-                  width: `${max ? (barLength(row) / max) * 100 : 0}%`,
-                }}
+          <h2
+            className={`col-span-2 ${ROW_CLASS} self-stretch text-sm font-bold text-slate-900`}
+          >
+            {title}
+          </h2>
+          <span className={HEADER_CLASS}>距離</span>
+          <span className={HEADER_CLASS}>本数</span>
+          {rows.map(row => (
+            <div key={row.label} className="contents">
+              <span
+                className={`${ROW_CLASS} pr-2 whitespace-nowrap text-slate-700`}
               >
-                {SEGMENTS.map(segment =>
-                  row.statusDistances[segment.key] ? (
-                    <div
-                      key={segment.key}
-                      className="h-full border-r border-white last:border-r-0"
-                      style={{
-                        flexGrow: row.statusDistances[segment.key],
-                        flexBasis: 0,
-                        background: segment.color,
-                      }}
-                    />
-                  ) : null,
-                )}
+                {row.label}
+              </span>
+              <div
+                role="img"
+                aria-label={`${row.label}: ${SEGMENTS.filter(
+                  s => row.summary[s.key],
+                )
+                  .map(s => `${s.label}${row.summary[s.key]}本`)
+                  .join("・")}`}
+                className={`${ROW_CLASS} flex h-full items-center pr-2`}
+              >
+                <div
+                  className="flex h-3.5 overflow-hidden rounded-r"
+                  style={{
+                    width: `${max ? (barLength(row) / max) * 100 : 0}%`,
+                  }}
+                >
+                  {SEGMENTS.map(segment =>
+                    row.statusDistances[segment.key] ? (
+                      <div
+                        key={segment.key}
+                        className="h-full border-r border-white last:border-r-0"
+                        style={{
+                          flexGrow: row.statusDistances[segment.key],
+                          flexBasis: 0,
+                          background: segment.color,
+                        }}
+                      />
+                    ) : null,
+                  )}
+                </div>
               </div>
+              {renderValues(row)}
             </div>
-            {renderValues(row)}
-          </div>
-        ))}
-        {rows.length > 1 && (
-          <>
-            <span
-              className={`col-span-2 ${ROW_CLASS} font-semibold text-slate-900`}
-            >
-              合計
-            </span>
-            {renderValues(total)}
-          </>
-        )}
+          ))}
+          {rows.length > 1 && (
+            <>
+              <span
+                className={`col-span-2 ${ROW_CLASS} font-semibold text-slate-900`}
+              >
+                合計
+              </span>
+              {renderValues(total)}
+            </>
+          )}
+        </div>
       </div>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600">
         {(unavailable ? SEGMENTS.slice(3) : SEGMENTS).map(segment => (
