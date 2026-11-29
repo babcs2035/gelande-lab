@@ -25,7 +25,7 @@ export function FeedModalProvider({ children }: { children: React.ReactNode }) {
         >
           <DialogTitle className="sr-only">みんなの投稿</DialogTitle>
           {resortId && (
-            <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="min-h-0 flex-1 overflow-y-auto p-3 md:p-4">
               <CommunityFeed
                 key={resortId}
                 resortId={resortId}

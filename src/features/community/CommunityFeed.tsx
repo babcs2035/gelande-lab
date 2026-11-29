@@ -4,7 +4,7 @@ import { Pencil, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -247,8 +247,8 @@ export function CommunityFeed({
   const postLink = (
     <Link
       className={cn(
-        "inline-flex h-8 shrink-0 items-center gap-0.5 rounded-md bg-blue-600 px-2 text-xs font-bold whitespace-nowrap text-white shadow-sm hover:bg-blue-700",
-        compact && "h-7",
+        buttonVariants({ variant: "default", size: "sm" }),
+        "shrink-0 gap-1",
       )}
       href={communityComposerUrl({ resortId, target })}
       onClick={event => {
@@ -277,21 +277,23 @@ export function CommunityFeed({
           {!hideHeading && <h3 className="font-semibold">みんなの投稿</h3>}
           <div className="flex items-center gap-2 text-xs">
             {courseId && (
-              <button
+              <Button
                 type="button"
-                className="rounded-md border px-2 py-1.5 font-medium whitespace-nowrap"
+                variant="outline"
+                size="sm"
                 onClick={() => openPhotos({ resortId, courseId })}
               >
                 コースの写真
-              </button>
+              </Button>
             )}
-            <button
+            <Button
               type="button"
-              className="rounded-md border px-2 py-1.5 font-medium whitespace-nowrap"
+              variant="outline"
+              size="sm"
               onClick={() => openFeed(resortId)}
             >
               すべて見る
-            </button>
+            </Button>
             {postLink}
           </div>
         </div>
@@ -333,7 +335,7 @@ export function CommunityFeed({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-8 shrink-0 px-1.5 text-xs font-semibold shadow-sm"
+                className="shrink-0"
                 onClick={() => {
                   if (!requestCorrection({ resortId }))
                     router.push(correctionUrl({ resortId }));

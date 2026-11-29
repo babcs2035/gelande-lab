@@ -88,7 +88,7 @@ export function PostReactions({
   );
   const latest = latestExistence(reactions);
   const iconButton =
-    "h-9 gap-1.5 rounded-full px-2.5 text-xs font-normal text-gray-500 tabular-nums @max-[18rem]:gap-1 @max-[18rem]:px-1.5";
+    "h-7 gap-1.5 px-2.5 text-xs font-normal text-gray-500 tabular-nums @max-[18rem]:gap-1 @max-[18rem]:px-1.5";
   return (
     <div className="@container mt-1">
       {existence.length > 0 && (
@@ -103,7 +103,7 @@ export function PostReactions({
                 variant="outline"
                 aria-pressed={reaction.mine}
                 className={cn(
-                  "h-8 gap-1 rounded-full border-gray-300 bg-white px-2.5 text-xs font-semibold text-gray-700 tabular-nums",
+                  "h-7 gap-1 px-2.5 text-xs font-semibold tabular-nums",
                   reaction.mine &&
                     (there
                       ? "border-emerald-600 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
