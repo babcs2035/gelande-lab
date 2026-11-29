@@ -20,6 +20,7 @@ import {
   REACTION_LABELS,
   type ReactionKind,
 } from "@/features/community/contract";
+import { cn } from "@/lib/utils";
 import { LoadingSpinner } from "@/shared/components/LoadingSpinner";
 import {
   getCommunityAccount,
@@ -39,10 +40,16 @@ export type CommunitySettingsInitial = [
   Awaited<ReturnType<typeof getNotifications>>,
 ];
 
+/** 設定タブの項目。アカウント dialog のタブと 1 対 1 で対応する */
+export type CommunitySettingsSection = "profile" | "notifications" | "danger";
+
 export function CommunitySettingsSections({
   initial,
+  section,
 }: {
   initial?: CommunitySettingsInitial;
+  /** 指定時はその項目だけ（アカウント dialog のタブ用）。省略時は全項目（アカウントメニュー用） */
+  section?: CommunitySettingsSection;
 }) {
   const initialAccount = initial?.[0].ok ? initial[0].data : null;
   const initialNotifications = initial?.[1].ok ? initial[1].data : null;
@@ -96,6 +103,11 @@ export function CommunitySettingsSections({
   useEffect(() => {
     if (!initialAccount || !initialNotifications) void refresh(initial);
   }, [initial, initialAccount, initialNotifications, refresh]);
+  // 項目（タブ）を切り替えたとき，前の項目で出たエラーを次の項目に残さない
+  // biome-ignore lint/correctness/useExhaustiveDependencies: section はトリガー依存（本体では読まない）
+  useEffect(() => {
+    setError("");
+  }, [section]);
 
   if (loading || redirecting) {
     return <LoadingSpinner className="h-48" />;
@@ -118,149 +130,167 @@ export function CommunitySettingsSections({
     );
   }
 
+  // section を省略したアカウントメニューでは全項目を出す
+  const showProfile = !section || section === "profile";
+  const showNotifications = !section || section === "notifications";
+  const showDanger = !section || section === "danger";
+
   return (
     <div className="space-y-3">
-      <section className="space-y-2">
-        <h2 className="font-semibold">公開名</h2>
-        <p className="text-xs text-gray-600">
-          Googleの名前は選択した場合だけ表示します。
-        </p>
-        {(
-          [
-            ["GOOGLE", "Googleアカウント名"],
-            ["NICKNAME", "ニックネーム"],
-            ["ANONYMOUS", "匿名"],
-          ] as const
-        ).map(([m, label]) => (
-          <Label key={m} className="gap-2">
-            <input
-              type="radio"
-              disabled={busy}
-              checked={mode === m}
-              onChange={() => setMode(m)}
-            />
-            {label}
-          </Label>
-        ))}
-        {mode === "NICKNAME" && (
-          <Input
-            aria-label="ニックネーム"
-            maxLength={40}
-            disabled={busy}
-            className="text-sm"
-            value={nickname}
-            onChange={e => setNickname(e.target.value)}
-          />
-        )}
-        <Button
-          type="button"
-          variant="default"
-          className="font-semibold"
-          disabled={busy}
-          onClick={() =>
-            start(async () => {
-              try {
-                const result = await saveCommunityProfile(mode, nickname);
-                if (result.ok) {
-                  setAccount(result.data);
-                  setError("");
-                } else setError(result.error);
-              } catch (cause) {
-                setError(
-                  cause instanceof Error
-                    ? cause.message
-                    : "保存できませんでした。",
-                );
-              }
-            })
-          }
-        >
-          公開名を保存
-        </Button>
-        {account?.googleName && (
-          <p className="text-xs text-gray-500">
-            Googleアカウント名: {account.googleName}（自分だけに表示）
+      {showProfile && (
+        <section className="space-y-2">
+          <h2 className="font-semibold">公開名</h2>
+          <p className="text-xs text-gray-600">
+            Googleの名前は選択した場合だけ表示します。
           </p>
-        )}
-      </section>
-      <section className="space-y-2">
-        <div className="flex items-center justify-between">
-          <h2 className="font-semibold">
-            通知 {count > 0 && <span className="text-red-700">({count})</span>}
-          </h2>
+          {(
+            [
+              ["GOOGLE", "Googleアカウント名"],
+              ["NICKNAME", "ニックネーム"],
+              ["ANONYMOUS", "匿名"],
+            ] as const
+          ).map(([m, label]) => (
+            <Label key={m} className="gap-2">
+              <input
+                type="radio"
+                disabled={busy}
+                checked={mode === m}
+                onChange={() => setMode(m)}
+              />
+              {label}
+            </Label>
+          ))}
+          {mode === "NICKNAME" && (
+            <Input
+              aria-label="ニックネーム"
+              maxLength={40}
+              disabled={busy}
+              className="text-sm"
+              value={nickname}
+              onChange={e => setNickname(e.target.value)}
+            />
+          )}
           <Button
             type="button"
-            variant="link"
-            className="h-8 px-1 text-sm font-semibold"
+            variant="default"
+            className="font-semibold"
             disabled={busy}
             onClick={() =>
               start(async () => {
                 try {
-                  const result = await markNotificationsRead();
-                  if (!result.ok) {
-                    setError(result.error);
-                    return;
-                  }
-                  await refresh();
+                  const result = await saveCommunityProfile(mode, nickname);
+                  if (result.ok) {
+                    setAccount(result.data);
+                    setError("");
+                  } else setError(result.error);
                 } catch (cause) {
                   setError(
                     cause instanceof Error
                       ? cause.message
-                      : "通知を更新できませんでした。",
+                      : "保存できませんでした。",
                   );
                 }
               })
             }
           >
-            すべて既読
+            公開名を保存
           </Button>
-        </div>
-        {notes.length === 0 && (
-          <p className="text-xs text-gray-600">通知はありません。</p>
-        )}
-        {notes.map(n => (
-          <Link
-            key={n.id}
-            className="block rounded border border-gray-200 p-2 text-sm"
-            href={`/community/post/${n.postId}`}
-          >
-            {notificationText(n.kind)} ·{" "}
-            {new Date(n.createdAt).toLocaleString("ja-JP")}
-            {!n.readAt && <b className="ml-2 text-sky-700">未読</b>}
-          </Link>
-        ))}
-      </section>
-      <section className="space-y-2 border-t border-gray-200 pt-4">
-        <h2 className="font-semibold text-red-800">アカウント削除</h2>
-        <p className="text-xs text-gray-600">
-          投稿・写真・リアクションなど、コミュニティのデータを削除します。
-        </p>
-        <Button
-          type="button"
-          variant="outline"
-          className="border-red-700 font-semibold text-red-800"
-          disabled={busy}
-          onClick={() => {
-            if (prompt("削除するには「削除」と入力してください") !== "削除")
-              return;
-            start(async () => {
-              try {
-                const result = await deleteCommunityAccount("削除");
-                if (result.ok) location.href = "/rusutsu";
-                else setError(result.error);
-              } catch (cause) {
-                setError(
-                  cause instanceof Error
-                    ? cause.message
-                    : "削除できませんでした。",
-                );
+          {account?.googleName && (
+            <p className="text-xs text-gray-500">
+              Googleアカウント名: {account.googleName}（自分だけに表示）
+            </p>
+          )}
+        </section>
+      )}
+      {showNotifications && (
+        <section className="space-y-2">
+          <div className="flex items-center justify-between">
+            <h2 className="font-semibold">
+              通知{" "}
+              {count > 0 && <span className="text-red-700">({count})</span>}
+            </h2>
+            <Button
+              type="button"
+              variant="link"
+              className="h-8 px-1 text-sm font-semibold"
+              disabled={busy}
+              onClick={() =>
+                start(async () => {
+                  try {
+                    const result = await markNotificationsRead();
+                    if (!result.ok) {
+                      setError(result.error);
+                      return;
+                    }
+                    await refresh();
+                  } catch (cause) {
+                    setError(
+                      cause instanceof Error
+                        ? cause.message
+                        : "通知を更新できませんでした。",
+                    );
+                  }
+                })
               }
-            });
-          }}
+            >
+              すべて既読
+            </Button>
+          </div>
+          {notes.length === 0 && (
+            <p className="text-xs text-gray-600">通知はありません。</p>
+          )}
+          {notes.map(n => (
+            <Link
+              key={n.id}
+              className="block rounded border border-gray-200 p-2 text-sm"
+              href={`/community/post/${n.postId}`}
+            >
+              {notificationText(n.kind)} ·{" "}
+              {new Date(n.createdAt).toLocaleString("ja-JP")}
+              {!n.readAt && <b className="ml-2 text-sky-700">未読</b>}
+            </Link>
+          ))}
+        </section>
+      )}
+      {showDanger && (
+        <section
+          className={cn(
+            "space-y-2",
+            // 全項目表示（アカウントメニュー）では上の項目と区切る
+            !section && "border-t border-gray-200 pt-4",
+          )}
         >
-          アカウントを削除
-        </Button>
-      </section>
+          <h2 className="font-semibold text-red-800">アカウント削除</h2>
+          <p className="text-xs text-gray-600">
+            投稿・写真・リアクションなど、コミュニティのデータを削除します。
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            className="border-red-700 font-semibold text-red-800"
+            disabled={busy}
+            onClick={() => {
+              if (prompt("削除するには「削除」と入力してください") !== "削除")
+                return;
+              start(async () => {
+                try {
+                  const result = await deleteCommunityAccount("削除");
+                  if (result.ok) location.href = "/rusutsu";
+                  else setError(result.error);
+                } catch (cause) {
+                  setError(
+                    cause instanceof Error
+                      ? cause.message
+                      : "削除できませんでした。",
+                  );
+                }
+              });
+            }}
+          >
+            アカウントを削除
+          </Button>
+        </section>
+      )}
       {error && (
         <p role="alert" className="text-sm text-red-700">
           {error}

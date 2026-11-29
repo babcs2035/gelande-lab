@@ -22,7 +22,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { AccountCommunityDialog } from "@/features/community/AccountCommunityDialog";
+import {
+  AccountCommunityDialog,
+  type AccountCommunityView,
+} from "@/features/community/AccountCommunityDialog";
 import { saveCommunityProfile } from "@/features/community/actions";
 import { CommunitySettingsSections } from "@/features/community/CommunitySettingsSections";
 import {
@@ -108,9 +111,8 @@ function FavoritesState({
     step: "choice" | "browser";
   } | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
-  const [communityView, setCommunityView] = useState<
-    "posts" | "settings" | null
-  >(null);
+  const [communityView, setCommunityView] =
+    useState<AccountCommunityView | null>(null);
   // 開くたびに作り直す（編集中に隠したまま残っている一覧を使い回さない）
   const [communityKey, setCommunityKey] = useState(0);
   // 自分の投稿一覧から編集を開いている間は一覧を隠し、閉じたら戻す

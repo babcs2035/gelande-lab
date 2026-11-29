@@ -15,6 +15,22 @@ import { MyPostsView } from "./MyPostsView";
 
 type DayResult = Awaited<ReturnType<typeof getAccountDayReports>>;
 
+/** アカウント dialog の表示。「posts」は投稿一覧，残りは設定項目（タブ） */
+export type AccountCommunityView =
+  | "posts"
+  | "profile"
+  | "notifications"
+  | "danger";
+
+/** タブ表示順。設定項目は CommunitySettingsSections の section と 1 対 1
+ *  スマホ（375px）で 4 タブが収まるよう、長い項目は短くする（削除＝アカウント削除） */
+const ACCOUNT_TABS: Array<{ label: string; view: AccountCommunityView }> = [
+  { label: "自分の投稿", view: "posts" },
+  { label: "公開名", view: "profile" },
+  { label: "通知", view: "notifications" },
+  { label: "削除", view: "danger" },
+];
+
 export function AccountCommunityDialog({
   initialView,
   initialPosts,
@@ -24,7 +40,7 @@ export function AccountCommunityDialog({
   onEdit,
   editedPost,
 }: {
-  initialView: "posts" | "settings";
+  initialView: AccountCommunityView;
   initialPosts?: Parameters<typeof MyPostsView>[0]["initial"];
   initialSettings?: Parameters<typeof CommunitySettingsView>[0]["initial"];
   onClose: () => void;
@@ -33,7 +49,7 @@ export function AccountCommunityDialog({
   onEdit?: (post: OwnPost) => void;
   editedPost?: { id: string; token: number } | null;
 }) {
-  const [view, setView] = useState(initialView);
+  const [view, setView] = useState<AccountCommunityView>(initialView);
   const [postsOpened, setPostsOpened] = useState(initialView === "posts");
   const [day, setDay] = useState<{
     authorId: string;
@@ -131,10 +147,16 @@ export function AccountCommunityDialog({
           <div className="flex h-full min-h-0 flex-col">
             <PanelHeader title="アカウント" onClose={onClose} />
             <UnderlineTabs
-              tabs={["自分の投稿", "設定"]}
-              activeTab={view === "posts" ? "自分の投稿" : "設定"}
-              onTabChange={tab => {
-                const next = tab === "設定" ? "settings" : "posts";
+              tabs={ACCOUNT_TABS.map(tab => tab.label)}
+              activeTab={
+                ACCOUNT_TABS.find(tab => tab.view === view)?.label ??
+                "自分の投稿"
+              }
+              onTabChange={label => {
+                const next = ACCOUNT_TABS.find(
+                  tab => tab.label === label,
+                )?.view;
+                if (!next) return;
                 setView(next);
                 if (next === "posts") setPostsOpened(true);
               }}
@@ -164,7 +186,10 @@ export function AccountCommunityDialog({
               </div>
             ) : (
               <div className="min-h-0 flex-1">
-                <CommunitySettingsView initial={initialSettings} />
+                <CommunitySettingsView
+                  initial={initialSettings}
+                  section={view}
+                />
               </div>
             )}
           </div>

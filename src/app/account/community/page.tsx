@@ -17,7 +17,7 @@ export default async function CommunityAccountPage(): Promise<React.ReactElement
   });
   return (
     <AccountCommunityPage
-      initialView="settings"
+      initialView="profile"
       initialSettings={initialSettings}
     />
   );
