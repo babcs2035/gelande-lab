@@ -778,6 +778,7 @@ export const SkiResortDetailView = ({
           onSelectedElevationProfilePointChange
         }
         onClose={closeFeatureDetail}
+        onBack={closeFeatureDetail}
         onOpenList={
           options?.withOpenList
             ? () => {
@@ -910,10 +911,18 @@ export const SkiResortDetailView = ({
 
   // スマホは地図を常に同じ位置に置いたまま、その下だけを詳細に差し替える。
   // 位置が変わると地図が作り直され、選択状態が失われる。
-  // デスクトップはパネル全体を詳細に切り替える。
+  // デスクトップは、コース・リフト詳細でもスキー場ヘッダーを残したまま下段だけ差し替える
+  // （ヘッダーを消すと「どのスキー場の詳細か」が分からなくなるため）。
+  const featureDetailContent = renderFeatureDetail({ withOpenList: true });
   const detailPanelContent = isSidePanel ? (
-    (renderFeatureDetail({ withOpenList: true }) ??
-    postDetail ?? (
+    featureDetailContent ? (
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="min-w-0 shrink-0">{desktopDetailHeader}</div>
+        <div className="min-h-0 flex-1">{featureDetailContent}</div>
+      </div>
+    ) : postDetail ? (
+      postDetail
+    ) : (
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="min-w-0 shrink-0">{desktopDetailHeader}</div>
         <div
@@ -931,7 +940,7 @@ export const SkiResortDetailView = ({
           </div>
         </div>
       </div>
-    ))
+    )
   ) : (
     // 選択中の機能（コース・リフト）がないときは、案内・地図・タブまで
     // まとめて 1 つのスクロール領域にする（地図もスクロールで隠れる）。
