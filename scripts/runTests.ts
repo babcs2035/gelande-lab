@@ -198,6 +198,8 @@ async function runSelectedTests(
       [
         "--import",
         "tsx",
+        // mock.module を使うテスト（Server Actions の server-only を置き換える）を有効化
+        "--experimental-test-module-mocks",
         "--test",
         `--test-timeout=${unitTestTimeoutMs}`,
         ...unit,
