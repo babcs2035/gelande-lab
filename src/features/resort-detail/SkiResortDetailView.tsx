@@ -256,6 +256,16 @@ export const SkiResortDetailView = ({
     }
   }, []);
   const [detailViewportResetKey, setDetailViewportResetKey] = useState(0);
+  // ゲレンデタブのコース・リフト畳み込みの開閉状態。詳細パネル表示で
+  // OverviewTab がアンマウントされても失われないよう、親（こちら）で保持する。
+  const [slopeCollapsibleOpen, setSlopeCollapsibleOpen] = useState({
+    course: false,
+    lift: false,
+  });
+  const handleSlopeCollapsibleToggle = (
+    key: "course" | "lift",
+    open: boolean,
+  ) => setSlopeCollapsibleOpen(prev => ({ ...prev, [key]: open }));
   const [composeRequest, setComposeRequest] = useState<ComposeRequest | null>(
     null,
   );
@@ -750,6 +760,8 @@ export const SkiResortDetailView = ({
           resort={resort}
           selectedFinalizedFeature={selectedFinalizedFeature}
           onSelectedFinalizedFeatureChange={onSelectedFinalizedFeatureChange}
+          collapsibleOpen={slopeCollapsibleOpen}
+          onCollapsibleToggle={handleSlopeCollapsibleToggle}
         />
       )}
       {activeTab === "料金" && (

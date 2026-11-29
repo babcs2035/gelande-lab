@@ -20,6 +20,8 @@ test("SNSアカウントを持つ旧データでも、営業状況だけを描�
         resort,
         selectedFinalizedFeature: null,
         onSelectedFinalizedFeatureChange: () => {},
+        collapsibleOpen: { course: false, lift: false },
+        onCollapsibleToggle: () => {},
       }),
     );
     assert.match(html, /営業・気象情報/);

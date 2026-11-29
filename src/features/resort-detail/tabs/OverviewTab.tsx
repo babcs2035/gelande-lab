@@ -30,16 +30,29 @@ import { LiftsTab } from "./LiftsTab";
  * 見出し（取得状況・件数を含む）を押して中身を開閉する畳み込みセクション。
  * <details> を使うので、閉じても中身（絞り込み・並び順の状態）は保持される。
  * 中身は左の罫線で「見出しの内側」であることを示す。
+ *
+ * 開閉は親が制御する（open / onToggle）。<details> はブラウザがネイティブに
+ * 開閉を管理するため、summary クリックで発火する toggle イベントで親 state
+ * を同期させている。親が state を保持することで、このセクションがアンマウント
+ * されても（詳細パネル表示など）開閉状態が失われない。
  */
 function CollapsibleSection({
   summary,
   children,
+  open,
+  onToggle,
 }: {
   summary: ReactNode;
   children: ReactNode;
+  open: boolean;
+  onToggle: (open: boolean) => void;
 }) {
   return (
-    <details className="group">
+    <details
+      className="group"
+      open={open}
+      onToggle={event => onToggle((event.target as HTMLDetailsElement).open)}
+    >
       <summary className="flex cursor-pointer list-none items-center gap-1.5 py-1 select-none [&::-webkit-details-marker]:hidden">
         <ChevronDown className="size-4 shrink-0 text-slate-500 transition-transform group-not-open:-rotate-90" />
         {summary}
@@ -60,12 +73,17 @@ export function OverviewTab({
   resort: sourceResort,
   selectedFinalizedFeature,
   onSelectedFinalizedFeatureChange,
+  collapsibleOpen,
+  onCollapsibleToggle,
 }: {
   resort: Resort;
   selectedFinalizedFeature: SelectedMapFeature | null;
   onSelectedFinalizedFeatureChange: (
     feature: SelectedMapFeature | null,
   ) => void;
+  /** コース・リフト畳み込みの開閉状態。親が保持しアンマウントをまたぐ */
+  collapsibleOpen: { course: boolean; lift: boolean };
+  onCollapsibleToggle: (key: "course" | "lift", open: boolean) => void;
 }) {
   // 「〇〇も同時に表示」中は、件数と一覧をつながったスキー場と合わせて出す
   const displayedMapData = useDisplayedResortMapData(sourceResort);
@@ -125,6 +143,8 @@ export function OverviewTab({
       )}
       <CurrentOverview resort={resort} />
       <CollapsibleSection
+        open={collapsibleOpen.course}
+        onToggle={open => onCollapsibleToggle("course", open)}
         summary={
           <CourseStatusTable
             inline
@@ -150,6 +170,8 @@ export function OverviewTab({
         <CoursesTab {...listProps} hideStatusTable />
       </CollapsibleSection>
       <CollapsibleSection
+        open={collapsibleOpen.lift}
+        onToggle={open => onCollapsibleToggle("lift", open)}
         summary={
           <CourseStatusTable
             inline
