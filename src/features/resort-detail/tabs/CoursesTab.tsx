@@ -23,6 +23,7 @@ import {
 } from "@/features/map/utils/detailCourseStatusFilter";
 import {
   COURSE_DIFFICULTY_META,
+  type CourseDifficulty,
   type FinalizedCourseFeature,
   type FinalizedResortMapData,
   getCourseDifficulty,
@@ -38,7 +39,9 @@ import type { Resort } from "../types";
 import {
   buildLevelColumns,
   buildSlopeColumns,
+  LEVEL_KEYS,
   levelLabel,
+  MUTED_LEVEL_COLORS,
 } from "../utils/courseChartColumns";
 import { slopeDistribution } from "../utils/courseDistribution";
 import { createMapCourseStatusSummary } from "../utils/courseStatusSummary";
@@ -69,14 +72,6 @@ import {
   tableSortSchema,
 } from "../utils/tableSort";
 
-const colors = {
-  beginner: "#15803d",
-  beginnerIntermediate: "#9A3412",
-  intermediate: "#b91c1c",
-  intermediateAdvanced: "#7e22ce",
-  advanced: "#1e293b",
-  unknown: "#64748b",
-};
 const _statusKinds = {
   "○": "open",
   "△": "limited",
@@ -263,12 +258,10 @@ export const CoursesTab = ({
         optional: courseOptionalValues([]),
       }));
   const distribution = slopeDistribution(features);
-  const levels = Object.keys(colors).map(key => ({
+  const levels = LEVEL_KEYS.map(key => ({
     key,
     label: levelLabel(key),
-    count: rows.filter(row =>
-      row.difficulties.includes(key as keyof typeof colors),
-    ).length,
+    count: rows.filter(row => row.difficulties.includes(key)).length,
   }));
   const levelColumns = buildLevelColumns(features, statusFilter);
   const { columns: slopeColumns } = buildSlopeColumns(features, statusFilter);
@@ -278,7 +271,7 @@ export const CoursesTab = ({
   const levelSegments = levelColumns.map(column => ({
     label: column.label,
     value: isStatusFiltered ? (column.openDistance ?? 0) : column.distance,
-    color: colors[column.key as keyof typeof colors] ?? column.color,
+    color: MUTED_LEVEL_COLORS[column.key] ?? column.color,
   }));
   const slopeSegments = slopeColumns.map(column => ({
     label: column.label,
@@ -316,7 +309,7 @@ export const CoursesTab = ({
     activeFeatureFilter
       ? activeFeatureFilter.match(row)
       : filter === "all" ||
-        row.difficulties.includes(filter as keyof typeof colors),
+        row.difficulties.includes(filter as CourseDifficulty),
   );
   const optionalLabels = [
     "早朝",
