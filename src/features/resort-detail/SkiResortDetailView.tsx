@@ -57,6 +57,10 @@ import type {
 } from "@/features/map/types";
 import { ResortLinksTab } from "@/features/resort-links/ResortLinksTab";
 import { useBreakpointValue } from "@/hooks/use-breakpoint-value";
+import {
+  getResortSearchName,
+  getResortSearchWordName,
+} from "@/lib/resortAliases";
 import { cn } from "@/lib/utils";
 import { AnimatedPanel } from "@/shared/components/AnimatedPanel";
 import { LoadingSpinner } from "@/shared/components/LoadingSpinner";
@@ -64,6 +68,7 @@ import { PanelHeader } from "@/shared/components/PanelHeader";
 import { PanelResizeHandle } from "@/shared/components/PanelResizeHandle";
 import type { MapSkiResort, NullableSkiResortDetail } from "@/types/skiResorts";
 import { DetailTabs } from "./components/DetailTabs";
+import { FinalizedFeatureDetail } from "./components/FinalizedFeatureDetail";
 import { MapAreaTabs } from "./components/MapAreaTabs";
 import { resortFeatureDataOf } from "./components/ResortFeatureChips";
 import { ResortMapSection } from "./components/ResortMapSection";
@@ -681,6 +686,51 @@ export const SkiResortDetailView = ({
       {simultaneousControl}
     </InfoSection>
   );
+  const finalizedCourseGroups = createFinalizedCourseGroups(
+    displayedMapData?.courses?.features ?? [],
+  );
+  const selectedCourseGroup = findSelectedCourseGroup(
+    finalizedCourseGroups,
+    selectedFinalizedFeature,
+  );
+  const selectedLift =
+    selectedFinalizedFeature?.kind === "lift"
+      ? (displayedMapData?.lifts?.features.find(
+          lift => lift.id === selectedFinalizedFeature.id,
+        ) ?? null)
+      : null;
+  // 一覧はゲレンデタブに常時表示されるので、詳細を閉じたら選択を解除するだけでよい
+  const closeFeatureDetail = () => {
+    onSelectedFinalizedFeatureChange(null);
+    onSelectedElevationProfilePointChange(null);
+    setDetailViewportResetKey(key => key + 1);
+  };
+  const renderFeatureDetail = () =>
+    selectedCourseGroup || selectedLift ? (
+      <FinalizedFeatureDetail
+        resortId={resort.id}
+        mapData={displayedMapData}
+        courseGroup={selectedCourseGroup}
+        lift={selectedLift}
+        resortLabelName={getResortSearchName(
+          resort.id,
+          resort.nameJa,
+          resort.shortName,
+        )}
+        resortSearchWordName={getResortSearchWordName(resort.id, resort.nameJa)}
+        courseObservedAt={displayedMapData?.courses?.observedAt}
+        liftObservedAt={displayedMapData?.lifts?.observedAt}
+        courseSourceUrls={displayedMapData?.courses?.sourceUrls ?? []}
+        courseVerificationStatus={displayedMapData?.courses?.verificationStatus}
+        liftSourceUrls={displayedMapData?.lifts?.sourceUrls ?? []}
+        selectedElevationProfilePoint={selectedElevationProfilePoint}
+        onSelectedElevationProfilePointChange={
+          onSelectedElevationProfilePointChange
+        }
+        onClose={closeFeatureDetail}
+        onBack={closeFeatureDetail}
+      />
+    ) : null;
   // PCは左の地図とは別に、公式のゲレンデマップ（画像・PDF）を
   // 「ゲレンデ」タブの先頭に置く。スマホの地図切り替えと同じ中身。
   const desktopTrailMapSection = hasTrailMap ? (
@@ -784,15 +834,21 @@ export const SkiResortDetailView = ({
       ? composer
       : correction && !isSidePanel
         ? correction
-        : postDetail;
+        : (renderFeatureDetail() ?? postDetail);
   const mobileCorrection = Boolean(correction) && !composer && !isSidePanel;
 
   // スマホは地図を常に同じ位置に置いたまま、その下だけを詳細に差し替える。
   // 位置が変わると地図が作り直され、選択状態が失われる。
-  // デスクトップはスキー場ヘッダーを残したまま、タブ本文を下段に置く
+  // デスクトップは、コース・リフト詳細でもスキー場ヘッダーを残したまま下段だけ差し替える
   // （ヘッダーを消すと「どのスキー場の詳細か」が分からなくなるため）。
+  const featureDetailContent = renderFeatureDetail();
   const detailPanelContent = isSidePanel ? (
-    postDetail ? (
+    featureDetailContent ? (
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="min-w-0 shrink-0">{desktopDetailHeader}</div>
+        <div className="min-h-0 flex-1">{featureDetailContent}</div>
+      </div>
+    ) : postDetail ? (
       postDetail
     ) : (
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -968,7 +1024,7 @@ export const SkiResortDetailView = ({
     </div>
   );
 
-  const desktopFeatureDetail = postDetail;
+  const desktopFeatureDetail = renderFeatureDetail() ?? postDetail;
   // 全画面地図では、選択中のコースだけを右に重ねる。
   // 何も選んでいなければパネルごと畳んで地図を邪魔しない。
   const shouldRenderDesktopPanel =
