@@ -585,7 +585,6 @@ function FavoritesState({
           initialView={communityView}
           suspended={communitySuspended}
           editedPost={editingPost}
-          showSettingsButton={false}
           onEdit={post => {
             setCommunitySuspended(true);
             setEditingPost({ id: post.id, token: 0 });

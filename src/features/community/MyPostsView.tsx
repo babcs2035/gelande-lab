@@ -20,7 +20,6 @@ import { ShareDayButton } from "@/features/community/ShareDayButton";
 import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
 import { DetailButton } from "@/shared/components/DetailButton";
 import { LoadingSpinner } from "@/shared/components/LoadingSpinner";
-import { PanelHeader } from "@/shared/components/PanelHeader";
 import {
   getCommunityAccount,
   getMyPosts,
@@ -38,17 +37,16 @@ function groupByDay(posts: OwnPost[]) {
   return [...days.entries()];
 }
 
+/**
+ * 自分の投稿一覧の本体。見出し（PanelHeader）を持たないため、
+ * アカウント dialog のタブ内や単独ページで同じ中身を使える。
+ */
 export function MyPostsView({
-  onClose,
-  onSettings,
   onViewDay,
   onEdit,
   editedPost,
   initial,
 }: {
-  onClose: () => void;
-  /** 設定ビューへの遷移。未指定なら「設定」ボタンを出さない（設定が別画面にある場合） */
-  onSettings?: () => void;
   onViewDay?: (authorId: string, observedOn: string) => void;
   /** 指定すると、画面を移らずに編集を開く（閉じたら一覧へ戻る） */
   onEdit?: (post: OwnPost) => void;
@@ -158,22 +156,6 @@ export function MyPostsView({
 
   return (
     <div className="flex h-full min-h-0 flex-col text-sm font-sans">
-      <PanelHeader
-        title="自分の投稿"
-        onClose={onClose}
-        actions={
-          onSettings ? (
-            <Button
-              type="button"
-              variant="outline"
-              className="h-8 font-semibold text-sm"
-              onClick={onSettings}
-            >
-              設定
-            </Button>
-          ) : undefined
-        }
-      />
       <div className="min-h-0 flex-1 overflow-y-auto p-3 md:p-4">
         <div className="space-y-3">
           {loading || redirecting ? (

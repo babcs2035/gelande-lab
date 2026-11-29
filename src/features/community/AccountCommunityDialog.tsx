@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { LoadingSpinner } from "@/shared/components/LoadingSpinner";
 import { PanelHeader } from "@/shared/components/PanelHeader";
+import { UnderlineTabs } from "@/shared/components/UnderlineTabs";
 import { getAccountDayReports } from "@/shared/queries/community";
 import { CommunitySettingsView } from "./CommunitySettingsView";
 import type { OwnPost } from "./contract";
@@ -22,7 +23,6 @@ export function AccountCommunityDialog({
   suspended = false,
   onEdit,
   editedPost,
-  showSettingsButton = true,
 }: {
   initialView: "posts" | "settings";
   initialPosts?: Parameters<typeof MyPostsView>[0]["initial"];
@@ -32,8 +32,6 @@ export function AccountCommunityDialog({
   suspended?: boolean;
   onEdit?: (post: OwnPost) => void;
   editedPost?: { id: string; token: number } | null;
-  /** 設定が別の画面（アカウントメニュー）にある場合は false で「設定」ボタンを非表示にする */
-  showSettingsButton?: boolean;
 }) {
   const [view, setView] = useState(initialView);
   const [postsOpened, setPostsOpened] = useState(initialView === "posts");
@@ -97,48 +95,10 @@ export function AccountCommunityDialog({
         )}
       >
         <DialogTitle className="sr-only">
-          {day ? "現地レポート" : view === "posts" ? "自分の投稿" : "設定"}
+          {day ? "現地レポート" : "アカウント"}
         </DialogTitle>
-        {/* 地図から戻るときも一覧・スクロール位置を保つ。 */}
-        {postsOpened && (
-          <div
-            ref={postsRef}
-            className={cn(
-              "h-full min-h-0",
-              (day || view !== "posts") && "hidden",
-            )}
-          >
-            <MyPostsView
-              initial={initialPosts}
-              onClose={onClose}
-              onEdit={
-                onEdit &&
-                (post => {
-                  savedScroll.current = scroller()?.scrollTop ?? null;
-                  onEdit(post);
-                })
-              }
-              editedPost={editedPost}
-              onSettings={
-                showSettingsButton ? () => setView("settings") : undefined
-              }
-              onViewDay={(authorId, observedOn) =>
-                void loadDay(authorId, observedOn)
-              }
-            />
-          </div>
-        )}
-        {!day && view === "settings" && (
-          <CommunitySettingsView
-            initial={initialSettings}
-            onClose={onClose}
-            onPosts={() => {
-              setPostsOpened(true);
-              setView("posts");
-            }}
-          />
-        )}
-        {day && (
+        {/* 現地レポート（地図）は別画面なので、タブは出さず個別見出しで戻す */}
+        {day ? (
           <div className="flex h-full min-h-0 flex-col">
             {result?.ok ? (
               <DayReportsView
@@ -165,6 +125,47 @@ export function AccountCommunityDialog({
                   <LoadingSpinner className="flex-1" text="地図を読み込み中…" />
                 )}
               </>
+            )}
+          </div>
+        ) : (
+          <div className="flex h-full min-h-0 flex-col">
+            <PanelHeader title="アカウント" onClose={onClose} />
+            <UnderlineTabs
+              tabs={["自分の投稿", "設定"]}
+              activeTab={view === "posts" ? "自分の投稿" : "設定"}
+              onTabChange={tab => {
+                const next = tab === "設定" ? "settings" : "posts";
+                setView(next);
+                if (next === "posts") setPostsOpened(true);
+              }}
+              compact
+              fit
+            />
+            {/* 地図・設定から戻るときも一覧とスクロール位置を保つ */}
+            {view === "posts" ? (
+              <div
+                ref={postsRef}
+                className={cn("min-h-0 flex-1", !postsOpened && "hidden")}
+              >
+                <MyPostsView
+                  initial={initialPosts}
+                  onEdit={
+                    onEdit &&
+                    (post => {
+                      savedScroll.current = scroller()?.scrollTop ?? null;
+                      onEdit(post);
+                    })
+                  }
+                  editedPost={editedPost}
+                  onViewDay={(authorId, observedOn) =>
+                    void loadDay(authorId, observedOn)
+                  }
+                />
+              </div>
+            ) : (
+              <div className="min-h-0 flex-1">
+                <CommunitySettingsView initial={initialSettings} />
+              </div>
             )}
           </div>
         )}
