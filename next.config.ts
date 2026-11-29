@@ -7,7 +7,9 @@ const CSP = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "img-src 'self' data: blob: https://*.googleusercontent.com https://tile.openstreetmap.org https://tile.googleapis.com https://cyberjapandata.gsi.go.jp https://cyberjapandata2.gsi.go.jp",
+  // googletagmanager.com は GA4 のスクリプト(script-src)・データ収集(connect-src)と
+  // 併せて、sendBeacon 非対応環境のフォールバック画像ピクセル(img)も許可する。
+  "img-src 'self' data: blob: https://*.googleusercontent.com https://www.googletagmanager.com https://tile.openstreetmap.org https://tile.googleapis.com https://cyberjapandata.gsi.go.jp https://cyberjapandata2.gsi.go.jp",
   "font-src 'self' https://fonts.gstatic.com",
   "connect-src 'self' https://tile.openstreetmap.org https://tile.googleapis.com https://cyberjapandata.gsi.go.jp https://cyberjapandata2.gsi.go.jp https://www.google-analytics.com https://*.google-analytics.com",
   "frame-src 'self' https://ja.snow-forecast.com",
