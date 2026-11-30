@@ -743,11 +743,12 @@ export const SkiResortDetailView = ({
     ) : null;
   // PCは左の地図とは別に、公式のゲレンデマップ（画像・PDF）を
   // 「ゲレンデ」タブの先頭に置く。スマホの地図切り替えと同じ中身。
+  // 高さ上限を設けず中身の大きさにフィットさせ、縦スクロールを生じない。
   const desktopTrailMapSection = hasTrailMap ? (
     <section aria-label="ゲレンデマップ" className="mb-4 space-y-1.5">
       <h2 className="text-base font-semibold text-slate-900">ゲレンデマップ</h2>
       <div className="overflow-hidden rounded-xl border border-slate-200">
-        <TrailMapPanel links={trailMapLinks} className="max-h-[440px]" />
+        <TrailMapPanel links={trailMapLinks} />
       </div>
     </section>
   ) : null;
