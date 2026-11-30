@@ -46,6 +46,7 @@ import { useCommunityMapLayer } from "@/features/community/mapPostStore";
 import { FinalizedMapToolbar } from "./components/FinalizedMapToolbar";
 import { MapCourseStatusControl } from "./components/MapCourseStatusControl";
 import { MapErrorBoundary } from "./components/MapErrorBoundary";
+import { MapSettingsDialog } from "./components/MapSettingsDialog";
 import {
   COARSE_POINTER_MEDIA_QUERY,
   DESKTOP_INITIAL_ZOOM,
@@ -107,6 +108,7 @@ import {
 } from "./session/storage";
 import type {
   CourseColorMode,
+  FinalizedFeatureStatus,
   JapanResortMapProps,
   MapProjection,
   MapTileVariant,
@@ -427,6 +429,39 @@ function MapLibreResortMapContent({
       onShowOpenOnlyChange?.(next);
     },
     [onShowOpenOnlyChange, setPersistedShowOpenOnly],
+  );
+  // 未選択のホーム地図の右下の設定ボタン（MapSettingsDialog）用。
+  // 詳細地図の FinalizedMapToolbar と同じく、背景種別と白黒/カラーを
+  // 1 つの操作で更新し、コース表示の ON/OFF で「営業中のみ」を解除する
+  const changeHomeMapSettings = useCallback(
+    (settings: MapDisplaySettings) => {
+      setMapDisplaySettings(settings);
+      if (settings.showCourses !== mapDisplaySettings.showCourses) {
+        setShowOpenOnly(false);
+      }
+    },
+    [mapDisplaySettings.showCourses, setMapDisplaySettings, setShowOpenOnly],
+  );
+  const changeHomeMapBackground = useCallback(
+    (variant: MapTileVariant, monochrome: boolean) => {
+      setMapTileVariant(variant);
+      changeHomeMapSettings({ ...mapDisplaySettings, monochrome });
+    },
+    [changeHomeMapSettings, mapDisplaySettings, setMapTileVariant],
+  );
+  const changeHomeMapCourseStatus = useCallback(
+    (status: FinalizedFeatureStatus, checked: boolean) => {
+      changeHomeMapSettings({
+        ...mapDisplaySettings,
+        courseStatuses: {
+          ...mapDisplaySettings.courseStatuses,
+          [status]: checked,
+        },
+      });
+      // 個別選択はプリセットと区別し、営業中のみを自動でオンにしない
+      setShowOpenOnly(false);
+    },
+    [changeHomeMapSettings, mapDisplaySettings, setShowOpenOnly],
   );
   // 呼び出し側が値を持っているときは、地図側の既定（詳細なら写真＋斜度）で
   // 上書きしない。複数の地図で 1 つの設定を共有しているときに、
@@ -1496,6 +1531,19 @@ function MapLibreResortMapContent({
               </>
             ) : undefined
           }
+          // 未選択のホーム地図の右下に出す設定ボタン。白黒/カラーの切替が
+          // 選択中と同じ場所（右下）からできるようにする
+          settingsControl={
+            <MapSettingsDialog
+              settings={mapDisplaySettings}
+              onChange={changeHomeMapSettings}
+              variant={mapTileVariant}
+              onBackgroundChange={changeHomeMapBackground}
+              onStatusChange={changeHomeMapCourseStatus}
+              courseColorMode={courseColorMode}
+              onCourseColorModeChange={setCourseColorMode}
+            />
+          }
         />
       )}
       {hasBottomToolbar || showBottomPreviewStatus
@@ -1543,9 +1591,10 @@ function MapLibreResortMapContent({
         !compactControls &&
         !embedded && (
           // 非選択のスマホ地図には操作行が無いので、選択中と同じ右下に
-          // 縮尺・出典を出す。下端は固定の「リスト／地図」切替ボタン
-          // （h-11=44px + pb 12px = 56px）の上を 8px 空けて通す
-          <div className="pointer-events-none absolute right-2 bottom-[calc(env(safe-area-inset-bottom,0px)+4rem)] z-[750] flex flex-col items-end gap-0.5">
+          // 縮尺・出典を出す。下端の「リスト／地図」切替（56px）の上 8px の
+          // 4rem に地図種別・設定の行（h-11=44px）が来るため、その上 4px の
+          // 7rem に縮尺・出典を置く
+          <div className="pointer-events-none absolute right-2 bottom-[calc(env(safe-area-inset-bottom,0px)+7rem)] z-[750] flex flex-col items-end gap-0.5">
             <MapScaleSlot map={isReady ? map : null} />
             <MapAttributionSlot map={isReady ? map : null} />
           </div>
