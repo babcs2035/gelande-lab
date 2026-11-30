@@ -1088,7 +1088,9 @@ html body .resort-action-popup::after {
 }
 
 .ruby-text rt {
-  font-size: max(0.75rem, 0.6em);
+  /* 親文字より小さく保つ。12px 固定では詳細ヘッダー（18px）に対して
+     やや大きすぎるため、下限を 11.2px に下げる */
+  font-size: max(0.7rem, 0.6em);
   font-weight: 500;
   line-height: 1.2;
   letter-spacing: 0.02em;
