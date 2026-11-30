@@ -2,6 +2,7 @@
 
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { useEffect, useState } from "react";
+import { cn } from "@/lib/utils";
 import { measureCanvasTextWidth } from "../utils/labelMeasure";
 
 /** 縮尺バーの最大幅。狭い地図では操作行の出典の幅に収める */
@@ -58,7 +59,17 @@ const TICK_LABEL_CLASS =
   "absolute bottom-0 whitespace-nowrap font-semibold text-base text-white leading-5 [text-shadow:0_0_2px_rgb(0_0_0/0.9),0_0_1px_rgb(0_0_0/0.9)]";
 
 /** 地図の縮尺。Apple マップのように 0・中間・端の距離を書いた 2 色のバーで出す。 */
-export function MapScaleSlot({ map }: { map: MapLibreMap | null }) {
+export function MapScaleSlot({
+  map,
+  align = "end",
+}: {
+  map: MapLibreMap | null;
+  /**
+   * バーの揃え。固定幅の予約領域の中でバーを寄せる方向。
+   * 左カラム（+/- の下）は start、右下の出典上の従来表示は end。
+   */
+  align?: "start" | "end";
+}) {
   const [scale, setScale] = useState<Scale | null>(null);
 
   useEffect(() => {
@@ -82,7 +93,10 @@ export function MapScaleSlot({ map }: { map: MapLibreMap | null }) {
   return (
     <div
       data-map-scale="true"
-      className="flex shrink-0 justify-end"
+      className={cn(
+        "flex shrink-0",
+        align === "start" ? "justify-start" : "justify-end",
+      )}
       style={{ width: scale.maxWidthPx }}
     >
       <div

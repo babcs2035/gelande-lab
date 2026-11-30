@@ -2,7 +2,7 @@
 
 import { Home, Layers } from "lucide-react";
 import type { Map as MapLibreMap } from "maplibre-gl";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -40,6 +40,7 @@ export const MapLibreControls = ({
   compact = false,
   onUserMapInteraction,
   onUserMapZoomInteraction,
+  scaleAttribution,
 }: {
   map: MapLibreMap | null;
   initialZoom: number;
@@ -52,6 +53,8 @@ export const MapLibreControls = ({
   compact?: boolean;
   onUserMapInteraction?: () => void;
   onUserMapZoomInteraction?: () => void;
+  /** 縮尺・出典。+/- ボタンの下部に出す（デスクトップのみ） */
+  scaleAttribution?: ReactNode;
 }) => {
   const [bearing, setBearing] = useState(0);
 
@@ -123,19 +126,21 @@ export const MapLibreControls = ({
         </div>
       )}
       {/* 地図種別とホームは常に左下の同じ位置。ボトムシートの高さで
-        動かすと押したい瞬間に位置が変わるので、オフセットは固定にする。 */}
+        動かすと押したい瞬間に位置が変わるので、オフセットは固定にする。
+        下端の余白は右下パネル（pb-[...+0.5rem]=8px）に合わせて 8px にする。 */}
       <div
         className={cn(
           "pointer-events-none absolute z-[750] flex flex-col gap-2 items-start",
           compact
             ? "bottom-2 left-2"
-            : "left-4 bottom-[calc(env(safe-area-inset-bottom,0px)+1rem)] md:bottom-4",
+            : "left-4 bottom-[calc(env(safe-area-inset-bottom,0px)+0.5rem)] md:bottom-2",
         )}
       >
         <div
           className={cn(
             // コンパスを +/- の最上部に縦並びで置く（回転可能時のみコンパス表示）
-            "pointer-events-auto flex flex-col items-center",
+            // 左揃えで、幅が可変な縮尺・出典も +/- の左端に揃える
+            "pointer-events-auto flex flex-col items-start",
             compact ? "gap-1.5" : "gap-2",
           )}
         >
@@ -172,6 +177,12 @@ export const MapLibreControls = ({
               </Button>
             </CardContent>
           </Card>
+          {/* 縮尺・出典は +/- の下部に縦に重ねる（スマホは +/- が出ないため出さない） */}
+          {scaleAttribution && (
+            <div className="hidden flex-col items-start gap-0.5 md:flex">
+              {scaleAttribution}
+            </div>
+          )}
         </div>
         <div
           className={cn(

@@ -26,7 +26,9 @@ export function MapAttributionSlot({ map }: { map: MapLibreMap | null }) {
     <div
       ref={slotRef}
       data-map-attribution="true"
-      className="ml-auto shrink-0 [&_.maplibregl-ctrl-attrib]:!m-0 [&_.maplibregl-ctrl-attrib]:!float-none [&_.maplibregl-ctrl-attrib]:!min-h-6 [&_.maplibregl-ctrl-attrib]:!py-0 [&_.maplibregl-ctrl-attrib]:!px-1 [&_.maplibregl-ctrl-attrib]:!text-sm [&_.maplibregl-ctrl-attrib]:!leading-6"
+      // 揃えは親（左カラムは items-start、右下は items-end）に任せる。
+      // 以前は ml-auto で右寄せしていたが、左カラム配置で左に余白が生まれたため除去
+      className="shrink-0 [&_.maplibregl-ctrl-attrib]:!m-0 [&_.maplibregl-ctrl-attrib]:!float-none [&_.maplibregl-ctrl-attrib]:!min-h-6 [&_.maplibregl-ctrl-attrib]:!py-0 [&_.maplibregl-ctrl-attrib]:!px-1 [&_.maplibregl-ctrl-attrib]:!text-sm [&_.maplibregl-ctrl-attrib]:!leading-6"
     />
   );
 }

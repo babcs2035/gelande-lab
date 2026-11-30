@@ -1483,6 +1483,16 @@ function MapLibreResortMapContent({
           compact={embedded || compactControls}
           onUserMapInteraction={onUserMapInteraction}
           onUserMapZoomInteraction={onUserMapZoomInteraction}
+          // 縮尺・出典は +/- の下部へ。スマホは +/- が出ないため操作行に残す
+          scaleAttribution={
+            showBottomToolbar && !isMobile ? (
+              <>
+                {/* 左カラムなので縮尺バーは左揃え（短いバーでも左に余白が出ない） */}
+                <MapScaleSlot map={isReady ? map : null} align="start" />
+                <MapAttributionSlot map={isReady ? map : null} />
+              </>
+            ) : undefined
+          }
         />
       )}
       {hasBottomToolbar || showBottomPreviewStatus
@@ -1593,14 +1603,16 @@ function MapLibreResortMapContent({
             data-map-bottom-panel="true"
           >
             <div
-              // 縮尺・出典は「〇〇も同時に表示」と「営業中のみ」の2行の右に置き、
-              // 縮尺の高さで「営業中のみ」と凡例の間が空かないようにする
+              // ボタン群は下のパネル（凡例カード）の右辺に揃える。
+              // 縮尺・出典はデスクトップでは +/- の下部へ移し、スマホだけここに残す
               className="flex w-full min-w-0 items-end gap-1"
               data-map-action-row="true"
             >
-              <div className="flex min-w-0 flex-1 flex-col items-start gap-px">
+              <div className="flex min-w-0 flex-1 flex-col items-end gap-1.5">
                 {linkedAreaControl && (
-                  <div className="flex min-w-0">{linkedAreaControl}</div>
+                  <div className="flex min-w-0 justify-end">
+                    {linkedAreaControl}
+                  </div>
                 )}
                 <div className="flex min-h-7 min-w-0 flex-nowrap items-center gap-1">
                   {showMapOpenOnlyControl && !embedded && (
@@ -1625,10 +1637,12 @@ function MapLibreResortMapContent({
                   )}
                 </div>
               </div>
-              <div className="ml-auto flex shrink-0 flex-col items-end gap-0.5">
-                <MapScaleSlot map={isReady ? map : null} />
-                <MapAttributionSlot map={isReady ? map : null} />
-              </div>
+              {isMobile && (
+                <div className="ml-auto flex shrink-0 flex-col items-end gap-0.5">
+                  <MapScaleSlot map={isReady ? map : null} />
+                  <MapAttributionSlot map={isReady ? map : null} />
+                </div>
+              )}
             </div>
             <FinalizedMapToolbar
               showOpenOnly={
