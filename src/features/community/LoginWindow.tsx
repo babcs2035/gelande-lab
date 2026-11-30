@@ -71,8 +71,14 @@ export function LoginWindowStart() {
 export function LoginWindowDone() {
   useEffect(() => {
     const returnTo = new URL(window.location.href).searchParams.get("returnTo");
-    const goBack = () =>
-      window.location.replace(isSitePath(returnTo) ? returnTo : "/rusutsu");
+    const goBack = () => {
+      // 現在のオリジンをベースに URL を構築し、ユーザー値がそのまま
+      // 絶対 URL や javascript: 等のリダイレクト先にならないようにする
+      const target = isSitePath(returnTo)
+        ? new URL(returnTo, window.location.origin).toString()
+        : "/rusutsu";
+      window.location.replace(target);
+    };
     if (typeof BroadcastChannel === "undefined") {
       goBack();
       return;
