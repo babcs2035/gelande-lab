@@ -24,15 +24,15 @@ export type AccountCommunityView =
   | "skiTracks";
 
 /**
- * タブ表示順。右メニュー幅に収まるよう、長い項目は短くする
- * （削除＝アカウント削除）。SkiTracks は右メニュー版のみ出す。
+ * タブ表示順。削除（アカウント削除）は一番最後に置く。
+ * SkiTracks はホームのアカウントメニュー版のみ出す。
  */
 const ACCOUNT_TABS: Array<{ label: string; view: AccountCommunityView }> = [
-  { label: "自分の投稿", view: "posts" },
   { label: "公開名", view: "profile" },
+  { label: "自分の投稿", view: "posts" },
   { label: "通知", view: "notifications" },
-  { label: "削除", view: "danger" },
   { label: "SkiTracks", view: "skiTracks" },
+  { label: "削除", view: "danger" },
 ];
 
 export function AccountCommunityBody({
