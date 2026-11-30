@@ -114,9 +114,12 @@ export function CourseStatusTable({
       ];
   // スマホではコースとリフトを2列に並べるので、1列あたり約170pxに収める。
   // 見出し行（名前・件数・説明・詳細）→ 記号と件数 → 出典の順に積む。
+  // @container は container-type: inline-size で中身非依存のサイズになるため、
+  // flex 子（畳み込みの summary 内）では中身 0px に潰れる。flex-1 で幅を確保する
+  // （ブロック文脈では flex-grow は無効なので影響しない）。
   return (
     <section
-      className={`@container/status-summary flex min-w-0 gap-1 ${inline ? "flex-wrap items-center gap-x-2 rounded-lg bg-slate-50 px-2 py-1.5" : "flex-col rounded-lg border border-slate-200 px-1.5 py-1.5"}`}
+      className={`@container/status-summary flex min-w-0 gap-1 ${inline ? "flex-1 flex-wrap items-center gap-x-2 rounded-lg bg-slate-50 px-2 py-1.5" : "flex-col rounded-lg border border-slate-200 px-1.5 py-1.5"}`}
       aria-labelledby={headingId}
     >
       <div className="flex min-w-0 items-center">
