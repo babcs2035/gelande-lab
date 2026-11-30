@@ -1,10 +1,10 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   FilterAreaFields,
@@ -80,6 +80,7 @@ const ConditionChip = ({
   floating,
   light,
   label,
+  title,
   ariaLabel,
   className,
   onClick,
@@ -89,6 +90,8 @@ const ConditionChip = ({
   floating: boolean;
   light: boolean;
   label: string;
+  /** 固定の操作名。hover の tooltip とモーダルのタイトルを同じにする */
+  title: string;
   ariaLabel: string;
   className?: string;
   onClick: () => void;
@@ -98,7 +101,7 @@ const ConditionChip = ({
     aria-label={ariaLabel}
     aria-expanded={open}
     aria-haspopup="dialog"
-    title={label}
+    title={title}
     className={cn(
       "flex h-8 min-w-0 items-center gap-0.5 rounded-full border pr-1.5 pl-3 text-xs font-semibold whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40",
       // 地図の上でも白い一覧の上でも埋もれないよう、濃い色で塗る。
@@ -125,8 +128,8 @@ const ConditionChip = ({
 
 /**
  * 検索条件の入口。「エリア」「料金」「絞り込み」のチップを1行に並べ、
- * 押すとチップのすぐ下にその条件だけのモーダルを開く。
- * 中で変えた条件はすぐ一覧と地図に反映し、×か外側を押して閉じる。
+ * 押すとその条件だけのモーダルを開く（PC・スマホとも中央モーダル）。
+ * 中で変えた条件はすぐ一覧と地図に反映し、×か背景を押して閉じる。
  */
 export const SearchConditionBar = ({
   filters,
@@ -169,8 +172,6 @@ export const SearchConditionBar = ({
     setOpenKind(null);
     if (before && !areFiltersEqual(before, filtersRef.current)) onCommit();
   };
-  const closeRef = useRef(close);
-  closeRef.current = close;
   const toggle = (kind: ConditionKind) => {
     if (openKind === kind) {
       close();
@@ -179,15 +180,6 @@ export const SearchConditionBar = ({
     filtersAtOpenRef.current ??= filters;
     setOpenKind(kind);
   };
-
-  useEffect(() => {
-    if (!openKind) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") closeRef.current();
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [openKind]);
 
   // 条件を変えるまでは「日付・人数」とだけ出す（一覧の料金は今日・大人1人・1日券のまま）。
   // 変えたら、その内容をそのまま出す
@@ -204,16 +196,6 @@ export const SearchConditionBar = ({
       data-search-condition-bar="true"
       className={cn("pointer-events-none relative", className)}
     >
-      {openKind && (
-        // 外側を押すと閉じる。スマホは後ろの地図・一覧が見える薄さにする
-        <button
-          type="button"
-          aria-label="条件を閉じる"
-          tabIndex={-1}
-          className="pointer-events-auto fixed inset-0 cursor-default bg-slate-900/10 md:bg-transparent"
-          onClick={close}
-        />
-      )}
       <div className="relative flex min-w-0 items-center gap-1.5 [&>*]:pointer-events-auto">
         <ConditionChip
           active={filters.prefectures.length > 0}
@@ -221,6 +203,7 @@ export const SearchConditionBar = ({
           floating={floating}
           light={light}
           label={areaLabelOf(filters.prefectures)}
+          title={TITLES.area}
           ariaLabel={`エリアを選ぶ：${
             filters.prefectures.length > 0
               ? areaLabelOf(filters.prefectures)
@@ -235,6 +218,7 @@ export const SearchConditionBar = ({
           floating={floating}
           light={light}
           label={priceLabel}
+          title={TITLES.price}
           ariaLabel={`日程と利用者、レンタル、予算の料金条件を編集：${
             isPriceActive ? priceLabel : "指定なし"
           }`}
@@ -247,96 +231,101 @@ export const SearchConditionBar = ({
           floating={floating}
           light={light}
           label={`絞り込み${detailCount > 0 ? ` ${detailCount}` : ""}`}
+          title={TITLES.filter}
           ariaLabel={`絞り込み条件を選ぶ：${detailCount}件選択中`}
           className="shrink-0"
           onClick={() => toggle("filter")}
         />
         {trailing && <div className="ml-auto shrink-0">{trailing}</div>}
       </div>
-      {openKind && (
-        <Card
-          size="sm"
-          role="dialog"
-          aria-label={TITLES[openKind]}
-          className="pointer-events-auto absolute inset-x-0 top-full z-10 mt-2 max-h-[calc(100dvh-env(safe-area-inset-top,0px)-8rem)] gap-0 bg-popover py-0 text-popover-foreground shadow-lg"
-        >
-          <div className="flex min-h-12 shrink-0 items-center gap-1.5 border-b border-border px-2.5 py-1.5 md:px-3">
-            <h2 className="shrink-0 whitespace-nowrap text-base font-semibold text-gray-900 font-heading">
-              {TITLES[openKind]}
-            </h2>
-            <Badge
-              variant="secondary"
-              className="shrink-0 px-1.5 font-semibold tabular-nums"
-            >
-              {resultCount.toLocaleString("ja-JP")}件
-            </Badge>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="ml-auto px-1.5 text-muted-foreground"
-              aria-label="条件をクリア"
-              onClick={() => onFilterChange(clearedFilters(filters, openKind))}
-            >
-              <span className="max-[359px]:hidden">条件をクリア</span>
-              <span className="min-[360px]:hidden">クリア</span>
-            </Button>
-            <PanelCloseButton onClose={close} />
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 md:p-4">
-            {openKind === "area" && (
-              <FilterAreaFields
-                filters={filters}
-                resorts={resorts}
-                onFilterChange={onFilterChange}
-                showHeading={false}
-              />
-            )}
-            {openKind === "price" && (
-              <div className="flex flex-col gap-4">
-                <TicketPartyEditor
-                  value={liftTicket}
-                  onChange={next =>
-                    onFilterChange({ ...filters, liftTicket: next })
-                  }
-                  rentalOptions={SEARCH_RENTAL_OPTIONS}
-                  compact
-                />
-                <label className="flex items-center gap-2 text-sm font-semibold text-gray-700">
-                  <span className="shrink-0">予算</span>
-                  <Input
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    placeholder="任意"
-                    aria-label="予算（合計の上限、円）"
-                    value={filters.maxPrice == null ? "" : filters.maxPrice}
-                    className="h-9 w-28 bg-white text-right text-sm"
-                    onChange={event => {
-                      const digits = event.target.value.replace(/\D/g, "");
-                      onFilterChange({
-                        ...filters,
-                        maxPrice:
-                          digits === "" ? null : Number.parseInt(digits, 10),
-                      });
-                    }}
-                  />
-                  <span className="shrink-0 whitespace-nowrap">円まで</span>
-                </label>
-              </div>
-            )}
-            {openKind === "filter" && (
-              <div className="flex flex-col gap-4">
-                <FilterDetailFields
+      <Dialog open={openKind !== null} onOpenChange={open => !open && close()}>
+        {openKind && (
+          <DialogContent
+            showCloseButton={false}
+            overlayClassName="z-[999]"
+            className="z-[1000] flex max-h-[85dvh] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden rounded-lg border border-gray-200 bg-white p-0 text-sm sm:max-w-md"
+          >
+            <DialogTitle className="sr-only">{TITLES[openKind]}</DialogTitle>
+            <div className="flex min-h-12 shrink-0 items-center gap-1.5 border-b border-border px-2.5 py-1.5 md:px-3">
+              <h2 className="shrink-0 whitespace-nowrap text-base font-semibold text-gray-900 font-heading">
+                {TITLES[openKind]}
+              </h2>
+              <Badge
+                variant="secondary"
+                className="shrink-0 px-1.5 font-semibold tabular-nums"
+              >
+                {resultCount.toLocaleString("ja-JP")}件
+              </Badge>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="ml-auto px-1.5 text-muted-foreground"
+                aria-label="条件をクリア"
+                onClick={() =>
+                  onFilterChange(clearedFilters(filters, openKind))
+                }
+              >
+                <span className="max-[359px]:hidden">条件をクリア</span>
+                <span className="min-[360px]:hidden">クリア</span>
+              </Button>
+              <PanelCloseButton onClose={close} />
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 md:p-4">
+              {openKind === "area" && (
+                <FilterAreaFields
                   filters={filters}
                   resorts={resorts}
                   onFilterChange={onFilterChange}
+                  showHeading={false}
                 />
-              </div>
-            )}
-          </div>
-        </Card>
-      )}
+              )}
+              {openKind === "price" && (
+                <div className="flex flex-col gap-4">
+                  <TicketPartyEditor
+                    value={liftTicket}
+                    onChange={next =>
+                      onFilterChange({ ...filters, liftTicket: next })
+                    }
+                    rentalOptions={SEARCH_RENTAL_OPTIONS}
+                    compact
+                  />
+                  <label className="flex items-center gap-2 text-sm font-semibold text-gray-700">
+                    <span className="shrink-0">予算</span>
+                    <Input
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      placeholder="任意"
+                      aria-label="予算（合計の上限、円）"
+                      value={filters.maxPrice == null ? "" : filters.maxPrice}
+                      className="h-9 w-28 bg-white text-right text-sm"
+                      onChange={event => {
+                        const digits = event.target.value.replace(/\D/g, "");
+                        onFilterChange({
+                          ...filters,
+                          maxPrice:
+                            digits === "" ? null : Number.parseInt(digits, 10),
+                        });
+                      }}
+                    />
+                    <span className="shrink-0 whitespace-nowrap">円まで</span>
+                  </label>
+                </div>
+              )}
+              {openKind === "filter" && (
+                <div className="flex flex-col gap-4">
+                  <FilterDetailFields
+                    filters={filters}
+                    resorts={resorts}
+                    onFilterChange={onFilterChange}
+                  />
+                </div>
+              )}
+            </div>
+          </DialogContent>
+        )}
+      </Dialog>
     </div>
   );
 };
