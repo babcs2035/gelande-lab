@@ -42,8 +42,8 @@ export const LiftTicketCalculator = ({
   const report = calculated?.report;
 
   return (
-    <section className="rounded-2xl bg-gray-50 border border-gray-200 p-3 md:p-4">
-      <h2 className="text-base font-semibold text-gray-900 font-heading">
+    <section className="rounded-2xl bg-slate-50 border border-slate-200 p-3 md:p-4">
+      <h2 className="text-base font-semibold text-slate-900 font-heading">
         料金を計算する
       </h2>
       <p className="mt-1 text-xs leading-relaxed text-amber-700">

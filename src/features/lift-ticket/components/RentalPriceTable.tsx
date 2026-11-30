@@ -48,7 +48,7 @@ export const RentalPriceTable = ({ data }: { data: LiftTicketData }) => {
                 variant={isActive ? "default" : "outline"}
                 className={cn(
                   "h-7 px-2.5 rounded-full whitespace-nowrap",
-                  !isActive && "text-gray-700",
+                  !isActive && "text-slate-700",
                 )}
                 aria-pressed={isActive}
                 onClick={() => setDuration(label)}
@@ -62,7 +62,7 @@ export const RentalPriceTable = ({ data }: { data: LiftTicketData }) => {
       {sections.map((section, index) => (
         <div key={section.key} className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <p className="text-gray-900 text-sm font-semibold font-heading">
+            <p className="text-slate-900 text-sm font-semibold font-heading">
               {section.title}
             </p>
             {/* メインのリンクは最初の表にだけ出す（同じリンクを表ごとに繰り返さない） */}
@@ -80,14 +80,14 @@ export const RentalPriceTable = ({ data }: { data: LiftTicketData }) => {
             )}
           </div>
           {section.key === "conditional" && (
-            <p className="text-gray-500 text-xs">
+            <p className="text-slate-500 text-xs">
               宿泊者限定などの条件があります。詳細は公式サイトで確認してください。
             </p>
           )}
           <PriceGrid table={section.table} firstColumnLabel="用具" />
         </div>
       ))}
-      <p className="text-gray-500 text-xs leading-relaxed">単位: 円</p>
+      <p className="text-slate-500 text-xs leading-relaxed">単位: 円</p>
     </div>
   );
 };

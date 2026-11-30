@@ -28,22 +28,22 @@ type TableMode = "single" | "shared";
  * （目印のバッジを横に付けると列が広がり、スマホで横スクロールが増える）
  */
 const PriceValue = ({ entry }: { entry: PriceEntry | undefined }) => {
-  if (!entry) return <span className="text-gray-400">—</span>;
+  if (!entry) return <span className="text-slate-400">—</span>;
   if (entry.amount == null) {
-    return <span className="text-gray-600 text-xs">{entry.text}</span>;
+    return <span className="text-slate-600 text-xs">{entry.text}</span>;
   }
   return (
     <span className="inline-flex flex-col items-end leading-tight">
       <span
         className={cn(
           "font-bold font-mono tabular-nums",
-          entry.purchaseTag ? "text-blue-700" : "text-gray-900",
+          entry.purchaseTag ? "text-blue-700" : "text-slate-900",
         )}
       >
         {entry.amount === 0 ? "無料" : entry.amount.toLocaleString("ja-JP")}
       </span>
       {entry.counterAmount != null && (
-        <span className="font-mono text-gray-500 text-xs tabular-nums">
+        <span className="font-mono text-slate-500 text-xs tabular-nums">
           窓口{entry.counterAmount.toLocaleString("ja-JP")}
         </span>
       )}
@@ -84,13 +84,13 @@ const PRICE_CELL =
 
 const RowLabel = ({ row }: { row: PriceRow }) => (
   <>
-    <span className="block text-gray-900 text-sm font-semibold leading-snug">
+    <span className="block text-slate-900 text-sm font-semibold leading-snug">
       {row.label}
     </span>
     {[row.subLabel, ...row.conditions, ...row.notes]
       .filter(Boolean)
       .map(text => (
-        <span key={text} className="block text-gray-500 text-xs leading-snug">
+        <span key={text} className="block text-slate-500 text-xs leading-snug">
           {text}
         </span>
       ))}
@@ -164,10 +164,10 @@ const TableRows = ({
             className={cn(STICKY_CELL, "font-normal text-foreground")}
           >
             {hasSubRows ? (
-              <span className="block pl-2 text-gray-700 text-xs leading-snug">
+              <span className="block pl-2 text-slate-700 text-xs leading-snug">
                 {subRow.label}
                 {subRow.period && (
-                  <span className="block text-gray-500 text-xs">
+                  <span className="block text-slate-500 text-xs">
                     {subRow.period}
                   </span>
                 )}
@@ -224,7 +224,7 @@ export const PriceGrid = ({
       <TableRow>
         <TableHead
           scope="col"
-          className="sticky left-0 z-10 bg-muted/70 px-2.5 py-2 text-left font-semibold text-muted-foreground @min-[28rem]/price-table:px-3"
+          className="sticky left-0 z-10 bg-muted/70 px-2.5 py-2 text-left font-semibold text-foreground @min-[28rem]/price-table:px-3"
         >
           {firstColumnLabel}
         </TableHead>
@@ -236,7 +236,7 @@ export const PriceGrid = ({
           >
             {audience.label}
             {audience.ageLabel && (
-              <span className="block text-gray-500 text-xs font-normal">
+              <span className="block text-slate-500 text-xs font-normal">
                 {audience.ageLabel}
               </span>
             )}
@@ -365,7 +365,7 @@ export const LiftTicketPriceTable = ({
                 variant={isActive ? "default" : "outline"}
                 className={cn(
                   "h-8 px-3 rounded-full",
-                  !isActive && "text-gray-700",
+                  !isActive && "text-slate-700",
                 )}
                 onClick={() => setMode(value)}
               >
@@ -379,7 +379,7 @@ export const LiftTicketPriceTable = ({
       {sections.map((section, index) => (
         <div key={section.key} className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <p className="text-gray-900 text-sm font-semibold font-heading">
+            <p className="text-slate-900 text-sm font-semibold font-heading">
               {section.title}
             </p>
             {/* メインのリンクは最初の表にだけ出す（同じリンクを表ごとに繰り返さない） */}
@@ -397,7 +397,7 @@ export const LiftTicketPriceTable = ({
             )}
           </div>
           {section.key === "discount" && (
-            <p className="text-gray-500 text-xs">
+            <p className="text-slate-500 text-xs">
               会員・宿泊者・特定日などの条件があります。詳細は公式サイトで確認してください。
             </p>
           )}
@@ -408,14 +408,14 @@ export const LiftTicketPriceTable = ({
       {sections.length === 0 && (
         <Card>
           <CardContent className="py-8 text-center">
-            <p className="text-gray-500 text-sm font-semibold">
+            <p className="text-slate-500 text-sm font-semibold">
               この区分の料金はありません。
             </p>
           </CardContent>
         </Card>
       )}
 
-      <p className="text-gray-500 text-xs leading-relaxed">
+      <p className="text-slate-500 text-xs leading-relaxed">
         単位: 円
         {data.calculation_policy?.tax_included === true ? "（税込）" : ""}
         {tags.has("Web") && (

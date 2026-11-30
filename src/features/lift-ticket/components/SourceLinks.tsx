@@ -53,8 +53,9 @@ export const SourceLinks = ({
 };
 
 /**
- * 青い枠のリンク。「出典」は薄い青、「購入」は濃い青で、買う操作だと分かるようにする。
- * 文字は折り返さない
+ * リンク集のチップと同じ見た目の外部リンクチップ。
+ * 「出典」はニュートラル（テーマ変数）、「購入」は買う操作だと分かる濃い青。
+ * 文字は折り返さない。tooltip は ExternalLinkComponent が shadcn Tooltip で出す。
  */
 export const LinkChip = ({
   href,
@@ -77,13 +78,11 @@ export const LinkChip = ({
   <ExternalLinkComponent
     href={href}
     className={cn(
-      "max-w-full whitespace-nowrap rounded-md border font-medium",
+      "inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-md border px-2.5 py-1.5 text-xs font-semibold leading-4 transition-colors duration-150",
       tone === "purchase"
         ? "border-blue-600 bg-blue-600 text-white hover:bg-blue-700"
-        : "border-blue-100 bg-blue-50 underline underline-offset-2 hover:bg-blue-100",
-      compact
-        ? "min-h-5 px-1.5 py-0 text-xs md:text-xs"
-        : "min-h-6 px-2 py-0.5 text-xs md:text-sm",
+        : "border-border bg-background text-primary hover:bg-muted hover:no-underline",
+      compact && "px-1.5 py-1",
       className,
     )}
     {...props}

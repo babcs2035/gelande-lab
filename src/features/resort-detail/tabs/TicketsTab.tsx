@@ -47,7 +47,7 @@ const TicketCategoryTabs = ({
           aria-selected={isActive}
           size="xs"
           variant={isActive ? "default" : "outline"}
-          className={cn("h-8 rounded-full px-3", !isActive && "text-gray-700")}
+          className={cn("h-8 rounded-full px-3", !isActive && "text-slate-700")}
           onClick={() => onChange(category.key)}
         >
           {category.label}
@@ -128,10 +128,10 @@ export const TicketsTab = ({
           categoryControl={categoryControl}
         />
         <section>
-          <h2 className="text-lg font-bold text-gray-900 font-heading">
+          <h2 className="text-base font-semibold text-slate-900 font-heading">
             公式リフト料金表
           </h2>
-          <p className="mt-2 mb-4 text-gray-600 text-sm">
+          <p className="mt-2 mb-4 text-slate-600 text-sm">
             {showCategories && `${category.label}・`}
             {liftTicketData.season.label_ja}
             の券種・対象・適用日を表示しています。
@@ -143,10 +143,10 @@ export const TicketsTab = ({
         </section>
         {(liftTicketData.rentals?.length ?? 0) > 0 && (
           <section>
-            <h2 className="text-lg font-bold text-gray-900 font-heading">
+            <h2 className="text-base font-semibold text-slate-900 font-heading">
               公式レンタル料金表
             </h2>
-            <p className="mt-2 mb-4 text-gray-600 text-sm">
+            <p className="mt-2 mb-4 text-slate-600 text-sm">
               用具・対象・期間ごとの料金を表示しています。
             </p>
             <RentalPriceTable data={liftTicketData} />
@@ -181,7 +181,7 @@ export const TicketsTab = ({
   return (
     <div className="flex flex-col gap-6">
       <section>
-        <h2 className="text-lg font-bold text-gray-900 font-heading">
+        <h2 className="text-base font-semibold text-slate-900 font-heading">
           リフト券
         </h2>
         <Card className="@container/ticket-summary mt-4 overflow-x-auto py-0">
@@ -203,7 +203,7 @@ export const TicketsTab = ({
                   <TableRow>
                     <TableCell
                       colSpan={4}
-                      className="px-4 py-8 text-center text-sm font-semibold text-gray-500"
+                      className="px-4 py-8 text-center text-sm font-semibold text-slate-500"
                     >
                       リフト券データがありません
                     </TableCell>
@@ -212,18 +212,18 @@ export const TicketsTab = ({
                 {tickets.map(t => (
                   <TableRow
                     key={t.id}
-                    className="border-gray-200 hover:bg-gray-50 hover:text-gray-900"
+                    className="border-slate-200 hover:bg-slate-50 hover:text-slate-900"
                   >
-                    <TableCell className="px-2 py-3 font-semibold text-gray-700 @min-[420px]/ticket-summary:px-4">
+                    <TableCell className="px-2 py-3 font-semibold text-slate-700 @min-[420px]/ticket-summary:px-4">
                       {t.name}
                     </TableCell>
-                    <TableCell className="px-2 py-3 text-gray-700 font-mono font-semibold whitespace-nowrap @min-[420px]/ticket-summary:px-4">
+                    <TableCell className="px-2 py-3 text-slate-700 font-mono font-semibold whitespace-nowrap @min-[420px]/ticket-summary:px-4">
                       {t.priceAdult ? `¥${t.priceAdult.toLocaleString()}` : "-"}
                     </TableCell>
-                    <TableCell className="px-2 py-3 text-gray-700 font-mono font-semibold whitespace-nowrap @min-[420px]/ticket-summary:px-4">
+                    <TableCell className="px-2 py-3 text-slate-700 font-mono font-semibold whitespace-nowrap @min-[420px]/ticket-summary:px-4">
                       {t.priceChild ? `¥${t.priceChild.toLocaleString()}` : "-"}
                     </TableCell>
-                    <TableCell className="px-2 py-3 text-gray-700 font-mono font-semibold whitespace-nowrap @min-[420px]/ticket-summary:px-4">
+                    <TableCell className="px-2 py-3 text-slate-700 font-mono font-semibold whitespace-nowrap @min-[420px]/ticket-summary:px-4">
                       {t.priceSenior
                         ? `¥${t.priceSenior.toLocaleString()}`
                         : "-"}
