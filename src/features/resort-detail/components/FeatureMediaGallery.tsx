@@ -31,12 +31,6 @@ function FeatureImage({ url, name }: { url: string; name: string }) {
   );
 }
 
-const youtubeWatchUrl = (embedUrl: string) => {
-  const url = new URL(embedUrl);
-  const start = url.searchParams.get("start");
-  return `https://www.youtube.com/watch?v=${url.pathname.split("/").at(-1)}${start ? `&t=${start}s` : ""}`;
-};
-
 /** 写真は2列の縮小表示、動画は横幅いっぱいで並べる */
 export function FeatureMediaGallery({
   media,
@@ -69,12 +63,6 @@ export function FeatureMediaGallery({
               allowFullScreen
               className="aspect-video w-full border-0"
             />
-            <ExternalLinkComponent
-              href={youtubeWatchUrl(url)}
-              className="!block py-1 text-xs font-medium hover:underline"
-            >
-              YouTubeで見る
-            </ExternalLinkComponent>
           </div>
         ))}
       </div>
