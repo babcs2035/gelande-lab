@@ -128,7 +128,7 @@ export function DonutChart({
                 </span>
               )}
               {centerSublabel && (
-                <span className="text-[10px] leading-tight text-slate-500">
+                <span className="text-xs leading-tight text-slate-500">
                   {centerSublabel}
                 </span>
               )}

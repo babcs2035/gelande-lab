@@ -977,7 +977,7 @@ const MobileContextHeader = ({
       */}
       <div className="flex items-center gap-2 px-3 py-2">
         <div className="min-w-0 flex-1">
-          <h2 className="truncate-2 font-heading text-base font-bold leading-snug text-foreground">
+          <h2 className="truncate-2 font-heading text-lg font-bold leading-snug text-foreground">
             <RubyText segments={detailNameRuby} fallback={detailTitle} />
             {/* 名前のすぐ後ろに置く。行ボックスを広げないよう行送りより小さくする */}
             <CopyResortNameButton
