@@ -62,8 +62,9 @@ async function assertRubyFits(page: Page): Promise<void> {
       weight: Number.parseInt(getComputedStyle(element).fontWeight, 10),
     };
   });
+  // ルビの下限（CSS の 0.7rem = 11.2px）以上で，親文字より小さいこと
   assert.ok(
-    layout.parentSize && layout.size >= 12 && layout.size < layout.parentSize,
+    layout.parentSize && layout.size >= 11.2 && layout.size < layout.parentSize,
   );
   assert.equal(layout.weight, 500);
 }
