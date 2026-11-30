@@ -77,33 +77,25 @@ for (const shell of ["bash", "zsh"]) {
   }
 }
 
-test("CI/CD reports image cleanup failure in a separate GitHub notification job", () => {
+test("CI/CD prunes all unused Docker images after a successful deployment", () => {
   const workflow = readFileSync(".github/workflows/ci-cd.yml", "utf8");
+  const deploy = workflow.split("  deploy:")[1];
+  assert.ok(deploy);
+  const deployIdx = deploy.search("- name: Deploy via SSH");
+  const pruneIdx = deploy.search("- name: Prune Docker images");
+  // The prune step must run after the deploy step in the deploy job.
+  assert.ok(deployIdx >= 0 && pruneIdx > deployIdx);
+  const prune = deploy.slice(pruneIdx);
   assert.match(
-    workflow,
-    /outputs:\n {6}image-cleanup-outcome: \$\{\{ steps\.image-cleanup\.outcome \}\}/u,
+    prune,
+    /script: \|\n {12}set -eu\n {12}docker image prune -a -f\n/u,
   );
-  assert.match(
-    workflow,
-    /image-cleanup-notification:[\s\S]*?needs: deploy[\s\S]*?if: needs\.deploy\.outputs\.image-cleanup-outcome == 'failure'[\s\S]*?exit 1/u,
-  );
-  assert.match(workflow, /continue-on-error: true/u);
-  const cleanup = workflow
-    .split("      - name: Prune dangling Docker images")[1]
-    ?.split("      - name: Report image cleanup failure")[0];
-  assert.ok(cleanup);
-  assert.match(
-    cleanup,
-    /script: \|\n {12}set -eu\n {12}docker image prune --force\n/u,
-  );
-  assert.doesNotMatch(cleanup, /^\s+if:/mu);
-  assert.match(
-    workflow,
-    /Report image cleanup failure[\s\S]*?::warning title=Image cleanup failed/u,
-  );
-  const notification = workflow.split("  image-cleanup-notification:")[1];
-  assert.ok(notification);
-  assert.doesNotMatch(notification, /secrets\.|envs:/u);
+  // The earlier elaborate cleanup (image-cleanup-notification job,
+  // image-cleanup-outcome output, continue-on-error) was intentionally
+  // removed: deploy.sh re-pulls the target image from GHCR before a
+  // rollback, so pruning all unreferenced images is safe.
+  assert.doesNotMatch(workflow, /image-cleanup-notification:/u);
+  assert.doesNotMatch(workflow, /image-cleanup-outcome/u);
 });
 
 test("CI/CD rollback deploys a recorded SHA without a build and ships the current worker override", () => {
