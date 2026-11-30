@@ -22,7 +22,6 @@ import { CourseStatusTable } from "../components/CourseStatusTable";
 import { createMapCourseSummary } from "../components/CurrentOverview";
 import { formatKm } from "../components/DistributionChart";
 import { DonutChart } from "../components/DonutChart";
-import { ObservationTimes } from "../components/ObservationTimes";
 import { ariaSort, SortableHeader } from "../components/SortableHeader";
 import type { Resort } from "../types";
 import { hasSourceUrl } from "../utils/currentConditions";
@@ -338,14 +337,6 @@ export const LiftsTab = ({
           kind="lift"
           summary={liftStatus}
           unavailable={!hasSource}
-          observedTime={
-            hasSource ? (
-              <ObservationTimes
-                align="left"
-                entries={[{ label: "リフト", time: section?.observedAt }]}
-              />
-            ) : undefined
-          }
           source={
             hasSource ? (
               <SourceLine

@@ -84,7 +84,6 @@ export function CourseStatusTable({
   onShowDetail,
   detailLabel = "詳細",
   inline = false,
-  observedTime,
 }: {
   summary?: CourseStatusSummary | null;
   kind?: "course" | "lift";
@@ -97,8 +96,6 @@ export function CourseStatusTable({
   detailLabel?: string;
   /** 見出し・記号と件数・出典を1行に並べる（幅が足りなければ出典だけ次の行へ） */
   inline?: boolean;
-  /** 取得日時。inline のときだけ、出典と同じ行の左に置く */
-  observedTime?: ReactNode;
 }) {
   const headingId = useId();
   const isLift = kind === "lift";
@@ -183,10 +180,8 @@ export function CourseStatusTable({
         ))}
       </div>
       {inline
-        ? (observedTime || source) && (
-            // 取得日時と出典は1組で送る。入りきらなければ次の行に、取得日時を左・出典を右に置く
-            <div className="flex flex-1 items-center justify-between gap-2 whitespace-nowrap">
-              {observedTime ?? <span />}
+        ? source && (
+            <div className="flex flex-1 items-center justify-end whitespace-nowrap">
               {source}
             </div>
           )

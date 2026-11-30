@@ -33,7 +33,6 @@ import { SourceLine, StatusMark } from "../components/CompactInfo";
 import { CourseStatusTable } from "../components/CourseStatusTable";
 import { formatKm } from "../components/DistributionChart";
 import { DonutChart } from "../components/DonutChart";
-import { ObservationTimes } from "../components/ObservationTimes";
 import { ariaSort, SortableHeader } from "../components/SortableHeader";
 import type { Resort } from "../types";
 import {
@@ -380,19 +379,6 @@ export const CoursesTab = ({
             inline
             summary={courseStatus}
             unavailable={!hasSource}
-            observedTime={
-              hasSource ? (
-                <ObservationTimes
-                  align="left"
-                  entries={[
-                    {
-                      label: "コース",
-                      time: courseStatus?.observedAt ?? section?.observedAt,
-                    },
-                  ]}
-                />
-              ) : undefined
-            }
             source={
               hasSource ? (
                 <SourceLine

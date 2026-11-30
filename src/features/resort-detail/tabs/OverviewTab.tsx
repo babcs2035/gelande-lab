@@ -190,20 +190,6 @@ export function OverviewTab({
             inline
             summary={courseStatus}
             unavailable={!hasCourseSource}
-            observedTime={
-              hasCourseSource ? (
-                <ObservationTimes
-                  align="left"
-                  entries={[
-                    {
-                      label: "コース",
-                      time:
-                        courseStatus?.observedAt ?? courseSection?.observedAt,
-                    },
-                  ]}
-                />
-              ) : undefined
-            }
           />
         }
       >
@@ -219,14 +205,6 @@ export function OverviewTab({
             kind="lift"
             summary={liftStatus}
             unavailable={!hasLiftSource}
-            observedTime={
-              hasLiftSource ? (
-                <ObservationTimes
-                  align="left"
-                  entries={[{ label: "リフト", time: liftSection?.observedAt }]}
-                />
-              ) : undefined
-            }
           />
         }
       >
