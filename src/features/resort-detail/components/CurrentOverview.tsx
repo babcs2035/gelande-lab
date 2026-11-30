@@ -104,14 +104,15 @@ export function CurrentOverview({
     >
       {/* 山頂・山麓は営業の前提になる固定の情報なので、営業状況の見出しの上に1行で添える */}
       {!summaryOnly && <ResortElevation resort={resort} />}
-      {/* 比較カード（summaryOnly）で未取得なら、下の表に未取得が出るので見出し行ごと省く */}
-      {(!summaryOnly || observationEntries.length > 0) && (
+      {/*
+        ゲレンデタブ（summaryOnly=false）では「営業状況」見出しと取得日時は
+        OverviewTab がコース畳み込みの直前に出すので、ここでは出さない。
+        比較カード（summaryOnly=true）だけ、取得日時（未取得ならバッジ）を右寄せで出す。
+      */}
+      {summaryOnly && (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          {!summaryOnly && (
-            <h2 className="text-base font-semibold text-slate-900">営業状況</h2>
-          )}
           {observationEntries.length > 0 ? (
-            <div className={`min-w-0 ${summaryOnly ? "ml-auto" : ""}`}>
+            <div className="min-w-0 ml-auto">
               <ObservationTimes align="left" entries={observationEntries} />
             </div>
           ) : (
@@ -143,7 +144,11 @@ export function CurrentOverview({
                 <h3 className="text-sm font-semibold text-slate-900">
                   コンディション
                 </h3>
-                {conditionSeparate && (
+                {/*
+                  取得日時は先頭行からコース畳み込み前に移動したため、
+                  コンディションの時刻は常にこの見出しの横に出す。
+                */}
+                {conditionEntries.length > 0 && (
                   <ObservationTimes align="left" entries={conditionEntries} />
                 )}
                 {conditions.map(

@@ -12,6 +12,7 @@ import {
   requestDetailCourseStatus,
   useDetailCourseStatus,
 } from "@/features/map/utils/detailCourseStatusFilter";
+import { NotFetchedBadge } from "../components/CompactInfo";
 import { CourseStatusTable } from "../components/CourseStatusTable";
 import {
   CurrentOverview,
@@ -121,6 +122,22 @@ export function OverviewTab({
       liftSection?.features?.length ?? resort.lifts?.length ?? 0,
     );
   const hasLiftSource = hasSourceUrl(liftSection?.sourceUrls);
+  // 「営業状況」見出しに添えるコース・リフトの取得日時。
+  // 見出しをコース畳み込みの直前に出すため、CurrentOverview ではなくここで出す。
+  // コンディションの取得日時は CurrentOverview のコンディション見出し側に残す。
+  const operationEntries = [
+    ...(hasCourseSource
+      ? [
+          {
+            label: "コース",
+            time: courseStatus?.observedAt ?? courseSection?.observedAt,
+          },
+        ]
+      : []),
+    ...(hasLiftSource
+      ? [{ label: "リフト", time: liftSection?.observedAt }]
+      : []),
+  ];
   return (
     <div className="space-y-4">
       {/* 「営業中のみ」は地図の状態をそのまま使うので、一覧の上で切り替える */}
@@ -151,6 +168,17 @@ export function OverviewTab({
         </div>
       )}
       <CurrentOverview resort={resort} />
+      {/* 営業状況見出しはコース・リフト畳み込みの直前に置く（CurrentOverview から移動） */}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <h2 className="text-base font-semibold text-slate-900">営業状況</h2>
+        {operationEntries.length > 0 ? (
+          <div className="min-w-0">
+            <ObservationTimes align="left" entries={operationEntries} />
+          </div>
+        ) : (
+          <NotFetchedBadge title="営業状況はまだ取得できていません" />
+        )}
+      </div>
       <CollapsibleSection
         open={collapsibleOpen.course}
         onToggle={open => onCollapsibleToggle("course", open)}
