@@ -1,6 +1,12 @@
-import { parse as parseExifMetadata } from "exifr";
+import exifr from "exifr";
 import { parseExifGpsJpeg } from "./exifGps";
 
+// exifr v7 は exports フィールドを持たず main が CJS UMD ビルドを指すため、
+// ネイティブ Node ESM（テストランナー）では named import `parse` が
+// cjs-module-lexer に検出されず失敗する。default import で module.exports
+// 全体を取り、そこから parse へアクセスする形にすると、バンドルする
+// Next.js 側でも同じ解決経路で動く。
+const parseExifMetadata = exifr.parse;
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
 
 export type PhotoGps = { latitude: number; longitude: number };

@@ -3,18 +3,16 @@ import path from "node:path";
 import { readResolvedLatestStatusMapping } from "@/features/latest-status-mapping/server/mappingFiles";
 import type { ResolvedLatestStatusMapping } from "@/features/latest-status-mapping/types";
 import { createMapCourseStatusSummary } from "@/features/resort-detail/utils/courseStatusSummary";
-import {
-  courseGroupingLabel,
-  courseGroupingRoute,
-  readCourseGrouping,
-} from "@/shared/course-lift/identity";
-import type { PropertySegment } from "@/shared/course-lift/segments";
-import { normalizePropertySegments } from "@/shared/course-lift/segments";
-import type { CourseStatusSummary } from "./courseStatusSummary";
 import { createCourseStatusSummary } from "./courseStatusSummary";
 import {
-  calculateCoordinateSlopes,
-  resolveLiftMidstation,
+  normalizeCourseFeature,
+  normalizeLiftFeature,
+} from "./finalizedMapFeatures";
+import type {
+  FinalizedCourseFeature,
+  FinalizedLiftFeature,
+  FinalizedResortMapData,
+  ResortMapSection,
 } from "./finalizedResortGeojsonShared";
 import {
   type LatestSuccessfulStatus,
@@ -30,170 +28,9 @@ import {
   type RawGeoFeature,
 } from "./resortMapMerge";
 
-export type GeoCoordinate = [number, number] | [number, number, number];
-
-export type FinalizedCourseFeature = {
-  originalName?: string | null;
-  coordinateDataInvalid?: boolean;
-  recommendationGroupingInvalid?: boolean;
-  id: string;
-  name: string;
-  displayName: string;
-  groupId: string;
-  sectionName: string | null;
-  sectionOrder?: number;
-  groupKind?: "continuous" | "routes";
-  routeKey?: string;
-  latestStatusName?: string | null;
-  statusSnapshotId?: string | null;
-  statusMappingNames?: string[];
-  /** 人手確認済みの既存データか、未確認のOSM由来か。 */
-  verificationStatus?: "verified" | "unverified";
-  sourceUrls?: string[];
-  coordinates: GeoCoordinate[];
-  properties: {
-    name: string;
-    level: string | null;
-    piste: string | null;
-    pisteSegments?: PropertySegment[];
-    morningSegments?: PropertySegment[];
-    nightSegments?: PropertySegment[];
-    snowboard: string | null;
-    status: string | null;
-    update: string | null;
-    latestNote: string | null;
-    horizontalDistMap: number | null;
-    slopeDistMap: number | null;
-    elevationDiffMap: number | null;
-    avgSlopeDegMap: number | null;
-    maxSlopeDegMap: number | null;
-    maxWidth: number | null;
-    minWidth: number | null;
-    note: string | null;
-    image: string | null;
-    youtubeUrl?: string | null;
-    searchWord: string | null;
-    morning: string | null;
-    night: string | null;
-  };
-};
-
-const COURSE_SECTION_NAME_RE = /^(.+)_#?(上部|中部|下部)$/u;
-const NAMELESS_COURSE_RE = /^無名_(.+)$/u;
-
-const getCourseDisplayName = (name: string): string => {
-  const namelessMatch = NAMELESS_COURSE_RE.exec(name);
-  if (!namelessMatch) return name;
-
-  const suffix = namelessMatch[1]?.trim();
-  if (!suffix) return "無名";
-  return /^\d+$/u.test(suffix) ? "無名" : suffix;
-};
-
-const parseFinalizedCourseName = (name: string) => {
-  const sectionMatch = COURSE_SECTION_NAME_RE.exec(name);
-  if (!sectionMatch) {
-    return {
-      displayName: getCourseDisplayName(name),
-      groupName: name,
-      sectionName: null,
-    };
-  }
-
-  const baseName = sectionMatch[1] ?? name;
-  return {
-    displayName: getCourseDisplayName(baseName),
-    groupName: baseName,
-    sectionName: sectionMatch[2] ?? null,
-  };
-};
-
-export type FinalizedLiftFeature = {
-  statusSnapshotId?: string | null;
-  latestStatusName?: string | null;
-  statusMappingNames?: string[];
-  id: string;
-  name: string;
-  coordinates: GeoCoordinate[];
-  properties: {
-    name: string;
-    type: string | null;
-    speed: string | null;
-    hood: string | null;
-    capacity: number | null;
-    distance: number | null;
-    vertical: number | null;
-    top: number | null;
-    bottom: number | null;
-    footrest: string | null;
-    towers: number | null;
-    signal: string | null;
-    oilShield: string | null;
-    maker: string | null;
-    year: number | null;
-    note: string | null;
-    status: string | null;
-    update: string | null;
-    latestNote: string | null;
-    horizontalDistMap: number | null;
-    slopeDistMap: number | null;
-    elevationDiffMap: number | null;
-    searchWord: string | null;
-    link: string | null;
-    image?: string | null;
-    youtubeUrl?: string | null;
-    morning: string | null;
-    night: string | null;
-    /** 中間駅。リフト線上の [経度, 緯度]。無いリフトは null */
-    midstation?: [number, number] | null;
-  };
-};
-
-export type ResortMapSection<TFeature> = {
-  /** 線を取ってきた場所 */
-  source:
-    | "slope_10m"
-    | "slope_before"
-    | "slope_10m_osm"
-    | "slope_before_osm"
-    | "mixed"
-    | "lift_20m"
-    | "lift_before";
-  /** 基本情報を取ってきた場所 */
-  baseSource:
-    | "slope_before"
-    | "slope_before_osm"
-    | "slope_detail"
-    | "lift_before"
-    | "lift_detail"
-    | "mixed"
-    | null;
-  fileName: string;
-  observedAt?: string | null;
-  /** 公式サイトの出典（latest_data の courseUrl / liftUrl） */
-  sourceUrls: string[];
-  verificationStatus?: "verified" | "unverified" | "mixed";
-  features: TFeature[];
-};
-
-export type FinalizedResortMapData = {
-  courseStatusSummary?: CourseStatusSummary | null;
-  courses: ResortMapSection<FinalizedCourseFeature> | null;
-  lifts: ResortMapSection<FinalizedLiftFeature> | null;
-};
-
 type GeoJsonFeatureCollection = {
   type: "FeatureCollection";
   features: unknown[];
-};
-
-type GeoJsonFeature = {
-  type: "Feature";
-  geometry?: {
-    type?: string;
-    coordinates?: unknown;
-  } | null;
-  properties?: Record<string, unknown> | null;
 };
 
 type TimestampedFile = {
@@ -263,233 +100,6 @@ const getTimestampedGeojsonFiles = (fileNames: string[]): TimestampedFile[] =>
     })
     .filter((file): file is TimestampedFile => file !== null)
     .sort((a, b) => b.timestamp - a.timestamp);
-
-export const normalizeString = (value: unknown): string | null => {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-};
-
-export const normalizeNumber = (value: unknown): number | null => {
-  if (typeof value === "number") {
-    return Number.isFinite(value) ? value : null;
-  }
-  if (typeof value !== "string") return null;
-
-  const trimmed = value.trim();
-  if (trimmed.length === 0) return null;
-
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed) ? parsed : null;
-};
-
-const normalizeCoordinates = (coordinates: unknown): GeoCoordinate[] | null => {
-  if (!Array.isArray(coordinates)) return null;
-
-  const normalized = coordinates
-    .map(coordinate => {
-      if (!Array.isArray(coordinate) || coordinate.length < 2) return null;
-      const lng = normalizeNumber(coordinate[0]);
-      const lat = normalizeNumber(coordinate[1]);
-      if (lng == null || lat == null) return null;
-      const elevation = normalizeNumber(coordinate[2]);
-      return elevation == null
-        ? ([lng, lat] as GeoCoordinate)
-        : ([lng, lat, elevation] as GeoCoordinate);
-    })
-    .filter((coordinate): coordinate is GeoCoordinate => coordinate !== null);
-
-  return normalized.length >= 2 ? normalized : null;
-};
-
-const createFeatureId = (
-  kind: "course" | "lift",
-  properties: Record<string, unknown>,
-  index: number,
-) => {
-  const name = normalizeString(properties.name) ?? `${kind}-${index + 1}`;
-  return typeof properties.entityId === "string"
-    ? properties.entityId
-    : `${kind}-${index}-${name}`;
-};
-
-const normalizeStringArray = (value: unknown): string[] =>
-  Array.isArray(value)
-    ? [
-        ...new Set(
-          value
-            .map(normalizeString)
-            .filter((name): name is string => name !== null),
-        ),
-      ]
-    : [];
-
-export const normalizeCourseFeature = (
-  feature: unknown,
-  index: number,
-  verificationStatus: "verified" | "unverified" = "verified",
-  sourceUrls: string[] = [],
-): FinalizedCourseFeature | null => {
-  if (!isRecord(feature)) return null;
-  const candidate = feature as GeoJsonFeature;
-  if (candidate.type !== "Feature") return null;
-  if (candidate.geometry?.type !== "LineString") return null;
-
-  const coordinates = normalizeCoordinates(candidate.geometry.coordinates);
-  if (!coordinates) return null;
-
-  const properties = candidate.properties ?? {};
-  const name = normalizeString(properties.name) ?? "名前不明";
-  const parsedName = parseFinalizedCourseName(name);
-  const grouping = readCourseGrouping(properties.courseGrouping);
-  const explicitGrouping = Object.hasOwn(properties, "courseGrouping");
-  const baseId = createFeatureId("course", properties, index);
-  const sourcePrefix = verificationStatus === "unverified" ? "osm-" : "";
-
-  return {
-    id: `${sourcePrefix}${baseId}`,
-    originalName:
-      normalizeString(properties.source_name) ??
-      normalizeString(properties.name),
-    recommendationGroupingInvalid:
-      properties.courseGrouping != null &&
-      (!grouping ||
-        (isRecord(properties.courseGrouping) &&
-          properties.courseGrouping.kind === "routes" &&
-          ((properties.courseGrouping.route != null &&
-            (!Number.isSafeInteger(properties.courseGrouping.route) ||
-              Number(properties.courseGrouping.route) < 1)) ||
-            (properties.courseGrouping.section != null &&
-              (!Number.isSafeInteger(properties.courseGrouping.section) ||
-                Number(properties.courseGrouping.section) < 1))))),
-    coordinateDataInvalid:
-      !Array.isArray(candidate.geometry.coordinates) ||
-      candidate.geometry.coordinates.some(
-        (c: unknown) =>
-          !Array.isArray(c) ||
-          c.length < 3 ||
-          c.slice(0, 3).some(v => normalizeNumber(v) === null),
-      ),
-    name,
-    displayName:
-      grouping?.name ?? (explicitGrouping ? name : parsedName.displayName),
-    groupId:
-      grouping?.id ??
-      (explicitGrouping
-        ? `${sourcePrefix}${baseId}`
-        : parsedName.sectionName === null
-          ? `${sourcePrefix}${baseId}`
-          : `${sourcePrefix}course-group-${parsedName.groupName}`),
-    sectionName: grouping
-      ? courseGroupingLabel(grouping)
-      : explicitGrouping
-        ? null
-        : parsedName.sectionName,
-    ...(grouping
-      ? {
-          sectionOrder: grouping.order,
-          groupKind: grouping.kind,
-          ...(grouping.kind === "routes"
-            ? {
-                routeKey: `${sourcePrefix}${grouping.id}:route:${courseGroupingRoute(grouping)}`,
-              }
-            : {}),
-        }
-      : {}),
-    latestStatusName: normalizeString(properties.latest_status_name),
-    statusSnapshotId: normalizeString(properties.status_snapshot_id),
-    statusMappingNames: normalizeStringArray(properties.status_mapping_names),
-    verificationStatus,
-    sourceUrls,
-    coordinates,
-    properties: {
-      name,
-      level: normalizeString(properties.level),
-      piste: normalizeString(properties.piste),
-      pisteSegments: normalizePropertySegments(properties.pisteSegments),
-      morningSegments: normalizePropertySegments(
-        properties.morningSegments,
-        false,
-      ),
-      nightSegments: normalizePropertySegments(properties.nightSegments, false),
-      snowboard: normalizeString(properties.snowboard),
-      status: normalizeString(properties.status),
-      update: normalizeString(properties.update),
-      latestNote: normalizeString(properties.latest_note),
-      horizontalDistMap: normalizeNumber(properties.horizontal_dist_map),
-      slopeDistMap: normalizeNumber(properties.slope_dist_map),
-      elevationDiffMap: normalizeNumber(properties.elevation_diff_map),
-      avgSlopeDegMap: normalizeNumber(properties.avg_slope_deg_map),
-      maxSlopeDegMap: normalizeNumber(properties.max_slope_deg_map),
-      maxWidth: normalizeNumber(properties.maxWidth),
-      minWidth: normalizeNumber(properties.minWidth),
-      note: normalizeString(properties.note),
-      image: normalizeString(properties.image),
-      youtubeUrl: normalizeString(properties.youtubeUrl),
-      searchWord: normalizeString(properties.searchWord),
-      morning: normalizeString(properties.morning),
-      night: normalizeString(properties.night),
-    },
-  };
-};
-
-export const normalizeLiftFeature = (
-  feature: unknown,
-  index: number,
-): FinalizedLiftFeature | null => {
-  if (!isRecord(feature)) return null;
-  const candidate = feature as GeoJsonFeature;
-  if (candidate.type !== "Feature") return null;
-  if (candidate.geometry?.type !== "LineString") return null;
-
-  const coordinates = normalizeCoordinates(candidate.geometry.coordinates);
-  if (!coordinates) return null;
-
-  const properties = candidate.properties ?? {};
-  const name = normalizeString(properties.name) ?? `リフト ${index + 1}`;
-
-  return {
-    id: createFeatureId("lift", properties, index),
-    statusSnapshotId: normalizeString(properties.status_snapshot_id),
-    latestStatusName: normalizeString(properties.latest_status_name),
-    statusMappingNames: normalizeStringArray(properties.status_mapping_names),
-    name,
-    coordinates,
-    properties: {
-      name,
-      type:
-        normalizeString(properties.type) ??
-        normalizeString(properties.aerialway),
-      speed: normalizeString(properties.speed),
-      hood: normalizeString(properties.hood),
-      capacity: normalizeNumber(properties.capacity),
-      distance: normalizeNumber(properties.distance),
-      vertical: normalizeNumber(properties.vertical),
-      top: normalizeNumber(properties.top),
-      bottom: normalizeNumber(properties.bottom),
-      footrest: normalizeString(properties.footrest),
-      towers: normalizeNumber(properties.towers),
-      signal: normalizeString(properties.signal),
-      oilShield: normalizeString(properties.oilShield),
-      maker: normalizeString(properties.maker),
-      year: normalizeNumber(properties.year),
-      note: normalizeString(properties.note),
-      status: normalizeString(properties.status),
-      update: normalizeString(properties.update),
-      latestNote: normalizeString(properties.latest_note),
-      horizontalDistMap: normalizeNumber(properties.horizontal_dist_map),
-      slopeDistMap: normalizeNumber(properties.slope_dist_map),
-      elevationDiffMap: normalizeNumber(properties.elevation_diff_map),
-      searchWord: normalizeString(properties.searchWord),
-      link: normalizeString(properties.link),
-      image: normalizeString(properties.image),
-      youtubeUrl: normalizeString(properties.youtubeUrl),
-      morning: normalizeString(properties.morning),
-      night: normalizeString(properties.night),
-      midstation: resolveLiftMidstation(properties.midstation, coordinates),
-    },
-  };
-};
 
 const parseFeatureCollection = (value: unknown): GeoJsonFeatureCollection => {
   if (!isRecord(value) || value.type !== "FeatureCollection") {
@@ -1025,183 +635,51 @@ export const getResortMapDataFromRoots = async (
 ): Promise<FinalizedResortMapData | null> =>
   (await buildResortMapData(resortId, roots)).data;
 
-export const getFinalizedResortMapData = async (resortId: string) => {
+export const getFinalizedResortMapDataSnapshot = async (resortId: string) => {
   const { readCanonicalResortMap } = await import(
     "@/server/course-lift/mapData"
   );
   const canonical = await readCanonicalResortMap(resortId);
-  if (canonical.enabled) return canonical.data;
-  return getResortMapDataFromRoots(resortId, {
-    temporaryRoot: TEMPORARY_RESORTS_ROOT,
-    documentLoader: async absoluteFilePath => {
-      const dataRoot = path.resolve(
-        /* turbopackIgnore: true */ process.cwd(),
-        "src/private/data",
-      );
-      const relativePath = path.relative(dataRoot, absoluteFilePath);
-      if (
-        relativePath === "" ||
-        relativePath === ".." ||
-        relativePath.startsWith(`..${path.sep}`) ||
-        path.isAbsolute(relativePath)
-      ) {
-        return null;
-      }
-      const key = relativePath.split(path.sep).join("/");
-      const { getDataDocument } = await import(
-        "@/server/data-documents/client"
-      );
-      return (await getDataDocument(key))?.content ?? null;
-    },
-    latestStatusLoader: async (id, kind) => {
-      const { readCurrentCrawlLatestStatus } = await import(
-        "./crawlLatestCurrent"
-      );
-      return readCurrentCrawlLatestStatus(id, kind);
-    },
-  });
-};
-
-export type CourseDifficulty =
-  | "beginner"
-  | "beginnerIntermediate"
-  | "intermediate"
-  | "intermediateAdvanced"
-  | "advanced"
-  | "unknown";
-
-export const COURSE_DIFFICULTY_META: Record<
-  CourseDifficulty,
-  { label: string; color: string }
-> = {
-  beginner: { label: "初級", color: "#22C55E" },
-  beginnerIntermediate: { label: "初・中級", color: "#FF8C00" },
-  intermediate: { label: "中級", color: "#FF0000" },
-  intermediateAdvanced: { label: "中・上級", color: "#A855F7" },
-  advanced: { label: "上級", color: "#222222" },
-  unknown: { label: "不明", color: "#6B7280" },
-};
-
-export const getCourseDifficulty = (
-  level: string | null | undefined,
-): CourseDifficulty => {
-  if (!level) return "unknown";
-
-  const hasBeginner = level.includes("初");
-  const hasIntermediate = level.includes("中");
-  const hasAdvanced = level.includes("上");
-  const count = [hasBeginner, hasIntermediate, hasAdvanced].filter(
-    Boolean,
-  ).length;
-
-  if (count !== 1 && count !== 2) return "unknown";
-  if (hasBeginner && hasIntermediate && !hasAdvanced) {
-    return "beginnerIntermediate";
-  }
-  if (!hasBeginner && hasIntermediate && hasAdvanced) {
-    return "intermediateAdvanced";
-  }
-  if (hasBeginner && !hasIntermediate && !hasAdvanced) return "beginner";
-  if (!hasBeginner && hasIntermediate && !hasAdvanced) return "intermediate";
-  if (!hasBeginner && !hasIntermediate && hasAdvanced) return "advanced";
-  return "unknown";
-};
-
-export type PisteStyle = "solid" | "dash" | "dot";
-
-export const getPisteStyle = (piste: string | null | undefined): PisteStyle => {
-  if (!piste) return "solid";
-  if (/[△]/u.test(piste)) return "dash";
-  if (/[×✕✖]/u.test(piste)) return "dot";
-  return "solid";
-};
-
-export const getStatusOpacity = (status: string | null | undefined) => {
-  if (!status) return 0.75;
-  if (/[○〇◯]/u.test(status)) return 1;
-  if (/[△]/u.test(status)) return 0.6;
-  if (/[×✕✖]/u.test(status)) return 0.25;
-  return 0.75;
-};
-
-const hexToRgb = (hex: string) => {
-  const normalized = hex.replace("#", "");
+  if (canonical.enabled)
+    return {
+      data: canonical.data,
+      canonicalEnabled: true,
+      revision: canonical.revision ?? null,
+    };
   return {
-    r: Number.parseInt(normalized.slice(0, 2), 16),
-    g: Number.parseInt(normalized.slice(2, 4), 16),
-    b: Number.parseInt(normalized.slice(4, 6), 16),
+    data: await getResortMapDataFromRoots(resortId, {
+      temporaryRoot: TEMPORARY_RESORTS_ROOT,
+      documentLoader: async absoluteFilePath => {
+        const dataRoot = path.resolve(
+          /* turbopackIgnore: true */ process.cwd(),
+          "src/private/data",
+        );
+        const relativePath = path.relative(dataRoot, absoluteFilePath);
+        if (
+          relativePath === "" ||
+          relativePath === ".." ||
+          relativePath.startsWith(`..${path.sep}`) ||
+          path.isAbsolute(relativePath)
+        ) {
+          return null;
+        }
+        const key = relativePath.split(path.sep).join("/");
+        const { getDataDocument } = await import(
+          "@/server/data-documents/client"
+        );
+        return (await getDataDocument(key))?.content ?? null;
+      },
+      latestStatusLoader: async (id, kind) => {
+        const { readCurrentCrawlLatestStatus } = await import(
+          "./crawlLatestCurrent"
+        );
+        return readCurrentCrawlLatestStatus(id, kind);
+      },
+    }),
+    canonicalEnabled: false,
+    revision: null,
   };
 };
 
-const rgbToHex = ({ r, g, b }: { r: number; g: number; b: number }) =>
-  `#${[r, g, b]
-    .map(value =>
-      Math.max(0, Math.min(255, Math.round(value)))
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("")}`;
-
-export const SLOPE_COLOR_STOPS = [
-  { slope: 0, color: "#22C55E" },
-  { slope: 10, color: "#84CC16" },
-  { slope: 15, color: "#FACC15" },
-  { slope: 20, color: "#F97316" },
-  { slope: 25, color: "#EF4444" },
-  { slope: 30, color: "#991B1B" },
-  { slope: 40, color: "#222222" },
-] as const;
-
-export const getSlopeColor = (slope: number | null | undefined): string => {
-  if (slope == null || !Number.isFinite(slope)) return "#6B7280";
-
-  const clamped = Math.max(0, Math.min(40, slope));
-  const upperIndex = SLOPE_COLOR_STOPS.findIndex(stop => clamped <= stop.slope);
-  if (upperIndex <= 0) return SLOPE_COLOR_STOPS[0].color;
-
-  const lower = SLOPE_COLOR_STOPS[upperIndex - 1];
-  const upper = SLOPE_COLOR_STOPS[upperIndex];
-  const ratio = (clamped - lower.slope) / (upper.slope - lower.slope);
-  const lowerRgb = hexToRgb(lower.color);
-  const upperRgb = hexToRgb(upper.color);
-
-  return rgbToHex({
-    r: lowerRgb.r + (upperRgb.r - lowerRgb.r) * ratio,
-    g: lowerRgb.g + (upperRgb.g - lowerRgb.g) * ratio,
-    b: lowerRgb.b + (upperRgb.b - lowerRgb.b) * ratio,
-  });
-};
-
-export type CourseSlopeSegment = {
-  courseId: string;
-  index: number;
-  coordinates: [GeoCoordinate, GeoCoordinate];
-  slope: number | null;
-};
-
-export const createCourseSlopeSegments = (
-  course: FinalizedCourseFeature,
-): CourseSlopeSegment[] => {
-  const { coordinates } = course;
-  if (coordinates.length < 2) return [];
-  const pointSlopes = calculateCoordinateSlopes(coordinates);
-
-  return coordinates.slice(0, -1).map((coordinate, index) => {
-    const fallbackSlope = course.properties.avgSlopeDegMap;
-    const segmentSlopes = [pointSlopes[index], pointSlopes[index + 1]].filter(
-      (slope): slope is number => slope !== null,
-    );
-    const slope =
-      segmentSlopes.length > 0
-        ? segmentSlopes.reduce((sum, value) => sum + value, 0) /
-          segmentSlopes.length
-        : fallbackSlope;
-
-    return {
-      courseId: course.id,
-      index,
-      coordinates: [coordinate, coordinates[index + 1]],
-      slope,
-    };
-  });
-};
+export const getFinalizedResortMapData = async (resortId: string) =>
+  (await getFinalizedResortMapDataSnapshot(resortId)).data;

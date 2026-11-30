@@ -2,13 +2,26 @@
 
 import { Circle, Triangle, X } from "lucide-react";
 import { z } from "zod";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { useScreenState } from "@/features/map/session/useScreenState";
 import type { SelectedMapFeature } from "@/features/map/types";
 import type { FinalizedResortMapData } from "@/lib/finalizedResortGeojsonShared";
 import { SourceLine, StatusMark } from "../components/CompactInfo";
 import { CourseStatusTable } from "../components/CourseStatusTable";
 import { createMapCourseSummary } from "../components/CurrentOverview";
-import { LiftStatusChart } from "../components/LiftStatusChart";
+import { formatKm } from "../components/DistributionChart";
+import { DonutChart } from "../components/DonutChart";
 import { ObservationTimes } from "../components/ObservationTimes";
 import { ariaSort, SortableHeader } from "../components/SortableHeader";
 import type { Resort } from "../types";
@@ -23,7 +36,11 @@ import {
 } from "../utils/detailMetrics";
 import { buildLiftChartRows } from "../utils/liftChartRows";
 import { createLiftStatusSummary } from "../utils/liftStatusSummary";
-import { getLiftTypeLabel, type LiftTypeLabel } from "../utils/liftTypes";
+import {
+  getLiftTypeLabel,
+  LIFT_TYPE_COLORS,
+  type LiftTypeLabel,
+} from "../utils/liftTypes";
 import {
   nextTableSort,
   type SortValue,
@@ -84,14 +101,15 @@ const liftKindSortValue = (type: string | null | undefined, name: string) => {
 const speedSortValue = (speed: string | null | undefined) =>
   speed?.includes("高速") ? 0 : speed?.includes("低速") ? 1 : null;
 
-const tableCellPadding =
-  "border-b border-slate-200 px-1 py-2 @min-[21rem]/lift-list:px-2";
+// 詳細パネルが狭いときでも padding が落ちないよう、コンテナクエリを使わず一定にする
+const tableCellPadding = "border-b border-slate-200 px-2 py-2";
 
 export const LiftsTab = ({
   resort,
   finalizedMapData,
   selectedFinalizedFeature,
   onSelectedFinalizedFeatureChange,
+  hideStatusTable = false,
 }: {
   resort: Resort;
   finalizedMapData: FinalizedResortMapData | null;
@@ -99,6 +117,8 @@ export const LiftsTab = ({
   onSelectedFinalizedFeatureChange: (
     feature: SelectedMapFeature | null,
   ) => void;
+  /** 営業状況の要約行を非表示にする（畳み込みの見出しに出す場合） */
+  hideStatusTable?: boolean;
 }) => {
   const [filter, setFilter] = useScreenState(
     `rusutsu:detail:v1:${resort.id}:LiftsTab:filter`,
@@ -170,6 +190,17 @@ export const LiftsTab = ({
       distance: row.properties.distance,
     })),
   );
+  // 種別ドーナツ。距離が分かるリフトがあるときは距離で、なければ本数で割合を出す
+  const hasLiftDistance = chartRows.some(row => row.distance != null);
+  // buildLiftChartRows は LiftTypeLabel のラベルしか出さない（型は string）
+  const liftTypeColor = (label: string) =>
+    LIFT_TYPE_COLORS[label as LiftTypeLabel] ?? "#6B7280";
+  const liftTypeSegments = chartRows.map(row => ({
+    label: row.label,
+    value: hasLiftDistance ? (row.distance ?? 0) : row.summary.total,
+    color: liftTypeColor(row.label),
+  }));
+  const liftTypeTotal = liftTypeSegments.reduce((sum, s) => sum + s.value, 0);
   const types = [
     ...new Set(
       rows
@@ -207,6 +238,8 @@ export const LiftsTab = ({
     firstDir?: "asc" | "desc";
     wrap?: boolean;
     detail?: (properties: LiftProperties) => string | null;
+    /** 距離などの数値トークン。数値フォントで出す */
+    measure?: boolean;
   }> = [
     {
       title: "定員",
@@ -217,12 +250,14 @@ export const LiftsTab = ({
       title: "距離",
       value: p => optionalMeters(p.distance),
       sortValue: p => p.distance,
+      measure: true,
     },
     {
       title: "標高差",
       value: p => optionalMeters(p.vertical),
       sortValue: p => p.vertical,
       detail: p => formatElevationRange(p.elevationRange),
+      measure: true,
     },
     {
       title: "速度",
@@ -297,50 +332,69 @@ export const LiftsTab = ({
     setSort(nextTableSort(sort, key, isNumericColumn(key) ? "desc" : "asc"));
   return (
     <div className="space-y-3">
-      <CourseStatusTable
-        inline
-        kind="lift"
-        summary={liftStatus}
-        unavailable={!hasSource}
-        observedTime={
-          hasSource ? (
-            <ObservationTimes
-              align="left"
-              entries={[{ label: "リフト", time: section?.observedAt }]}
-            />
-          ) : undefined
+      {!hideStatusTable && (
+        <CourseStatusTable
+          inline
+          kind="lift"
+          summary={liftStatus}
+          unavailable={!hasSource}
+          observedTime={
+            hasSource ? (
+              <ObservationTimes
+                align="left"
+                entries={[{ label: "リフト", time: section?.observedAt }]}
+              />
+            ) : undefined
+          }
+          source={
+            hasSource ? (
+              <SourceLine
+                compact
+                label="リフト"
+                showLabel={false}
+                showFetched={false}
+                urls={section?.sourceUrls}
+                updates={liftStatus?.updates}
+              />
+            ) : undefined
+          }
+        />
+      )}
+      <DonutChart
+        title="種別"
+        segments={liftTypeSegments}
+        emptyText="リフトデータがありません"
+        centerLabel={
+          hasLiftDistance ? formatKm(liftTypeTotal) : String(liftTypeTotal)
         }
-        source={
-          hasSource ? (
-            <SourceLine
-              compact
-              label="リフト"
-              showLabel={false}
-              showFetched={false}
-              urls={section?.sourceUrls}
-              updates={liftStatus?.updates}
-            />
-          ) : undefined
+        centerSublabel={hasLiftDistance ? "km" : "本"}
+        formatValue={
+          hasLiftDistance
+            ? value => `${formatKm(value)}km`
+            : value => `${value}本`
         }
       />
-      <LiftStatusChart rows={chartRows} unavailable={!hasSource} />
       <section className="@container/lift-list">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-bold">リフト一覧</h2>
-          <select
+          <h2 className="text-sm font-semibold font-heading">リフト一覧</h2>
+          <NativeSelect
             aria-label="リフトを絞り込み"
             value={filter}
             onChange={event => setFilter(event.target.value)}
-            className="h-8 max-w-40 rounded border px-2 text-sm"
+            className="max-w-40"
           >
-            <option value="all">すべて</option>
+            <NativeSelectOption value="all">すべて</NativeSelectOption>
             {types.map(type => (
-              <option key={type}>{type}</option>
+              <NativeSelectOption key={type} value={type}>
+                {type}
+              </NativeSelectOption>
             ))}
             {speedFilters.map(label => (
-              <option key={label}>{label}</option>
+              <NativeSelectOption key={label} value={label}>
+                {label}
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         </div>
         <div className="my-2 flex flex-wrap items-center gap-2 text-sm text-slate-600">
           <span className="inline-flex items-center gap-1 leading-none">
@@ -354,115 +408,115 @@ export const LiftsTab = ({
           </span>
           <span className="inline-flex items-center leading-none">— 不明</span>
         </div>
-        <div
-          className="isolate overflow-x-auto rounded-lg border"
-          role="region"
-          aria-label="リフト一覧・横スクロール"
-          // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users need to scroll the wide table.
-          tabIndex={0}
+        <Table
+          // 縦スクロールは右メニュー（親）のスクロール領域に任せる。
+          // max-h を設けないことでテーブル自体の縦スクロール（二重スクロール）を避け、
+          // 横スクロールのみをこのコンテナで行う。
+          containerClassName="isolate rounded-lg border-border"
+          containerProps={{
+            role: "region",
+            "aria-label": "リフト一覧・横スクロール",
+            tabIndex: 0,
+          }}
+          className="w-max min-w-full"
         >
-          <table className="w-max min-w-full border-separate border-spacing-0 text-sm">
-            <thead className="bg-slate-50 text-xs text-slate-600">
-              <tr>
-                {headers.map((label, index) => (
-                  <th
-                    key={label}
-                    scope="col"
-                    aria-sort={ariaSort(sort, label)}
-                    className={`${index === 0 ? "border-b border-slate-200 px-1 py-2" : tableCellPadding} sticky top-0 z-10 bg-slate-50 text-left whitespace-nowrap ${index === 0 ? "left-0 z-30 w-12 min-w-12 max-w-12" : index === 1 ? "left-12 z-30 min-w-24 max-w-32 border-r" : ""}`}
+          <TableHeader>
+            <TableRow>
+              {headers.map((label, index) => (
+                <TableHead
+                  key={label}
+                  scope="col"
+                  aria-sort={ariaSort(sort, label)}
+                  className={`${index === 0 ? "px-1 py-2" : tableCellPadding} sticky top-0 z-10 bg-muted text-left whitespace-nowrap ${index === 0 ? "left-0 z-30 w-12 min-w-12 max-w-12" : index === 1 ? "left-12 z-30 min-w-24 max-w-32" : ""}`}
+                >
+                  {!isSortable(label) ? (
+                    label
+                  ) : (
+                    <SortableHeader
+                      label={label}
+                      sortKey={label}
+                      sort={sort}
+                      onSort={handleSort}
+                    />
+                  )}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {sortedRows.map(row => {
+              const p = row.properties;
+              return (
+                <TableRow
+                  key={row.id}
+                  className={`border-t ${selectedFinalizedFeature?.id === row.id ? "outline outline-2 -outline-offset-2 outline-blue-600" : ""}`}
+                >
+                  <TableCell className="sticky left-0 z-20 w-12 min-w-12 max-w-12 bg-card px-0.5 py-2 text-center">
+                    <span className="flex items-center justify-center">
+                      <StatusMark symbol={normalizeIconSymbol(p.status)} lift />
+                    </span>
+                  </TableCell>
+                  <TableHead
+                    scope="row"
+                    className={`${tableCellPadding} sticky left-12 z-20 min-w-24 max-w-32 bg-card text-left font-semibold break-words text-foreground`}
                   >
-                    {!isSortable(label) ? (
-                      label
+                    {row.mapped ? (
+                      <button
+                        type="button"
+                        className="min-h-8 text-left underline-offset-2 hover:underline"
+                        onClick={() =>
+                          onSelectedFinalizedFeatureChange({
+                            kind: "lift",
+                            id: row.id,
+                          })
+                        }
+                      >
+                        {row.name}
+                      </button>
                     ) : (
-                      <SortableHeader
-                        label={label}
-                        sortKey={label}
-                        sort={sort}
-                        onSort={handleSort}
-                      />
+                      row.name
                     )}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {sortedRows.map(row => {
-                const p = row.properties;
-                return (
-                  <tr
-                    key={row.id}
-                    className={`border-t ${selectedFinalizedFeature?.id === row.id ? "outline outline-2 -outline-offset-2 outline-blue-600" : ""}`}
+                  </TableHead>
+                  <TableCell
+                    className={`${tableCellPadding} whitespace-nowrap`}
                   >
-                    <td className="sticky left-0 z-20 w-12 min-w-12 max-w-12 border-b border-slate-200 bg-white px-0.5 py-2 text-center">
-                      <span className="flex items-center justify-center">
-                        <StatusMark
-                          symbol={normalizeIconSymbol(p.status)}
-                          lift
-                        />
-                      </span>
-                    </td>
-                    <th
-                      scope="row"
-                      className={`${tableCellPadding} sticky left-12 z-20 min-w-24 max-w-32 border-r bg-white text-left font-semibold break-words text-black`}
-                    >
-                      {row.mapped ? (
-                        <button
-                          type="button"
-                          className="min-h-8 text-left underline-offset-2 hover:underline"
-                          onClick={() =>
-                            onSelectedFinalizedFeatureChange({
-                              kind: "lift",
-                              id: row.id,
-                            })
-                          }
-                        >
-                          {row.name}
-                        </button>
-                      ) : (
-                        row.name
-                      )}
-                    </th>
-                    <td className={`${tableCellPadding} whitespace-nowrap`}>
-                      {p.type?.trim()}
-                    </td>
-                    {visibleColumns.map(column => {
-                      const value = column.value(p);
-                      const detail = column.detail?.(p);
-                      return (
-                        <td
-                          key={column.title}
-                          className={`${tableCellPadding} max-w-64 tabular-nums ${column.wrap ? "min-w-40 whitespace-pre-line break-words" : "whitespace-nowrap"}`}
-                        >
-                          {typeof value === "string" &&
-                          SYMBOL_ONLY.test(value) ? (
-                            <SymbolMark
-                              symbol={normalizeIconSymbol(value)}
-                              label={column.title}
-                            />
-                          ) : hasValue(value) ? (
-                            value
-                          ) : (
-                            ""
-                          )}
-                          {detail && (
-                            <div className="text-xs text-slate-500">
-                              {detail}
-                            </div>
-                          )}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          {!displayed.length && (
-            <p className="p-4 text-center text-sm text-slate-700">
-              リフトデータがありません
-            </p>
-          )}
-        </div>
+                    {p.type?.trim()}
+                  </TableCell>
+                  {visibleColumns.map(column => {
+                    const value = column.value(p);
+                    const detail = column.detail?.(p);
+                    return (
+                      <TableCell
+                        key={column.title}
+                        className={`${tableCellPadding} max-w-64 tabular-nums ${column.measure ? "font-mono " : ""}${column.wrap ? "min-w-40 whitespace-pre-line break-words" : "whitespace-nowrap"}`}
+                      >
+                        {typeof value === "string" &&
+                        SYMBOL_ONLY.test(value) ? (
+                          <SymbolMark
+                            symbol={normalizeIconSymbol(value)}
+                            label={column.title}
+                          />
+                        ) : hasValue(value) ? (
+                          value
+                        ) : (
+                          ""
+                        )}
+                        {detail && (
+                          <div className="text-xs text-slate-500">{detail}</div>
+                        )}
+                      </TableCell>
+                    );
+                  })}
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+        {!displayed.length && (
+          <p className="p-4 text-center text-sm text-slate-700">
+            リフトデータがありません
+          </p>
+        )}
       </section>
     </div>
   );

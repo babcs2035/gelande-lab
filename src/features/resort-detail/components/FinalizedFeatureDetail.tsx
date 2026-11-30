@@ -1,6 +1,6 @@
 "use client";
 
-import { List, X } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CommunityFeed } from "@/features/community/CommunityFeed";
 import type { ElevationProfileMapPoint } from "@/features/map/types";
@@ -8,6 +8,7 @@ import type {
   FinalizedLiftFeature,
   FinalizedResortMapData,
 } from "@/lib/finalizedResortGeojsonShared";
+import { PanelCloseButton } from "@/shared/components/PanelCloseButton";
 import type { FinalizedCourseGroup } from "../types";
 import { getCourseGroupTags } from "../utils/detailMetrics";
 import { FeatureTags } from "./FeatureHeadline";
@@ -19,7 +20,8 @@ import { SelectedLiftDetail } from "./SelectedLiftDetail";
  *
  * 地図の下（モバイル・比較）と、スキー場説明パネルの上（デスクトップ）で
  * 同じ見た目・同じ情報順にする。
- * 「×」は選択だけを解除して、選ぶ前の画面（全画面地図・一覧）へ戻す。
+ * `onBack` を渡すと左に「←」を出し、選ぶ前の画面（一覧・タブ）へ戻る。
+ * 渡さなければ従来どおり「×」（選択の解除）を出す。
  */
 export const FinalizedFeatureDetail = ({
   resortId,
@@ -33,7 +35,7 @@ export const FinalizedFeatureDetail = ({
   selectedElevationProfilePoint,
   onSelectedElevationProfilePointChange,
   onClose,
-  onOpenList,
+  onBack,
 }: {
   resortId?: string;
   /** 表示中のスキー場の地図データ。コース比較の地図に使い回す */
@@ -54,54 +56,51 @@ export const FinalizedFeatureDetail = ({
     point: ElevationProfileMapPoint | null,
   ) => void;
   onClose: () => void;
-  /** 一覧へ戻る導線。地図の下に出す形（× で一覧へ戻る）では渡さない */
-  onOpenList?: () => void;
+  /** 指定すると「×」の代わりに左に「←」を出し、選ぶ前の画面へ戻る */
+  onBack?: () => void;
 }) => {
   if (!courseGroup && !lift) return null;
 
-  const isCourse = Boolean(courseGroup);
   const title = courseGroup?.displayName ?? lift?.name ?? "";
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-white">
-      <div className="flex shrink-0 items-start justify-between gap-2 border-b border-gray-200 py-2 pr-2 pl-3 md:pr-3 md:pl-4">
-        {/* 長い名前は折り返し、チップは名前の文末にそのまま続ける */}
-        <div className="min-w-0 pt-0.5 leading-7 [&>span]:mr-1">
-          <h2 className="mr-1.5 inline break-words align-middle text-base leading-snug font-bold text-gray-900 font-[var(--font-heading)]">
-            {title}
-          </h2>
-          {courseGroup ? (
-            <FeatureTags {...getCourseGroupTags(courseGroup)} />
-          ) : lift ? (
-            <FeatureTags
-              tags={[
-                lift.properties.type ?? "リフト",
-                ...(lift.properties.speed ? [lift.properties.speed] : []),
-              ]}
-            />
-          ) : null}
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {onOpenList && (
+      <div className="flex shrink-0 items-start justify-between gap-2 border-b border-border px-3 py-2.5 md:px-4">
+        <div className="flex min-w-0 items-start gap-1">
+          {/* 「←」はスキー場ヘッダーの下段として、名前の先頭に置く（PanelHeader と同じ形） */}
+          {onBack && (
             <Button
               type="button"
-              variant="outline"
-              className="h-7 gap-1 px-2 text-xs font-semibold text-gray-700 md:h-8 md:px-2.5"
-              onClick={onOpenList}
+              aria-label="前の画面に戻る"
+              variant="ghost"
+              className="-ml-1.5 mt-0.5 size-7 min-w-7 shrink-0 rounded-full p-0 text-muted-foreground md:size-8 md:min-w-8"
+              onClick={onBack}
             >
-              <List size={14} />
-              {isCourse ? "コース一覧" : "リフト一覧"}
+              <ChevronLeft size={20} strokeWidth={2.5} />
             </Button>
           )}
-          <Button
-            type="button"
-            aria-label="選択を解除する"
-            variant="ghost"
-            className="size-7 min-w-7 rounded-full border border-gray-200 p-0 text-gray-600 hover:bg-gray-100 hover:text-gray-900 md:size-8 md:min-w-8"
-            onClick={onClose}
-          >
-            <X size={16} strokeWidth={2.5} />
-          </Button>
+          {/* 長い名前は折り返し、チップは名前の文末にそのまま続ける */}
+          <div className="min-w-0 pt-0.5 leading-7 [&>span]:mr-1">
+            <h2 className="mr-1.5 inline break-words align-middle text-base leading-snug font-semibold text-gray-900 font-heading">
+              {title}
+            </h2>
+            {courseGroup ? (
+              <FeatureTags {...getCourseGroupTags(courseGroup)} />
+            ) : lift ? (
+              <FeatureTags
+                tags={[
+                  lift.properties.type ?? "リフト",
+                  ...(lift.properties.speed ? [lift.properties.speed] : []),
+                ]}
+              />
+            ) : null}
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {/* 「←」を出すときは「×」を出さず、戻り先を一つに絞る */}
+          {!onBack && (
+            <PanelCloseButton label="選択を解除する" onClose={onClose} />
+          )}
         </div>
       </div>
 

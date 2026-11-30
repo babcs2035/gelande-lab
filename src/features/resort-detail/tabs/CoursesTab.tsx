@@ -2,6 +2,18 @@
 
 import { Circle, Triangle, X } from "lucide-react";
 import { z } from "zod";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { recommendationSelection } from "@/features/course-recommendations/algorithm";
 import { useScreenState } from "@/features/map/session/useScreenState";
 import type { SelectedMapFeature } from "@/features/map/types";
@@ -11,6 +23,7 @@ import {
 } from "@/features/map/utils/detailCourseStatusFilter";
 import {
   COURSE_DIFFICULTY_META,
+  type CourseDifficulty,
   type FinalizedCourseFeature,
   type FinalizedResortMapData,
   getCourseDifficulty,
@@ -18,14 +31,17 @@ import {
 import { ExternalLinkComponent } from "@/shared/components/ExternalLink";
 import { SourceLine, StatusMark } from "../components/CompactInfo";
 import { CourseStatusTable } from "../components/CourseStatusTable";
-import { DistributionChart } from "../components/DistributionChart";
+import { formatKm } from "../components/DistributionChart";
+import { DonutChart } from "../components/DonutChart";
 import { ObservationTimes } from "../components/ObservationTimes";
 import { ariaSort, SortableHeader } from "../components/SortableHeader";
 import type { Resort } from "../types";
 import {
   buildLevelColumns,
   buildSlopeColumns,
+  LEVEL_KEYS,
   levelLabel,
+  MUTED_LEVEL_COLORS,
 } from "../utils/courseChartColumns";
 import { slopeDistribution } from "../utils/courseDistribution";
 import { createMapCourseStatusSummary } from "../utils/courseStatusSummary";
@@ -47,6 +63,7 @@ import {
   PISTE_STATUS_DESCRIPTION,
   type StatusSymbol,
 } from "../utils/detailMetrics";
+import { mutedColor } from "../utils/mutedColor";
 import {
   nextTableSort,
   type SortValue,
@@ -55,14 +72,6 @@ import {
   tableSortSchema,
 } from "../utils/tableSort";
 
-const colors = {
-  beginner: "#15803d",
-  beginnerIntermediate: "#9A3412",
-  intermediate: "#b91c1c",
-  intermediateAdvanced: "#7e22ce",
-  advanced: "#1e293b",
-  unknown: "#64748b",
-};
 const _statusKinds = {
   "○": "open",
   "△": "limited",
@@ -70,8 +79,8 @@ const _statusKinds = {
   不明: "unknown",
 } as const;
 const pisteIcons = { "○": Circle, "△": Triangle, "×": X };
-const tableCellPadding =
-  "border-b border-slate-200 px-1 py-2 @min-[21rem]/course-list:px-2";
+// 詳細パネルが狭いときでも padding が落ちないよう、コンテナクエリを使わず一定にする
+const tableCellPadding = "border-b border-slate-200 px-2 py-2";
 const hasValue = (value: unknown) =>
   value != null && (typeof value !== "string" || value.trim().length > 0);
 const optionalFields = [["動画", "youtubeUrl"]] as const;
@@ -166,6 +175,7 @@ export const CoursesTab = ({
   finalizedMapData,
   selectedFinalizedFeature,
   onSelectedFinalizedFeatureChange,
+  hideStatusTable = false,
 }: {
   resort: Resort;
   finalizedMapData: FinalizedResortMapData | null;
@@ -173,6 +183,8 @@ export const CoursesTab = ({
   onSelectedFinalizedFeatureChange: (
     feature: SelectedMapFeature | null,
   ) => void;
+  /** 営業状況の要約行を非表示にする（畳み込みの見出しに出す場合） */
+  hideStatusTable?: boolean;
 }) => {
   const [filter, setFilter] = useScreenState(
     `rusutsu:detail:v1:${resort.id}:CoursesTab:filter`,
@@ -246,15 +258,28 @@ export const CoursesTab = ({
         optional: courseOptionalValues([]),
       }));
   const distribution = slopeDistribution(features);
-  const levels = Object.keys(colors).map(key => ({
+  const levels = LEVEL_KEYS.map(key => ({
     key,
     label: levelLabel(key),
-    count: rows.filter(row =>
-      row.difficulties.includes(key as keyof typeof colors),
-    ).length,
+    count: rows.filter(row => row.difficulties.includes(key)).length,
   }));
   const levelColumns = buildLevelColumns(features, statusFilter);
   const { columns: slopeColumns } = buildSlopeColumns(features, statusFilter);
+  const isStatusFiltered = statusFilter !== null;
+  // ドーナツは「営業中のみ」中は営業中の距離、通常は全体の距離で割合を出す。
+  // 色は原色が強すぎないよう、難易度は減色パレット、斜度は彩度を下げて出す。
+  const levelSegments = levelColumns.map(column => ({
+    label: column.label,
+    value: isStatusFiltered ? (column.openDistance ?? 0) : column.distance,
+    color: MUTED_LEVEL_COLORS[column.key] ?? column.color,
+  }));
+  const slopeSegments = slopeColumns.map(column => ({
+    label: column.label,
+    value: isStatusFiltered ? (column.openDistance ?? 0) : column.distance,
+    color: mutedColor(column.color),
+  }));
+  const levelTotal = levelSegments.reduce((sum, s) => sum + s.value, 0);
+  const slopeTotal = slopeSegments.reduce((sum, s) => sum + s.value, 0);
   // 難易度に加え、該当するコースがあるときだけ圧雪・早朝・ナイターでも絞り込める
   const hasSymbol = (sections: SectionSymbol[], symbols: StatusSymbol[]) =>
     sections.some(
@@ -284,7 +309,7 @@ export const CoursesTab = ({
     activeFeatureFilter
       ? activeFeatureFilter.match(row)
       : filter === "all" ||
-        row.difficulties.includes(filter as keyof typeof colors),
+        row.difficulties.includes(filter as CourseDifficulty),
   );
   const optionalLabels = [
     "早朝",
@@ -349,82 +374,88 @@ export const CoursesTab = ({
   };
   return (
     <div className="space-y-3">
-      <div className="space-y-1">
-        <CourseStatusTable
-          inline
-          summary={courseStatus}
-          unavailable={!hasSource}
-          observedTime={
-            hasSource ? (
-              <ObservationTimes
-                align="left"
-                entries={[
-                  {
-                    label: "コース",
-                    time: courseStatus?.observedAt ?? section?.observedAt,
-                  },
-                ]}
-              />
-            ) : undefined
-          }
-          source={
-            hasSource ? (
-              <SourceLine
-                compact
-                label="コース"
-                showLabel={false}
-                showFetched={false}
-                urls={courseStatus?.sourceUrls ?? section?.sourceUrls}
-                urlLabels={finalizedMapData?.courseStatusSummary?.sourceLabels}
-                updates={
-                  courseStatus?.updates ??
-                  features.map(c => c.properties.update ?? "")
-                }
-              />
-            ) : undefined
-          }
-        />
-      </div>
-      <DistributionChart
+      {!hideStatusTable && (
+        <div className="space-y-1">
+          <CourseStatusTable
+            inline
+            summary={courseStatus}
+            unavailable={!hasSource}
+            observedTime={
+              hasSource ? (
+                <ObservationTimes
+                  align="left"
+                  entries={[
+                    {
+                      label: "コース",
+                      time: courseStatus?.observedAt ?? section?.observedAt,
+                    },
+                  ]}
+                />
+              ) : undefined
+            }
+            source={
+              hasSource ? (
+                <SourceLine
+                  compact
+                  label="コース"
+                  showLabel={false}
+                  showFetched={false}
+                  urls={courseStatus?.sourceUrls ?? section?.sourceUrls}
+                  urlLabels={
+                    finalizedMapData?.courseStatusSummary?.sourceLabels
+                  }
+                  updates={
+                    courseStatus?.updates ??
+                    features.map(c => c.properties.update ?? "")
+                  }
+                />
+              ) : undefined
+            }
+          />
+        </div>
+      )}
+      <DonutChart
         title="難易度"
-        columns={levelColumns}
-        filtered={statusFilter !== null}
+        segments={levelSegments}
         emptyText="難易度データなし"
+        centerLabel={formatKm(levelTotal)}
+        centerSublabel={isStatusFiltered ? "営業中" : "km"}
       />
-      <DistributionChart
+      <DonutChart
         title="斜度"
         note={
           distribution.omitted > 0
             ? `標高不明の${distribution.omitted}区間を除く`
             : undefined
         }
-        columns={slopeColumns}
-        filtered={statusFilter !== null}
+        segments={slopeSegments}
         emptyText="標高付きのコースデータがないため集計できません。"
+        centerLabel={formatKm(slopeTotal)}
+        centerSublabel={isStatusFiltered ? "営業中" : "km"}
       />
       <section className="@container/course-list">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-bold">コース一覧</h2>
-          <select
+          <h2 className="text-sm font-semibold font-heading">コース一覧</h2>
+          <NativeSelect
             aria-label="コースを絞り込み"
             value={filter}
             onChange={e => setFilter(e.target.value)}
-            className="h-8 max-w-36 rounded border px-2 text-sm"
+            className="max-w-36"
           >
-            <option value="all">すべて</option>
+            <NativeSelectOption value="all">すべて</NativeSelectOption>
             {levels
               .filter(l => l.count)
               .map(l => (
-                <option key={l.key} value={l.key}>
+                <NativeSelectOption key={l.key} value={l.key}>
                   {l.label}
-                </option>
+                </NativeSelectOption>
               ))}
             {featureFilters.map(option => (
-              <option key={option.value} value={option.value}>
+              <NativeSelectOption key={option.value} value={option.value}>
                 {option.label}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         </div>
         <div className="my-2 flex flex-wrap items-center gap-2 text-sm text-slate-600">
           <span className="inline-flex items-center gap-1 leading-none">
@@ -438,159 +469,165 @@ export const CoursesTab = ({
           </span>
           <span className="inline-flex items-center leading-none">— 不明</span>
         </div>
-        <div
-          className="isolate overflow-x-auto rounded-lg border"
-          role="region"
-          aria-label="コース一覧・横スクロール"
-          // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users need to scroll the additional course columns.
-          tabIndex={0}
+        <Table
+          // 縦スクロールは右メニュー（親）のスクロール領域に任せる。
+          // max-h を設けないことでテーブル自体の縦スクロール（二重スクロール）を避け、
+          // 横スクロールのみをこのコンテナで行う。
+          containerClassName="isolate rounded-lg border-border"
+          containerProps={{
+            role: "region",
+            "aria-label": "コース一覧・横スクロール",
+            tabIndex: 0,
+          }}
+          className="w-max min-w-full"
         >
-          <table className="w-max min-w-full border-separate border-spacing-0 text-sm">
-            <thead className="bg-slate-50 text-xs text-slate-600">
-              <tr>
-                {[
-                  "状況",
-                  "コース名",
-                  "圧雪",
-                  "距離",
-                  "平均",
-                  "最大",
-                  "標高差",
-                  ...optionalColumns,
-                ].map(label => (
-                  <th
-                    key={label}
-                    scope="col"
-                    aria-sort={ariaSort(sort, label)}
-                    className={`${label === "状況" ? "border-b border-slate-200 px-1 py-2" : tableCellPadding} sticky top-0 z-10 bg-slate-50 text-left whitespace-nowrap ${label === "状況" ? `left-0 z-30 ${statusColumnWidth}` : label === "コース名" ? `${nameColumnOffset} z-30 min-w-24 border-r` : ""}`}
-                  >
-                    {!isSortable(label) ? (
-                      label
-                    ) : (
-                      <SortableHeader
-                        label={label}
-                        sortKey={label}
-                        sort={sort}
-                        onSort={handleSort}
-                      />
-                    )}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {sortedRows.map(row => (
-                <tr
-                  key={row.id}
-                  className={`border-t ${selectedFinalizedFeature?.id === row.id ? "outline outline-2 -outline-offset-2 outline-blue-600" : ""}`}
+          <TableHeader>
+            <TableRow>
+              {[
+                "状況",
+                "コース名",
+                "圧雪",
+                "距離",
+                "平均",
+                "最大",
+                "標高差",
+                ...optionalColumns,
+              ].map(label => (
+                <TableHead
+                  key={label}
+                  scope="col"
+                  aria-sort={ariaSort(sort, label)}
+                  className={`${label === "状況" ? "px-1 py-2" : tableCellPadding} sticky top-0 z-10 bg-muted text-left whitespace-nowrap ${label === "状況" ? `left-0 z-30 ${statusColumnWidth}` : label === "コース名" ? `${nameColumnOffset} z-30 min-w-24` : ""}`}
                 >
-                  <td
-                    className={`sticky left-0 z-20 ${statusColumnWidth} border-b border-slate-200 bg-white px-0.5 py-2 text-center`}
-                  >
-                    <span className="flex items-center justify-center">
-                      <SectionMarks sections={row.status} />
-                    </span>
-                  </td>
-                  <td
-                    className={`${tableCellPadding} sticky ${nameColumnOffset} z-20 min-w-24 border-r font-semibold text-black`}
-                    style={{ background: row.nameBackground }}
-                    title={row.difficulties
-                      .map(key => COURSE_DIFFICULTY_META[key].label)
-                      .join("・")}
-                  >
-                    {row.mapped ? (
-                      <button
-                        type="button"
-                        className="min-h-8 text-left underline-offset-2 hover:underline"
-                        aria-label={`${row.name}・${row.difficulties.map(key => COURSE_DIFFICULTY_META[key].label).join("・")}の詳細`}
-                        onClick={() =>
-                          onSelectedFinalizedFeatureChange(row.selection)
-                        }
-                      >
-                        {row.name}
-                      </button>
-                    ) : (
-                      row.name
-                    )}
-                  </td>
-                  <td
-                    className={`${tableCellPadding} text-center font-medium whitespace-nowrap`}
-                  >
-                    <SectionMarks sections={row.piste} field="piste" />
-                  </td>
-                  <td
-                    className={`${tableCellPadding} whitespace-nowrap tabular-nums`}
-                  >
-                    {row.distance == null ? "" : formatMeters(row.distance)}
-                  </td>
-                  <td className={`${tableCellPadding} tabular-nums`}>
-                    {row.avg == null ? "" : formatDegree(row.avg)}
-                  </td>
-                  <td className={`${tableCellPadding} tabular-nums`}>
-                    {row.max == null ? "" : formatDegree(row.max)}
-                  </td>
-                  <td className={`${tableCellPadding} tabular-nums`}>
-                    {row.elevationDiff == null
-                      ? ""
-                      : formatMeters(row.elevationDiff)}
-                    {row.elevationRange && (
-                      <div className="text-xs font-normal text-slate-500">
-                        {row.elevationRange}
-                      </div>
-                    )}
-                  </td>
-                  {optionalColumns.map(label => (
-                    <td
-                      key={label}
-                      className={`${tableCellPadding} max-w-64 whitespace-nowrap ${label === "早朝" || label === "ナイター" ? "text-center" : ""}`}
-                    >
-                      {label === "早朝" || label === "ナイター" ? (
-                        <SectionMarks
-                          sections={row[label === "早朝" ? "morning" : "night"]}
-                          field={label === "早朝" ? "morning" : "night"}
-                        />
-                      ) : (
-                        cellValues(row, label).map((entry, index) => (
-                          <span
-                            key={`${entry.label}-${entry.value}`}
-                            className="mr-2"
-                          >
-                            {entry.showLabel && (
-                              <span className="text-slate-500">
-                                {entry.label}:{" "}
-                              </span>
-                            )}
-                            {label === "動画" ? (
-                              <ExternalLinkComponent
-                                href={String(entry.value)}
-                                className="text-blue-700 underline"
-                              >
-                                {"動画 ↗"}
-                              </ExternalLinkComponent>
-                            ) : (
-                              <OptionalValue
-                                label={label}
-                                value={entry.value}
-                              />
-                            )}
-                            {index < cellValues(row, label).length - 1
-                              ? " · "
-                              : ""}
-                          </span>
-                        ))
-                      )}
-                    </td>
-                  ))}
-                </tr>
+                  {!isSortable(label) ? (
+                    label
+                  ) : (
+                    <SortableHeader
+                      label={label}
+                      sortKey={label}
+                      sort={sort}
+                      onSort={handleSort}
+                    />
+                  )}
+                </TableHead>
               ))}
-            </tbody>
-          </table>
-          {!displayed.length && (
-            <p className="p-4 text-center text-sm text-slate-700">
-              コースデータがありません
-            </p>
-          )}
-        </div>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {sortedRows.map(row => (
+              <TableRow
+                key={row.id}
+                className={`border-t ${selectedFinalizedFeature?.id === row.id ? "outline outline-2 -outline-offset-2 outline-blue-600" : ""}`}
+              >
+                <TableCell
+                  className={`sticky left-0 z-20 ${statusColumnWidth} bg-card px-0.5 py-2 text-center`}
+                >
+                  <span className="flex items-center justify-center">
+                    <SectionMarks sections={row.status} />
+                  </span>
+                </TableCell>
+                <TableCell
+                  className={`${tableCellPadding} sticky ${nameColumnOffset} z-20 min-w-24 font-semibold text-foreground`}
+                  style={{ background: row.nameBackground }}
+                  title={row.difficulties
+                    .map(key => COURSE_DIFFICULTY_META[key].label)
+                    .join("・")}
+                >
+                  {row.mapped ? (
+                    <button
+                      type="button"
+                      className="min-h-8 text-left underline-offset-2 hover:underline"
+                      aria-label={`${row.name}・${row.difficulties.map(key => COURSE_DIFFICULTY_META[key].label).join("・")}を地図で選択`}
+                      onClick={() =>
+                        onSelectedFinalizedFeatureChange(row.selection)
+                      }
+                    >
+                      {row.name}
+                    </button>
+                  ) : (
+                    row.name
+                  )}
+                </TableCell>
+                <TableCell
+                  className={`${tableCellPadding} text-center font-medium whitespace-nowrap`}
+                >
+                  <SectionMarks sections={row.piste} field="piste" />
+                </TableCell>
+                <TableCell
+                  className={`${tableCellPadding} font-mono whitespace-nowrap tabular-nums`}
+                >
+                  {row.distance == null ? "" : formatMeters(row.distance)}
+                </TableCell>
+                <TableCell
+                  className={`${tableCellPadding} font-mono tabular-nums`}
+                >
+                  {row.avg == null ? "" : formatDegree(row.avg)}
+                </TableCell>
+                <TableCell
+                  className={`${tableCellPadding} font-mono tabular-nums`}
+                >
+                  {row.max == null ? "" : formatDegree(row.max)}
+                </TableCell>
+                <TableCell
+                  className={`${tableCellPadding} font-mono tabular-nums`}
+                >
+                  {row.elevationDiff == null
+                    ? ""
+                    : formatMeters(row.elevationDiff)}
+                  {row.elevationRange && (
+                    <div className="text-xs font-normal text-slate-500">
+                      {row.elevationRange}
+                    </div>
+                  )}
+                </TableCell>
+                {optionalColumns.map(label => (
+                  <TableCell
+                    key={label}
+                    className={`${tableCellPadding} max-w-64 whitespace-nowrap ${label === "早朝" || label === "ナイター" ? "text-center" : ""}`}
+                  >
+                    {label === "早朝" || label === "ナイター" ? (
+                      <SectionMarks
+                        sections={row[label === "早朝" ? "morning" : "night"]}
+                        field={label === "早朝" ? "morning" : "night"}
+                      />
+                    ) : (
+                      cellValues(row, label).map((entry, index) => (
+                        <span
+                          key={`${entry.label}-${entry.value}`}
+                          className="mr-2"
+                        >
+                          {entry.showLabel && (
+                            <span className="text-slate-500">
+                              {entry.label}:{" "}
+                            </span>
+                          )}
+                          {label === "動画" ? (
+                            <ExternalLinkComponent
+                              href={String(entry.value)}
+                              className="underline"
+                            >
+                              動画
+                            </ExternalLinkComponent>
+                          ) : (
+                            <OptionalValue label={label} value={entry.value} />
+                          )}
+                          {index < cellValues(row, label).length - 1
+                            ? " · "
+                            : ""}
+                        </span>
+                      ))
+                    )}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+        {!displayed.length && (
+          <p className="p-4 text-center text-sm text-slate-700">
+            コースデータがありません
+          </p>
+        )}
       </section>
     </div>
   );

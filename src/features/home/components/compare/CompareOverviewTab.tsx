@@ -79,14 +79,14 @@ const MetricCell = ({
   children?: ReactNode;
 }) => (
   <div className="flex h-8 min-w-0 items-center gap-1 overflow-hidden bg-white px-1.5 whitespace-nowrap">
-    <span className="shrink-0 text-[11px] font-semibold text-gray-500">
+    <span className="shrink-0 text-xs font-semibold text-gray-500">
       {label}
     </span>
     <span
       className={cn(
-        "shrink-0 text-[15px] leading-none font-bold tabular-nums",
+        "shrink-0 text-xs leading-none font-bold font-mono tabular-nums",
         children === undefined
-          ? "font-normal text-gray-400"
+          ? "font-normal text-muted-foreground"
           : highlight
             ? "text-blue-700"
             : "text-gray-900",
@@ -97,7 +97,7 @@ const MetricCell = ({
     {note && (
       <span
         data-metric-note
-        className="min-w-0 truncate text-[11px] tracking-tight tabular-nums text-gray-500"
+        className="min-w-0 truncate text-xs tracking-tight tabular-nums text-gray-500"
       >
         {note}
       </span>
@@ -129,11 +129,11 @@ const ResortCard = ({
     <section
       // 出典は詳細の営業状況と同じ大きさにする（SourceLine compact は
       // overview コンテナの幅で縮むので、カードにも同じ名前を付ける）
-      className="@container/overview flex min-w-0 flex-col gap-2 rounded-xl border border-gray-200 bg-white p-2.5"
+      className="@container/overview flex min-w-0 flex-col gap-2 rounded-xl border border-gray-200 bg-white p-2.5 shadow-sm"
     >
       {/* 1 行目: 名前（所在地）・詳細。 */}
       <div className="flex min-w-0 items-center gap-2">
-        <h3 className="min-w-0 text-sm leading-tight font-bold break-words text-gray-900 font-[var(--font-heading)]">
+        <h3 className="min-w-0 text-sm leading-tight font-bold break-words text-gray-900 font-heading">
           {getResortLabelName(resort.id, resort.nameJa, resort.shortName)}
           {location && (
             // 幅が足りないときは、所在地を途中で折らずに丸ごと次の行へ送る

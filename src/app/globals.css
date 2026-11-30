@@ -9,7 +9,44 @@
 
 @custom-variant dark (&:is(.dark));
 
+@layer base {
+  /* 操作できる要素に適用し，ドラッグ用などの個別スタイルを優先する． */
+  :where(
+      a[href],
+      area[href],
+      button,
+      summary,
+      select,
+      input:is([type="button"], [type="submit"], [type="reset"], [type="image"], [type="checkbox"], [type="radio"], [type="file"], [type="range"]),
+      label:has(input:is([type="checkbox"], [type="radio"], [type="file"]):not(:disabled)),
+      [role="button"],
+      [role="link"],
+      [role="tab"],
+      [role="switch"],
+      [role="checkbox"],
+      [role="radio"],
+      [role="option"],
+      [role="menuitem"],
+      [role="menuitemcheckbox"],
+      [role="menuitemradio"],
+      [role="combobox"]:not(input),
+      [role="treeitem"]
+    ):not(:disabled, [aria-disabled="true"], [data-disabled]) {
+    cursor: pointer;
+  }
+
+  input[type="file"]:not(:disabled)::file-selector-button {
+    cursor: inherit;
+  }
+}
+
 @theme inline {
+  --text-xs: var(--minimum-font-size);
+  --text-xs--line-height: 1.25;
+  --text-sm: var(--minimum-font-size);
+  --text-sm--line-height: 1.25;
+  --text-base: max(16px, 1rem);
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -43,26 +80,39 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  --font-bricolage: var(--font-bricolage);
-  --font-manrope: var(--font-manrope);
+  --font-heading: var(--heading-font-family);
+  --font-body: var(--font-body);
+  --font-mono: "Barlow", sans-serif;
 
   --radius-sm: 0.25rem;
   --radius-md: 0.375rem;
   --radius-lg: 0.5rem;
   --radius-xl: 0.75rem;
 
-  --color-sidebar-dark: var(--sidebar-dark);
-  --color-admin-dark: var(--admin-dark);
+  --color-admin-surface: var(--admin-surface);
+
+  /* 真っ白・真っ黒は視界に刺激が強いため、UI では近白・近黒に置き換える。
+     bg-white / text-black 等のユーティリティ全体がこのトークンに解決される。
+     値は既存の --primary-foreground / --text-primary と揃える。 */
+  --color-white: #f8fafc;
+  --color-black: #111827;
 }
 
 :root {
-  --background: hsl(0 0% 100%);
+  --minimum-font-size: max(15px, 0.9375rem);
+  /* フォントは Murecho（本文）・Zen Kaku Gothic New（見出し）・Barlow（数値）の
+     3 種の Google Fonts のみを使う。日本語の字形は Murecho・Zen Kaku Gothic New が持つ。 */
+  --font-sans: "Murecho", sans-serif;
+  --heading-font-family: "Zen Kaku Gothic New", sans-serif;
+  --font-body: "Murecho", sans-serif;
+  /* 純白（#fff）は視界に刺激が強いので近白 hsl(210 40% 98%) を使う */
+  --background: hsl(210 40% 98%);
   --foreground: hsl(222.2 84% 4.9%);
-  --card: hsl(0 0% 100%);
+  --card: hsl(210 40% 98%);
   --card-foreground: hsl(222.2 84% 4.9%);
-  --popover: hsl(0 0% 100%);
+  --popover: hsl(210 40% 98%);
   --popover-foreground: hsl(222.2 84% 4.9%);
-  --primary: hsl(211 83% 53%);
+  --primary: #1d4ed8;
   --primary-foreground: hsl(210 40% 98%);
   --secondary: hsl(210 40% 96.1%);
   --secondary-foreground: hsl(222.2 47.4% 11.2%);
@@ -74,7 +124,7 @@
   --destructive-foreground: hsl(210 40% 98%);
   --border: hsl(214.3 31.8% 91.4%);
   --input: hsl(214.3 31.8% 91.4%);
-  --ring: hsl(211 83% 53%);
+  --ring: var(--primary);
   --chart-1: hsl(211 83% 53%);
   --chart-2: hsl(173 58% 39%);
   --chart-3: hsl(197 37% 24%);
@@ -89,28 +139,23 @@
   --sidebar-border: hsl(220 13% 91%);
   --sidebar-ring: hsl(217.2 91.2% 59.8%);
 
-  --font-bricolage: var(--font-bricolage);
-  --font-manrope: var(--font-manrope);
-
   /* Brand colors (Chakra brand → Tailwind) */
   --brand-main: #3b82f6;
   --brand-dim: #93c5fd;
 
-  /* Dark sidebar backgrounds */
-  --sidebar-dark: #102a43;
-  --admin-dark: #003366;
+  --admin-surface: #172554;
 
   /* Custom background tokens */
   --bg-light: #f4f6f8;
-  --bg-gradient: radial-gradient(circle at top right, #ffffff, #f4f6f8);
+  --bg-gradient: radial-gradient(circle at top right, #f8fafc, #f4f6f8);
   --text-primary: #111827;
-  --glass-bg: rgba(255, 255, 255, 0.85);
+  --glass-bg: rgba(248, 250, 252, 0.85);
   --glass-border: rgba(0, 0, 0, 0.06);
 
   /* Surface tokens from Chakra v3 */
-  --surface-dark: rgba(255, 255, 255, 0.95);
+  --surface-dark: rgba(248, 250, 252, 0.95);
   --surface-light: rgba(0, 0, 0, 0.05);
-  --surface-glass: rgba(255, 255, 255, 0.7);
+  --surface-glass: rgba(248, 250, 252, 0.7);
   --surface-border: rgba(0, 0, 0, 0.08);
 
   --radius: 0.5rem;
@@ -152,7 +197,7 @@
   --sidebar: hsl(240 5.9% 10%);
   --sidebar-foreground: hsl(240 4.8% 95.9%);
   --sidebar-primary: hsl(224.3 76.3% 48%);
-  --sidebar-primary-foreground: hsl(0 0% 100%);
+  --sidebar-primary-foreground: hsl(210 40% 98%);
   --sidebar-accent: hsl(240 3.7% 15.9%);
   --sidebar-accent-foreground: hsl(240 4.8% 95.9%);
   --sidebar-border: hsl(240 3.7% 15.9%);
@@ -170,6 +215,7 @@ html {
 }
 
 body {
+  font-size: max(16px, 1rem);
   padding: 0;
   margin: 0;
   min-height: 100%;
@@ -184,6 +230,57 @@ body {
 html body .leaflet-container {
   background: #e5e7eb;
   font-family: inherit;
+  font-size: var(--minimum-font-size);
+}
+
+/* 地図と通知のライブラリは独自に小さい文字サイズを指定する． */
+html body :is(.leaflet-tooltip, .leaflet-popup-content, .leaflet-control-scale-line,
+  .leaflet-control-attribution, .marker-cluster, .maplibregl-map,
+  .maplibregl-popup-content, .maplibregl-ctrl-scale, .maplibregl-ctrl-attrib,
+  [data-sonner-toast], [data-sonner-toast] [data-description],
+  [data-sonner-toast] [data-button], [data-sonner-toast] [data-cancel]) {
+  font-size: var(--minimum-font-size);
+}
+
+html body [data-sonner-toaster] {
+  font-family: inherit;
+  --normal-bg: var(--popover);
+  --normal-border: var(--border);
+  --normal-text: var(--popover-foreground);
+}
+
+html body :is(.maplibregl-map, .leaflet-bar a, .leaflet-container a.leaflet-popup-close-button) {
+  font-family: inherit;
+}
+
+small,
+sub,
+sup {
+  font-size: max(var(--minimum-font-size), 0.75em);
+}
+
+/* 下線やボタンの形を呼び出し元に任せ，外部リンクの文字色とフォーカスを揃える．
+   :where で特定度を 0 にし，呼び出し元が意図した色 (塗りつぶしボタンの白文字など) が上書きできる． */
+:where(a[data-external-link]),
+html body :is(.leaflet-control-attribution, .maplibregl-ctrl-attrib) a[href^="http"] {
+  color: var(--primary);
+}
+
+a[data-external-link]:focus-visible,
+html body :is(.leaflet-control-attribution, .maplibregl-ctrl-attrib) a[href^="http"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* 地図ライブラリが生成する著作権リンクにも共通の ExternalLink アイコンを添える． */
+html body :is(.leaflet-control-attribution, .maplibregl-ctrl-attrib) a[href^="http"]::after {
+  content: "";
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  margin-inline-start: 0.25em;
+  background-color: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 3h6v6m0-6-9 9m6 1v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
 /* タイルの色調整。
@@ -250,7 +347,7 @@ html body .editor-map-tooltip .maplibregl-popup-content {
   border-radius: 4px;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.24);
   color: #111827;
-  font-size: 12px;
+  font-size: var(--minimum-font-size);
   line-height: 1.2;
   padding: 3px 7px;
   white-space: nowrap;
@@ -269,7 +366,7 @@ html body .editor-map-label {
   color: #1f2937;
   cursor: default;
   display: block;
-  font-size: 11px;
+  font-size: var(--minimum-font-size);
   font-weight: 600;
   line-height: 1.3;
   max-width: 168px;
@@ -283,7 +380,7 @@ html body .editor-map-label {
 html body .editor-map-label[data-active="true"] {
   background: #e53e3e;
   border-color: #9b2c2c;
-  color: #ffffff;
+  color: #f8fafc;
 }
 
 html body .resort-name-label-icon {
@@ -298,7 +395,7 @@ html body .resort-point-marker-icon {
 
 html body .resort-point-marker {
   background: #007c89;
-  border: 1px solid #ffffff;
+  border: 1px solid #f8fafc;
   border-radius: 999px;
   box-sizing: border-box;
   box-shadow:
@@ -364,8 +461,8 @@ html body .resort-name-label {
   cursor: pointer;
   /* 地図ライブラリの既定フォントを継がせない。幅を測る要素（body 直下）と
      同じフォントにしないと、英数字の幅がずれてラベルの右に隙間が出る */
-  font-family: Manrope, "Manrope Fallback", sans-serif;
-  font-size: 12px;
+  font-family: var(--font-body);
+  font-size: max(16px, 1rem);
   font-weight: 700;
   line-height: 1.2;
   padding: 4px 8px;
@@ -470,8 +567,8 @@ html body .course-profile-label {
   background: rgba(255, 255, 255, 0.94);
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18);
   color: #111827;
-  font-size: 12px;
-  font-weight: 900;
+  font-size: var(--minimum-font-size);
+  font-weight: 700;
   line-height: 1.1;
   padding: 5px 6px;
   text-align: center;
@@ -558,7 +655,7 @@ html body [data-map-interacting="true"] .finalized-lift-blink {
 /* 線色に依存しない白い矢羽 + 薄い暗色の縁。細い線の上でも向きが読める
    （FR-4.2）。線幅ではなく画面上の読みやすさでサイズを決めている。 */
 html body .finalized-direction-mark {
-  fill: #ffffff;
+  fill: #f8fafc;
   fill-opacity: 0.97;
   stroke: rgba(15, 23, 42, 0.55);
   stroke-width: 0.8;
@@ -588,10 +685,8 @@ html body .finalized-line-overlay-svg {
 }
 
 html body .finalized-line-label-text {
-  font-family:
-    "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo,
-    sans-serif;
-  font-weight: 900;
+  font-family: "Murecho", sans-serif;
+  font-weight: 700;
   letter-spacing: 0;
   paint-order: stroke fill;
   pointer-events: none;
@@ -602,7 +697,7 @@ html body .finalized-line-label-text {
    太すぎ、文字が潰れて読めなかった（FR-3.6）。 */
 html body .finalized-line-label-halo {
   fill: none;
-  stroke: #ffffff;
+  stroke: #f8fafc;
   stroke-width: 3.5px;
   stroke-linejoin: round;
 }
@@ -664,10 +759,8 @@ html body .finalized-line-label-hit {
    SVG の paint-order が使えないので、白い影を四方に重ねてハローを作る。
    線に沿わせた角度は Marker の rotation 側で当てている。 */
 html body .finalized-line-label {
-  font-family:
-    "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo,
-    sans-serif;
-  font-weight: 900;
+  font-family: "Murecho", sans-serif;
+  font-weight: 700;
   letter-spacing: 0;
   line-height: 1;
   white-space: nowrap;
@@ -676,14 +769,14 @@ html body .finalized-line-label {
   user-select: none;
   -webkit-user-select: none;
   text-shadow:
-    -1.6px -1.6px 0 #ffffff,
-    1.6px -1.6px 0 #ffffff,
-    -1.6px 1.6px 0 #ffffff,
-    1.6px 1.6px 0 #ffffff,
-    0 -2px 0 #ffffff,
-    0 2px 0 #ffffff,
-    -2px 0 0 #ffffff,
-    2px 0 0 #ffffff;
+    -1.6px -1.6px 0 #f8fafc,
+    1.6px -1.6px 0 #f8fafc,
+    -1.6px 1.6px 0 #f8fafc,
+    1.6px 1.6px 0 #f8fafc,
+    0 -2px 0 #f8fafc,
+    0 2px 0 #f8fafc,
+    -2px 0 0 #f8fafc,
+    2px 0 0 #f8fafc;
 }
 
 /* 「営業中のみ」で沈ませたラベル。線と同じくらいまで薄くして、
@@ -731,7 +824,7 @@ html body .course-profile-marker .course-profile-label {
 /* 比較モードでマーカーから開く吹き出し。 */
 html body .resort-action-popup {
   border-radius: 10px;
-  background: #ffffff;
+  background: #f8fafc;
   box-shadow:
     0 1px 2px rgba(15, 23, 42, 0.16),
     0 8px 24px rgba(15, 23, 42, 0.24);
@@ -745,7 +838,7 @@ html body .resort-action-popup::after {
   top: 100%;
   width: 12px;
   height: 12px;
-  background: #ffffff;
+  background: #f8fafc;
   transform: translate(-50%, -60%) rotate(45deg);
   box-shadow: 2px 2px 4px rgba(15, 23, 42, 0.12);
 }
@@ -872,7 +965,7 @@ html body .resort-action-popup::after {
 .card-container {
   border-radius: 0.75rem;
   border: 1px solid hsl(214.3 31.8% 91.4%);
-  background: white;
+  background: #f8fafc;
   box-shadow:
     0 1px 3px rgba(0, 0, 0, 0.06),
     0 1px 2px rgba(0, 0, 0, 0.04);
@@ -918,41 +1011,11 @@ html body .resort-action-popup::after {
   }
 }
 
-/* === Table styling === */
-
-/* Consistent table header styling across all tabs */
-.table-header-cell {
-  padding: 0.75rem 1rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: hsl(215.4 16.3% 46.9%);
-  background: hsl(0 0% 98%);
-  text-align: left;
-  white-space: nowrap;
-}
-
-.table-body-row {
-  border-color: hsl(214.3 31.8% 91.4%);
-}
-
-.table-body-row:hover {
-  background: hsl(0 0% 98%);
-}
-
-/* Selected table row */
-.table-row-selected {
-  background: hsl(211 83% 53% / 0.08);
-}
-
-.table-row-selected:hover {
-  background: hsl(211 83% 53% / 0.12);
-}
-
 /* === Card elevation variants === */
 
 /* Subtle card - for content cards that sit on light backgrounds */
 .card-subtle {
-  background: white;
+  background: #f8fafc;
   border: 1px solid hsl(214.3 31.8% 91.4%);
   box-shadow:
     0 1px 2px rgba(0, 0, 0, 0.04),
@@ -961,7 +1024,7 @@ html body .resort-action-popup::after {
 
 /* Elevated card - for cards that need more visual separation */
 .card-elevated {
-  background: white;
+  background: #f8fafc;
   border: 1px solid hsl(214.3 31.8% 91.4%);
   box-shadow:
     0 2px 4px rgba(0, 0, 0, 0.06),
@@ -972,7 +1035,7 @@ html body .resort-action-popup::after {
 
 /* Ensures panels stand out against the light page background */
 .panel-bg {
-  background: white;
+  background: #f8fafc;
 }
 
 .panel-bg-muted {
@@ -982,13 +1045,13 @@ html body .resort-action-popup::after {
 /* === Section heading consistency === */
 
 .section-heading {
-  font-size: 1.125rem;
+  font-size: max(var(--minimum-font-size), 1.125rem);
   font-weight: 600;
   color: hsl(222.2 84% 4.9%);
 }
 
 .section-heading-sm {
-  font-size: 1rem;
+  font-size: var(--minimum-font-size);
   font-weight: 600;
   color: hsl(222.2 84% 4.9%);
 }
@@ -1015,23 +1078,18 @@ html body .resort-action-popup::after {
 
 /* === Ruby text styling for ski resort names === */
 
-.ruby-text rt {
-  font-size: 0.45em;
-  font-weight: 600;
-  color: #6b7280;
-  /* ルビと親文字の距離。WebKit ではルビの位置は line-height や position/top
-     では動かせず、margin-bottom だけが効く。値は iOS 実機で決めたもので、
-     macOS の WebKit はメトリクスが違うぶんここより詰まって見える。 */
-  margin-bottom: -0.8em;
+.ruby-text {
+  ruby-position: over;
+  ruby-align: center;
 }
 
-/* PC は画面が広く見出しも大きいので、ルビを少し大きく、少し離す。
-   48em はサイドパネル表示に切り替わる幅（SIDE_PANEL_MEDIA_QUERY）と同じ。 */
-@media (min-width: 48em) {
-  .ruby-text rt {
-    font-size: 0.45em;
-    margin-bottom: 0.1em;
-  }
+.ruby-text rt {
+  font-size: max(0.75rem, 0.6em);
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  color: var(--muted-foreground);
+  margin-bottom: 0.08em;
 }
 
 /* コース比較で、選択中のコースの周りに薄く添えるほかの名前。

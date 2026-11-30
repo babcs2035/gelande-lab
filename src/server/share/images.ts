@@ -20,11 +20,13 @@ import {
   SHARE_MAP_SIZES,
   type ShareMapSize,
 } from "@/features/share/mapCard";
+import { boundResponseBody } from "@/server/boundedResponse";
 import type { ShareResort } from "./data";
 import { shareImageOverlay, shareImageSlots } from "./imageLayout";
 
 const cacheRoot = () =>
   path.resolve(
+    /* turbopackIgnore: true */
     process.env.SHARE_IMAGE_CACHE_ROOT ||
       "src/private/data/resorts-temporary/tmp/share-images",
   );
@@ -35,6 +37,7 @@ let queue: Promise<unknown> = Promise.resolve();
 let queued = 0;
 const MAX_QUEUED = 12;
 const PHOTO_PREFIX = "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/";
+const MAX_PHOTO_TILE_BYTES = 2 * 1024 * 1024;
 // 一覧の営業集計・料金の有無などは地図画像の版に含めない。
 const mapVersion = ({ resort, mapData }: ShareResort) => ({
   id: resort.id,
@@ -45,12 +48,28 @@ const mapVersion = ({ resort, mapData }: ShareResort) => ({
 });
 let photoRequests = 0;
 const photoWaiters: Array<() => void> = [];
-async function fetchPhoto(url: string) {
+async function fetchPhoto(url: string): Promise<Buffer> {
   if (photoRequests >= 4)
     await new Promise<void>(resolve => photoWaiters.push(resolve));
   else photoRequests++;
   try {
-    return await fetch(url, { signal: AbortSignal.timeout(12000) });
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(12000),
+      redirect: "error",
+    });
+    if (
+      !response.ok ||
+      !response.body ||
+      !response.headers.get("content-type")?.startsWith("image/")
+    ) {
+      await response.body?.cancel();
+      throw new Error(`photo HTTP ${response.status}`);
+    }
+    return Buffer.from(
+      await new Response(
+        boundResponseBody(response.body, MAX_PHOTO_TILE_BYTES),
+      ).arrayBuffer(),
+    );
   } finally {
     const next = photoWaiters.shift();
     if (next) next();
@@ -71,32 +90,39 @@ function renderOrigin() {
 
 async function cached(filename: string) {
   try {
-    return await readFile(path.join(cacheRoot(), filename));
+    return await readFile(
+      /* turbopackIgnore: true */ path.join(cacheRoot(), filename),
+    );
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
   }
 }
 async function save(filename: string, bytes: Buffer) {
-  await mkdir(cacheRoot(), { recursive: true });
+  await mkdir(/* turbopackIgnore: true */ cacheRoot(), { recursive: true });
   const temporary = path.join(cacheRoot(), `${filename}.${randomUUID()}.tmp`);
   try {
-    await writeFile(temporary, bytes);
-    await rename(temporary, path.join(cacheRoot(), filename));
+    await writeFile(/* turbopackIgnore: true */ temporary, bytes);
+    await rename(
+      temporary,
+      /* turbopackIgnore: true */ path.join(cacheRoot(), filename),
+    );
   } finally {
-    await unlink(temporary).catch(() => undefined);
+    await unlink(/* turbopackIgnore: true */ temporary).catch(() => undefined);
   }
 }
 
 /** 保存済み素材は30日保持。キャッシュの版が増え続けないよう上限も設ける。 */
 async function prune() {
-  const files = await readdir(cacheRoot());
+  const files = await readdir(/* turbopackIgnore: true */ cacheRoot());
   const entries = await Promise.all(
     files
       .filter(f => f.endsWith(".png") || f.endsWith(".jpg"))
       .map(async filename => ({
         filename,
-        info: await stat(path.join(cacheRoot(), filename)).catch(() => null),
+        info: await stat(
+          /* turbopackIgnore: true */ path.join(cacheRoot(), filename),
+        ).catch(() => null),
       })),
   );
   entries.sort((a, b) => (b.info?.mtimeMs ?? 0) - (a.info?.mtimeMs ?? 0));
@@ -108,7 +134,9 @@ async function prune() {
           (entry.info?.mtimeMs ?? 0) < Date.now() - 30 * 86400_000,
       )
       .map(entry =>
-        unlink(path.join(cacheRoot(), entry.filename)).catch(() => undefined),
+        unlink(
+          /* turbopackIgnore: true */ path.join(cacheRoot(), entry.filename),
+        ).catch(() => undefined),
       ),
   );
 }
@@ -145,14 +173,7 @@ async function photoTile(url: string, tiles: Map<string, Promise<Buffer>>) {
       const info = await stat(location).catch(() => null);
       if (info && info.mtimeMs > Date.now() - 7 * 86400_000)
         return readFile(location);
-      const response = await fetchPhoto(tileUrl);
-      if (
-        !response.ok ||
-        !response.headers.get("content-type")?.startsWith("image/")
-      )
-        throw new Error(`photo HTTP ${response.status}`);
-      const bytes = Buffer.from(await response.arrayBuffer());
-      if (bytes.length > 2 * 1024 * 1024) throw new Error("photo too large");
+      const bytes = await fetchPhoto(tileUrl);
       await save(key, bytes);
       return bytes;
     })();
@@ -225,6 +246,8 @@ async function captureMap(
       }
     } else if (
       url.startsWith(`${origin}/`) ||
+      url.startsWith("https://fonts.googleapis.com/css2?") ||
+      url.startsWith("https://fonts.gstatic.com/s/") ||
       url.startsWith("data:") ||
       url.startsWith("blob:")
     )

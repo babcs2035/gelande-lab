@@ -7,9 +7,11 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useEditingRole } from "@/app/admin/EditorAccess";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { useSubmissionNavigation } from "@/features/edit-requests/navigation";
 import type { ResortLink } from "@/features/lift/types";
 import { cn } from "@/lib/utils";
+import { ExternalLinkComponent } from "@/shared/components/ExternalLink";
 import { SortableLinkList } from "@/shared/components/resort-editor/SortableLinkList";
 import { saveResortLink } from "./actions";
 import {
@@ -74,16 +76,14 @@ function SearchWordRow({ searchWord }: { searchWord: string }) {
         検索ワード: <span className="font-medium">{searchWord}</span>
       </p>
       <div className="flex gap-2">
-        <a
+        <ExternalLinkComponent
           href={`https://www.google.com/search?q=${encodeURIComponent(searchWord)}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          title={`「${searchWord}」で検索`}
+          tooltip={`「${searchWord}」で検索`}
           className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-md border border-input bg-white px-2 text-sm font-medium hover:bg-gray-50"
         >
           <Search className="size-4" />
           検索
-        </a>
+        </ExternalLinkComponent>
         <Button
           type="button"
           variant="outline"
@@ -211,7 +211,7 @@ export function LinksAdminClient({
         aria-label="スキー場の絞り込み"
         className="mb-5 space-y-3 rounded-xl border bg-white p-4"
       >
-        <label className="block space-y-1 text-sm font-medium">
+        <Label className="block space-y-1 text-sm font-medium">
           編集する項目
           <select
             className="mt-1 block h-11 w-full rounded-md border bg-white px-3 text-base"
@@ -227,9 +227,9 @@ export function LinksAdminClient({
               </option>
             ))}
           </select>
-        </label>
+        </Label>
         <div className="grid gap-3 sm:grid-cols-[1fr_180px]">
-          <label className="space-y-1 text-sm font-medium">
+          <Label className="block space-y-1 text-sm font-medium">
             スキー場を検索
             <Input
               type="search"
@@ -241,8 +241,8 @@ export function LinksAdminClient({
                 setLimit(20);
               }}
             />
-          </label>
-          <label className="space-y-1 text-sm font-medium">
+          </Label>
+          <Label className="block space-y-1 text-sm font-medium">
             都道府県
             <select
               className="mt-1 block h-11 w-full rounded-md border bg-white px-3 text-base"
@@ -259,9 +259,9 @@ export function LinksAdminClient({
                   <option key={value}>{value}</option>
                 ))}
             </select>
-          </label>
+          </Label>
         </div>
-        <label className="flex min-h-11 items-center gap-2 text-sm">
+        <Label className="flex min-h-11 items-center gap-2 text-sm">
           <input
             type="checkbox"
             checked={missingOnly}
@@ -272,9 +272,9 @@ export function LinksAdminClient({
             }}
           />
           {label}が未登録のスキー場のみ
-        </label>
+        </Label>
         {category === "mapPageUrls" && (
-          <label className="flex min-h-11 items-center gap-2 text-sm">
+          <Label className="flex min-h-11 items-center gap-2 text-sm">
             <input
               type="checkbox"
               checked={multipleMapUrlsOnly}
@@ -285,7 +285,7 @@ export function LinksAdminClient({
               }}
             />
             ゲレンデマップURLが複数あるスキー場のみ
-          </label>
+          </Label>
         )}
         <p className="text-sm text-gray-600">
           {label}登録済み {registered} / {resorts.length}施設 · 表示対象{" "}
@@ -469,7 +469,7 @@ function LinkResortCard({
                 </div>
                 <div className="grid min-w-0 grid-cols-2 gap-2">
                   <div className="min-w-0">
-                    <label className="block text-sm font-medium">
+                    <Label className="block text-sm font-medium">
                       URL
                       <ClearableInput
                         type="url"
@@ -486,20 +486,18 @@ function LinkResortCard({
                         }
                         onClear={() => changeAt(index, { url: "" })}
                       />
-                    </label>
+                    </Label>
                     {/* URLを入力・確認したその場ですぐ開けるよう、補足欄より前に置く */}
                     {isValidLinkUrl(category, value.url) && (
-                      <a
+                      <ExternalLinkComponent
                         href={value.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
                         className="flex min-h-11 items-center justify-center gap-1 rounded-md border border-input bg-white text-sm font-medium hover:bg-gray-50"
                       >
-                        リンクを開く ↗
-                      </a>
+                        リンクを開く
+                      </ExternalLinkComponent>
                     )}
                   </div>
-                  <label className="block min-w-0 text-sm font-medium">
+                  <Label className="block min-w-0 text-sm font-medium">
                     補足（任意）
                     <ClearableInput
                       value={value.description ?? ""}
@@ -515,7 +513,7 @@ function LinkResortCard({
                         changeAt(index, { description: undefined })
                       }
                     />
-                  </label>
+                  </Label>
                 </div>
               </div>
             )}

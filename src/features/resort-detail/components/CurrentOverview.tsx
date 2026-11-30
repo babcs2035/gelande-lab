@@ -1,22 +1,20 @@
-import { ExternalLink } from "lucide-react";
+import {
+  createResortOperationStatus,
+  type ResortOperationStatus,
+} from "@/features/resort-detail/utils/operationStatus";
 import type { CourseStatusSummary } from "@/lib/courseStatusSummary";
-import type { ResortOperationStatus } from "@/server/ski-resorts/detail";
 import { ExternalLinkComponent } from "@/shared/components/ExternalLink";
 import type { Resort } from "../types";
 import { removeGeneratedCommentLinks } from "../utils/commentContent";
-import { createCourseDistance } from "../utils/courseChartColumns";
-import { createMapCourseStatusSummary } from "../utils/courseStatusSummary";
 import {
   conditionText,
   hasSourceUrl,
   record,
   sourceUrls,
 } from "../utils/currentConditions";
-import { createLiftStatusSummary } from "../utils/liftStatusSummary";
 import { formatOperationDate } from "../utils/operationDates";
 import { NotFetchedBadge, SourceLine } from "./CompactInfo";
 import { ConditionTable } from "./ConditionTable";
-import { CourseStatusTable } from "./CourseStatusTable";
 import { ObservationTimes } from "./ObservationTimes";
 import { ResortComment } from "./ResortComment";
 import { ResortElevation } from "./ResortElevation";
@@ -39,40 +37,20 @@ export const createMapCourseSummary = (
         updates: [],
       };
 
-const createResortOperationStatusFromMap = (
-  mapData: NonNullable<Resort["finalizedMapData"]>,
-): ResortOperationStatus => ({
-  courses: createMapCourseStatusSummary(mapData.courses),
-  lifts: createLiftStatusSummary(mapData.lifts),
-  courseSourceUrls: mapData.courses?.sourceUrls ?? [],
-  liftSourceUrls: mapData.lifts?.sourceUrls ?? [],
-  courseObservedAt: mapData.courses?.observedAt ?? null,
-  liftObservedAt: mapData.lifts?.observedAt ?? null,
-  courseSourceLabels: mapData.courseStatusSummary?.sourceLabels,
-  courseUpdates:
-    mapData.courses?.features.map(c => c.properties.update ?? "") ?? [],
-  courseDistance: createCourseDistance(mapData.courses),
-});
-
 export function CurrentOverview({
   resort,
   summaryOnly = false,
-  onShowCourseDetail,
-  onShowLiftDetail,
   operationStatus,
 }: {
   resort: Resort;
   /** 地図抜きの詳細に付く営業集計。finalizedMapData があればそちらを優先する */
   operationStatus?: ResortOperationStatus;
   summaryOnly?: boolean;
-  /** 渡すと、コース／リフトのブロックにそれぞれ「詳細」ボタンを出す */
-  onShowCourseDetail?: () => void;
-  onShowLiftDetail?: () => void;
 }) {
   const newsLinks = resort.newsLinks ?? [];
   // 地図があればそこから、無ければサーバーで集計済みの operationStatus を使う
   const status = resort.finalizedMapData
-    ? createResortOperationStatusFromMap(resort.finalizedMapData)
+    ? createResortOperationStatus(resort.finalizedMapData)
     : (operationStatus ?? resort.operationStatus);
   const courseStatus = status?.courses ?? null;
   // 「〇〇も同時に表示」中は、相手のスキー場のコンディションもまとめて出す。
@@ -88,8 +66,6 @@ export function CurrentOverview({
   );
   const hasLiftSource = hasSourceUrl(status?.liftSourceUrls);
   const hasAnyCondition = conditions.some(item => item.weather);
-  const courseSummary = courseStatus;
-  const liftSummary = status?.lifts ?? null;
   const operationEntries = [
     ...(hasCourseSource
       ? [
@@ -143,49 +119,7 @@ export function CurrentOverview({
           )}
         </div>
       )}
-      {/* コースとリフトは常に横に並べ、縦の場所を取らないようにする */}
-      <div className="grid grid-cols-2 gap-1.5 @min-[28rem]/overview:gap-2">
-        <div className="min-w-0">
-          <CourseStatusTable
-            summary={courseSummary}
-            unavailable={!hasCourseSource}
-            onShowDetail={onShowCourseDetail}
-            source={
-              hasCourseSource ? (
-                <SourceLine
-                  compact
-                  label="コース"
-                  showLabel={false}
-                  showFetched={false}
-                  urls={courseStatus?.sourceUrls ?? status?.courseSourceUrls}
-                  urlLabels={status?.courseSourceLabels}
-                  updates={courseStatus?.updates ?? status?.courseUpdates}
-                />
-              ) : undefined
-            }
-          />
-        </div>
-        <div className="min-w-0">
-          <CourseStatusTable
-            summary={liftSummary}
-            kind="lift"
-            unavailable={!hasLiftSource}
-            onShowDetail={onShowLiftDetail}
-            source={
-              hasLiftSource ? (
-                <SourceLine
-                  compact
-                  label="リフト"
-                  showLabel={false}
-                  showFetched={false}
-                  urls={status?.liftSourceUrls}
-                  updates={liftSummary?.updates}
-                />
-              ) : undefined
-            }
-          />
-        </div>
-      </div>
+      {/* コース・リフトの営業状況はゲレンデタブの畳み込み見出しに出すため、ここでは出さない */}
       {!summaryOnly && newsLinks.length > 0 && (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-700">
           <span className="font-semibold text-slate-900">お知らせ</span>
@@ -193,14 +127,8 @@ export function CurrentOverview({
             <ExternalLinkComponent
               key={link.url}
               href={link.url}
-              title={link.url}
-              className="min-h-6 font-medium text-blue-700 underline underline-offset-2 md:min-h-8"
-              icon={
-                <ExternalLink
-                  aria-hidden="true"
-                  className="size-3 md:size-3.5"
-                />
-              }
+              tooltip={link.url}
+              className="min-h-6 font-medium underline underline-offset-2 md:min-h-8"
             >
               お知らせ一覧{newsLinks.length > 1 ? ` ${index + 1}` : ""}
             </ExternalLinkComponent>

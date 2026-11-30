@@ -30,6 +30,7 @@ import {
 import { createLiftStatusSummary } from "@/features/resort-detail/utils/liftStatusSummary";
 import type { CourseStatusSummary } from "@/lib/courseStatusSummary";
 import {
+  getResortLabelName,
   getResortSearchName,
   getResortSearchWordName,
 } from "@/lib/resortAliases";
@@ -205,7 +206,7 @@ export const OperationCount = ({
         </span>
       ))}
       <span className="inline-flex items-center gap-0.5">
-        <CenteredStatusText className="text-[11px] font-semibold text-slate-700">
+        <CenteredStatusText className="text-xs font-semibold text-slate-700">
           不明
         </CenteredStatusText>
         <CenteredStatusText>{summary.unknown}</CenteredStatusText>
@@ -659,8 +660,8 @@ const SlopeMapCardShell = ({
     <div className="@container shrink-0 px-3 py-2">
       <div className="flex min-w-0 items-center gap-2">
         {/* 名前は省略しない。どのスキー場の地図かが分からなくなるため */}
-        <p className="min-w-0 text-sm leading-tight font-bold break-words text-gray-900 font-[var(--font-heading)]">
-          {resort.nameJa}
+        <p className="min-w-0 text-sm leading-tight font-bold break-words text-gray-900 font-heading">
+          {getResortLabelName(resort.id, resort.nameJa, resort.shortName)}
         </p>
         {onSelectResort && (
           <CompareResortDetailButton

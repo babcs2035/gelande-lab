@@ -16,7 +16,6 @@ import {
   useTransition,
 } from "react";
 import { flushSync } from "react-dom";
-import { getSkiResortById } from "@/actions/skiResorts";
 import {
   COMPOSER_RETURN_EVENT,
   type ComposeRequest,
@@ -69,12 +68,15 @@ import {
 } from "@/features/map/session/storage";
 import type {
   ElevationProfileMapPoint,
+  MapViewRestoreRequest,
+  MapViewSnapshot,
   SelectedMapFeature,
 } from "@/features/map/types";
 import { useSimultaneousView } from "@/features/resort-detail/components/SimultaneousToggle";
 import { useWarmShareImage } from "@/features/share/useWarmShareImage";
 import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
 import { LoadingSpinner } from "@/shared/components/LoadingSpinner";
+import { getSkiResortById } from "@/shared/queries/resorts";
 import {
   COMPARE_PARAM,
   createCompareUrlCodec,
@@ -84,7 +86,6 @@ import {
   resortIdFromPathname,
   resortPathname,
 } from "@/shared/utils/resortPath";
-import { reloadIfStaleBuild } from "@/shared/utils/staleBuild";
 import type { MapSkiResort, NullableSkiResortDetail } from "@/types/skiResorts";
 import { HomeCompareContext } from "./compareContext";
 import {
@@ -103,8 +104,6 @@ import { useMobileSearchOverlayEffects } from "./hooks/useMobileSearchOverlayEff
 import { useSidePanelLayout } from "./hooks/useSidePanelLayout";
 import { HomeLayout } from "./layout/HomeLayout";
 import type {
-  MapViewRestoreRequest,
-  MapViewSnapshot,
   MobileSearchReturnState,
   ReturnViewState,
   VisualViewportState,
@@ -120,9 +119,11 @@ const SELECTION_SOURCE: CompareSource = { kind: "selection" };
 const FAVORITES_SOURCE: CompareSource = { kind: "favorites" };
 type Props = {
   initialResorts: MapSkiResort[];
+  initialDetail?: NullableSkiResortDetail;
 };
 
-export function HomeClient({ initialResorts }: Props) {
+/** URL と端末の画面状態が揃ってから，地図と詳細を開始する． */
+export function HomeClient({ initialResorts, initialDetail }: Props) {
   const [boot, setBoot] = useState<{
     session: HomeSession | null;
     resorts: MapSkiResort[];
@@ -167,6 +168,7 @@ export function HomeClient({ initialResorts }: Props) {
         <RecommendationProvider>
           <HomeClientContent
             initialResorts={boot.resorts}
+            initialDetail={initialDetail}
             session={boot.session}
           />
         </RecommendationProvider>
@@ -177,6 +179,7 @@ export function HomeClient({ initialResorts }: Props) {
 
 function HomeClientContent({
   initialResorts,
+  initialDetail,
   session,
 }: Props & { session: HomeSession | null }) {
   const favorites = useFavorites();
@@ -217,7 +220,9 @@ function HomeClientContent({
     session?.selectedResortId ?? null,
   );
   const [selectedResortData, setSelectedResortData] =
-    useState<NullableSkiResortDetail | null>(null);
+    useState<NullableSkiResortDetail>(
+      initialDetail?.id === selectedResortId ? initialDetail : null,
+    );
   const [selectedFinalizedFeature, setSelectedFinalizedFeature] =
     useState<SelectedMapFeature | null>(session?.selectedFeature ?? null);
   const [selectedElevationProfilePoint, setSelectedElevationProfilePoint] =
@@ -322,9 +327,11 @@ function HomeClientContent({
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState(false);
   const [detailRetry, setDetailRetry] = useState(0);
+  const detailFromServer = useRef(initialDetail);
   useEffect(() => {
-    void detailRetry;
+    const serverDetail = detailFromServer.current;
     if (!selectedResortId) {
+      detailFromServer.current = null;
       setSelectedResortData(null);
       setDetailLoading(false);
       setDetailError(false);
@@ -332,9 +339,12 @@ function HomeClientContent({
     }
     let disposed = false;
     let generation = 0;
-    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const detailTimeoutMs = 12_000;
+    let request: AbortController | undefined;
     const refresh = async () => {
       const current = ++generation;
+      request?.abort();
+      request = new AbortController();
       setDetailLoading(true);
       setDetailError(false);
       // キャッシュは先に表示。ネットワークの応答待ちで地図を塞がない。
@@ -350,15 +360,14 @@ function HomeClientContent({
         setDetailLoading(false);
         return;
       }
-      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        const data = await Promise.race([
-          getSkiResortById(selectedResortId),
-          new Promise<never>((_, reject) => {
-            timer = setTimeout(() => reject(new Error("timeout")), 12000);
-            timers.add(timer);
-          }),
-        ]);
+        const data = await getSkiResortById(
+          selectedResortId,
+          AbortSignal.any([
+            request.signal,
+            AbortSignal.timeout(detailTimeoutMs),
+          ]),
+        );
         if (disposed || current !== generation) return;
         if (!data) {
           setDetailError(true);
@@ -366,26 +375,33 @@ function HomeClientContent({
         }
         setSelectedResortData(data);
         void writeDetailCache(data).then(saved => prepareDetail(data, saved));
-      } catch (error) {
-        if (reloadIfStaleBuild(error)) return;
+      } catch {
         if (!disposed && current === generation) setDetailError(true);
       } finally {
-        if (timer) {
-          clearTimeout(timer);
-          timers.delete(timer);
-        }
         if (!disposed && current === generation) setDetailLoading(false);
       }
     };
     const resume = () => {
       if (document.visibilityState === "visible") void refresh();
     };
-    void refresh();
+    if (
+      detailRetry === 0 &&
+      serverDetail?.id === selectedResortId &&
+      navigator.onLine
+    ) {
+      // 同じ詳細を mount 直後に HTTP で読み直さず，通常の保存を開始する．
+      void writeDetailCache(serverDetail).then(saved =>
+        prepareDetail(serverDetail, saved),
+      );
+    } else {
+      detailFromServer.current = null;
+      void refresh();
+    }
     window.addEventListener("online", resume);
     // タブへ戻っただけなら、表示中の詳細と地図をそのまま使う。
     return () => {
       disposed = true;
-      for (const timer of timers) clearTimeout(timer);
+      request?.abort();
       window.removeEventListener("online", resume);
     };
   }, [selectedResortId, detailRetry]);

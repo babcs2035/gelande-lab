@@ -2,16 +2,17 @@
 
 import { z } from "zod";
 import { auth } from "@/auth";
-import { prisma } from "@/lib/prisma";
-import { COMPARE_LIST_NAME_MAX, type CompareListSummary } from "./types";
 import {
-  CompareListError,
-  MAX_COMPARE_LIST_RESORTS,
-  reorderResorts,
-  updateResorts,
-} from "./updateResorts";
+  createCompareListForUser,
+  deleteCompareListForUser,
+  readCompareListsForUser as readLists,
+  renameCompareListForUser,
+  reorderCompareListForUser,
+  updateCompareListResortsForUser,
+} from "@/server/compare-lists/repository";
+import { COMPARE_LIST_NAME_MAX } from "./types";
+import { CompareListError, MAX_COMPARE_LIST_RESORTS } from "./updateResorts";
 
-const MAX_LISTS = 50;
 const MAX_RESORTS = MAX_COMPARE_LIST_RESORTS;
 
 const nameSchema = z.string().trim().min(1).max(COMPARE_LIST_NAME_MAX);
@@ -27,45 +28,18 @@ async function requireUser(expectedUserId: string) {
   return session.user.id;
 }
 
-async function readLists(userId: string): Promise<CompareListSummary[]> {
-  const lists = await prisma.compareList.findMany({
-    where: { userId },
-    orderBy: { updatedAt: "desc" },
-    select: {
-      id: true,
-      name: true,
-      items: {
-        where: { skiResort: { isActive: true } },
-        orderBy: { position: "asc" },
-        select: { skiResortId: true },
-      },
-    },
-  });
-  return lists.map(list => ({
-    id: list.id,
-    name: list.name,
-    resortIds: list.items.map(item => item.skiResortId),
-  }));
-}
-
-export async function listCompareLists(expectedUserId: string) {
-  return readLists(await requireUser(expectedUserId));
-}
-
-/** id を渡すとそのリストを上書きし、無ければ新しいリストを作る。 */
+/** 新しい比較リストを作成する． */
 export async function saveCompareList(input: {
   expectedUserId: string;
-  id?: string | null;
   name: string;
   resortIds: string[];
 }) {
   const userId = await requireUser(input.expectedUserId);
   const name = nameSchema.parse(input.name);
   const requested = [...new Set(resortIdsSchema.parse(input.resortIds))];
-  const listId = input.id ? z.string().min(1).max(64).parse(input.id) : null;
   let savedId: string;
   try {
-    savedId = await saveInTransaction(userId, listId, name, requested);
+    savedId = await createCompareListForUser(userId, name, requested);
   } catch (error) {
     if (error instanceof CompareListError)
       return { ok: false as const, error: error.message };
@@ -74,56 +48,10 @@ export async function saveCompareList(input: {
   return { ok: true as const, id: savedId, lists: await readLists(userId) };
 }
 
-function saveInTransaction(
-  userId: string,
-  listId: string | null,
-  name: string,
-  requested: string[],
-) {
-  return prisma.$transaction(async tx => {
-    const valid = new Set(
-      (
-        await tx.skiResort.findMany({
-          where: { id: { in: requested }, isActive: true },
-          select: { id: true },
-        })
-      ).map(resort => resort.id),
-    );
-    const ids = requested.filter(id => valid.has(id));
-    if (ids.length === 0)
-      throw new CompareListError("スキー場が見つかりません。");
-    let id = listId;
-    if (id) {
-      const updated = await tx.compareList.updateMany({
-        where: { id, userId },
-        data: { name },
-      });
-      if (updated.count === 0)
-        throw new CompareListError("リストが見つかりません。");
-      await tx.compareListItem.deleteMany({ where: { listId: id } });
-    } else {
-      const count = await tx.compareList.count({ where: { userId } });
-      if (count >= MAX_LISTS)
-        throw new CompareListError(
-          `比較リストは${MAX_LISTS}件まで保存できます。`,
-        );
-      id = (await tx.compareList.create({ data: { userId, name } })).id;
-    }
-    await tx.compareListItem.createMany({
-      data: ids.map((skiResortId, position) => ({
-        listId: id,
-        skiResortId,
-        position,
-      })),
-    });
-    return id;
-  });
-}
-
 export async function deleteCompareList(id: string, expectedUserId: string) {
   const userId = await requireUser(expectedUserId);
   z.string().min(1).max(64).parse(id);
-  await prisma.compareList.deleteMany({ where: { id, userId } });
+  await deleteCompareListForUser(userId, id);
   return readLists(userId);
 }
 
@@ -139,9 +67,7 @@ export async function updateCompareListResorts(input: {
   const requested = [...new Set(resortIdsSchema.parse(input.resortIds))];
   const operation = z.enum(["add", "remove"]).parse(input.operation);
   try {
-    await prisma.$transaction(tx =>
-      updateResorts(tx, userId, id, requested, operation),
-    );
+    await updateCompareListResortsForUser(userId, id, requested, operation);
   } catch (error) {
     if (error instanceof CompareListError)
       return { ok: false as const, error: error.message };
@@ -161,11 +87,7 @@ export async function renameCompareList(input: {
   const parsed = nameSchema.safeParse(input.name);
   if (!parsed.success)
     return { ok: false as const, error: "リスト名を入力してください。" };
-  const updated = await prisma.compareList.updateMany({
-    where: { id, userId },
-    data: { name: parsed.data },
-  });
-  if (!updated.count)
+  if (!(await renameCompareListForUser(userId, id, parsed.data)))
     return { ok: false as const, error: "リストが見つかりません。" };
   return { ok: true as const, id, lists: await readLists(userId) };
 }
@@ -180,7 +102,7 @@ export async function reorderCompareList(input: {
   const id = z.string().min(1).max(64).parse(input.id);
   const requested = [...new Set(resortIdsSchema.parse(input.resortIds))];
   try {
-    await prisma.$transaction(tx => reorderResorts(tx, userId, id, requested));
+    await reorderCompareListForUser(userId, id, requested);
   } catch (error) {
     if (error instanceof CompareListError)
       return { ok: false as const, error: error.message };

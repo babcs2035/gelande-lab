@@ -25,17 +25,20 @@ const formatPercent = (value: number, total: number) => {
 const DISTANCE_WIDTH = "4.25rem";
 const PERCENT_WIDTH = "3rem";
 
-/** 行は横線、数値の列は縦線で区切り、数字の並びを表として読めるようにする */
-const ROW_CLASS = "border-b border-slate-200 py-0.5";
-const NUMBER_CELL_CLASS = `${ROW_CLASS} border-l px-1.5 text-right whitespace-nowrap`;
-const HEADER_CLASS = `${NUMBER_CELL_CLASS} text-[11px] leading-5 text-slate-500`;
+/** 行は横線、数値の列は縦線で区切り、数字の並びを表として読めるようにする。
+ *  罫線色は共通 Table（border-border）と揃える。 */
+const ROW_CLASS = "border-b border-border py-1";
+const NUMBER_CELL_CLASS = `${ROW_CLASS} border-l border-border px-2 text-right whitespace-nowrap`;
+const HEADER_CLASS = `${NUMBER_CELL_CLASS} text-xs leading-5 text-slate-500`;
+// 一覧表と同じく「距離（測定値）だけ数値フォント、割合は本文フォント」にする
 const VALUE_CLASS = `${NUMBER_CELL_CLASS} font-semibold text-slate-900 tabular-nums`;
+const DISTANCE_VALUE_CLASS = `${VALUE_CLASS} font-mono`;
 /** 「営業中/全体」の分母。分子と同じ大きさのまま、細く薄くして分子を読ませる */
 const DENOMINATOR_CLASS = "font-normal text-slate-500";
 
 /** 単位は数字より一回り小さく細くして、数字を先に読ませる */
 function Unit({ children }: { children: string }) {
-  return <span className="text-[0.8em] font-normal">{children}</span>;
+  return <span className="text-xs font-normal">{children}</span>;
 }
 
 export function Fraction({
@@ -100,7 +103,7 @@ export function DistributionChart({
   const valueColumns = `${DISTANCE_WIDTH} ${PERCENT_WIDTH}`;
   const renderValues = (row: ValueRow) =>
     filtered ? (
-      <span className={`col-span-2 ${VALUE_CLASS}`}>
+      <span className={`col-span-2 ${DISTANCE_VALUE_CLASS}`}>
         <Fraction
           open={formatKm(row.openDistance)}
           total={formatKm(row.distance)}
@@ -109,7 +112,7 @@ export function DistributionChart({
       </span>
     ) : (
       <>
-        <span className={VALUE_CLASS}>
+        <span className={DISTANCE_VALUE_CLASS}>
           {formatKm(row.distance)}
           <Unit>km</Unit>
         </span>
@@ -122,78 +125,83 @@ export function DistributionChart({
   if (ownMax <= 0)
     return (
       <section className="space-y-1">
-        <h2 className="text-sm font-bold text-slate-900">{title}</h2>
+        <h2 className="text-sm font-semibold text-slate-900 font-heading">
+          {title}
+        </h2>
         <p className="text-sm text-slate-700">{emptyText}</p>
       </section>
     );
   return (
     <section className="space-y-1">
-      {/* 区分名・棒・数値の表を列でそろえ、上下で見比べやすくする */}
-      <div
-        className="grid border-t border-slate-200 text-sm"
-        style={{
-          gridTemplateColumns: `auto minmax(0, 1fr) ${valueColumns}`,
-        }}
-      >
-        <h2
-          className={`col-span-2 ${ROW_CLASS} self-stretch text-sm font-bold text-slate-900`}
+      {/* 区分名・棒・数値の表を列でそろえ、上下で見比べやすくする。
+          外枠・角丸・背景は一覧表（共通 Table の rounded-lg）と揃える。 */}
+      <div className="overflow-hidden rounded-lg border border-border bg-card">
+        <div
+          className="grid text-sm"
+          style={{
+            gridTemplateColumns: `auto minmax(0, 1fr) ${valueColumns}`,
+          }}
         >
-          {title}
-        </h2>
-        {filtered ? (
-          <span className={`col-span-2 ${HEADER_CLASS}`}>営業中/全体</span>
-        ) : (
-          <>
-            <span className={HEADER_CLASS}>距離</span>
-            <span className={HEADER_CLASS}>割合</span>
-          </>
-        )}
-        {columns.map(column => {
-          const value = column.openDistance ?? 0;
-          return (
-            <div key={column.key} className="contents">
-              <span
-                className={`${ROW_CLASS} pr-2 whitespace-nowrap text-slate-700`}
-              >
-                {column.label}
-              </span>
-              <div
-                aria-hidden="true"
-                className={`${ROW_CLASS} flex h-full items-center pr-2`}
-              >
-                <div
-                  className="relative h-3.5 overflow-hidden rounded-r"
-                  style={{
-                    width: `${(column.distance / max) * 100}%`,
-                    background: filtered
-                      ? `color-mix(in srgb, ${column.color} 22%, white)`
-                      : column.color,
-                  }}
+          <h2
+            className={`col-span-2 ${ROW_CLASS} self-stretch text-sm font-bold text-slate-900`}
+          >
+            {title}
+          </h2>
+          {filtered ? (
+            <span className={`col-span-2 ${HEADER_CLASS}`}>営業中/全体</span>
+          ) : (
+            <>
+              <span className={HEADER_CLASS}>距離</span>
+              <span className={HEADER_CLASS}>割合</span>
+            </>
+          )}
+          {columns.map(column => {
+            const value = column.openDistance ?? 0;
+            return (
+              <div key={column.key} className="contents">
+                <span
+                  className={`${ROW_CLASS} pr-2 whitespace-nowrap text-slate-700`}
                 >
-                  {filtered && (
-                    <div
-                      className="absolute inset-y-0 left-0"
-                      style={{
-                        width: `${column.distance ? (value / column.distance) * 100 : 0}%`,
-                        background: column.color,
-                      }}
-                    />
-                  )}
+                  {column.label}
+                </span>
+                <div
+                  aria-hidden="true"
+                  className={`${ROW_CLASS} flex h-full items-center pr-2`}
+                >
+                  <div
+                    className="relative h-3.5 overflow-hidden rounded-r"
+                    style={{
+                      width: `${(column.distance / max) * 100}%`,
+                      background: filtered
+                        ? `color-mix(in srgb, ${column.color} 22%, white)`
+                        : column.color,
+                    }}
+                  >
+                    {filtered && (
+                      <div
+                        className="absolute inset-y-0 left-0"
+                        style={{
+                          width: `${column.distance ? (value / column.distance) * 100 : 0}%`,
+                          background: column.color,
+                        }}
+                      />
+                    )}
+                  </div>
                 </div>
+                {renderValues({
+                  distance: column.distance,
+                  openDistance: value,
+                })}
               </div>
-              {renderValues({
-                distance: column.distance,
-                openDistance: value,
-              })}
-            </div>
-          );
-        })}
-        <span
-          className={`col-span-2 ${ROW_CLASS} font-semibold text-slate-900`}
-        >
-          合計
-        </span>
-        {renderValues(totalRow)}
+            );
+          })}
+          <span
+            className={`col-span-2 ${ROW_CLASS} font-semibold text-slate-900`}
+          >
+            合計
+          </span>
+          {renderValues(totalRow)}
+        </div>
       </div>
       {note && <p className="text-xs text-slate-600">{note}</p>}
     </section>

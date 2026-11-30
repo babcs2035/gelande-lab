@@ -21,13 +21,11 @@ export const StatCard = ({
 }) => (
   <Card
     className={`h-full overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm${
-      interactive
-        ? " transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-600 hover:shadow-md"
-        : ""
+      interactive ? " transition-colors duration-200 hover:border-blue-600" : ""
     }`}
   >
     <CardContent className="p-3 md:p-4">
-      <p className="truncate text-gray-500 text-[0.6875rem] font-medium md:text-xs whitespace-nowrap">
+      <p className="truncate text-gray-500 text-xs font-medium md:text-xs whitespace-nowrap">
         {title}
       </p>
       <p

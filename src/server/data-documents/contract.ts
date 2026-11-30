@@ -253,7 +253,7 @@ export const storedDataDocumentSchema = z.strictObject({
 });
 
 const geoJsonSummaryShape = {
-  // Optional for compatibility with older internal API servers.
+  // 件数は正本の地図とコース選択用の一覧で返す．
   geoJsonFeatureCount: z.number().int().nonnegative().optional(),
 };
 
@@ -332,19 +332,16 @@ export const dataDocumentWriteResponseSchema = z.strictObject({
   documents: z.array(dataDocumentSchema),
 });
 
-export const dataDocumentConflictResponseSchema = z.strictObject({
-  error: z.strictObject({
-    code: z.literal("HASH_CONFLICT"),
-    message: z.string(),
-    details: z.strictObject({
-      conflicts: z.array(
-        z.strictObject({
-          key: dataDocumentKeySchema,
-          expectedHash: dataDocumentHashSchema.nullable(),
-          actualHash: dataDocumentHashSchema.nullable(),
-        }),
-      ),
-    }),
+export const dataDocumentConflictResponseSchema = z.object({
+  code: z.literal("HASH_CONFLICT"),
+  details: z.strictObject({
+    conflicts: z.array(
+      z.strictObject({
+        key: dataDocumentKeySchema,
+        expectedHash: dataDocumentHashSchema.nullable(),
+        actualHash: dataDocumentHashSchema.nullable(),
+      }),
+    ),
   }),
 });
 

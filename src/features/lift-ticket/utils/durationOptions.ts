@@ -1,7 +1,7 @@
 /**
  * 「1日」「1日＋ナイター」「ナイター」「N時間」の指定から、券の選択肢を出す。
  *
- * 仕様: docs/plans/lift-ticket-duration-test-cases.md の S1〜S13。
+ * 仕様: docs/d0015_lift-ticket-duration-test-cases.md の S1〜S13。
  *
  * - 一番上（primary）: 時間帯の決まっていない券（1日券・時間券、またはその日の
  *   範囲をすべて含む組み合わせ）で要件を満たす最安。無ければ時間帯固定券の最安
@@ -21,13 +21,20 @@ import type {
   TicketCalculationResult,
   TicketDayDuration,
 } from "../types";
-import {
+import type {
   calculateLiftTicket,
-  calendarMatchesDate,
   durationCandidateProducts,
+} from "./calculateLiftTicket";
+import {
+  calendarMatchesDate,
   findClosedCalendar,
   seasonContains,
-} from "./calculateLiftTicket";
+} from "./ticketCalendar";
+
+type TicketDurationPricing = {
+  calculateLiftTicket: typeof calculateLiftTicket;
+  durationCandidateProducts: typeof durationCandidateProducts;
+};
 
 type Interval = [number, number];
 
@@ -324,9 +331,6 @@ const mergeResults = (
     ),
     payableTotal: sum(results.map(result => result.payableTotal)),
     conditionalOffers: results.flatMap(result => result.conditionalOffers),
-    conditionalOfferNames: results.flatMap(
-      result => result.conditionalOfferNames,
-    ),
     notes: [...new Set(results.flatMap(result => result.notes))],
     references,
   };
@@ -390,11 +394,12 @@ const unavailableOptions = (
  * その日の指定に対する券の選択肢。
  * 料金は calculateLiftTicket（人物区分・同行者ルール・手数料込み）で出す。
  */
-export const calculateDurationOptions = (
+export const selectDurationOptions = (
   data: LiftTicketData,
   input: LiftTicketSearchInput,
   date: string,
   duration: TicketDayDuration,
+  { calculateLiftTicket, durationCandidateProducts }: TicketDurationPricing,
 ): TicketDurationOptions => {
   const dayInput: LiftTicketSearchInput = {
     ...input,

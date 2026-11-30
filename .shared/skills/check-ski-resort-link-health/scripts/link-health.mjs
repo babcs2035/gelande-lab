@@ -234,10 +234,10 @@ async function check(args) {
 // ---------- apply: リンク文書の項目を直す ----------
 
 async function apiWrite(p, init) {
-  const base = process.env.DATA_API_BASE_URL?.trim().replace(/\/+$/u, "");
-  const token = process.env.INTERNAL_DATA_API_ADMIN_TOKEN?.trim();
-  assert(base && token, "DATA_API_BASE_URL と INTERNAL_DATA_API_ADMIN_TOKEN が必要です（.env.local）");
-  const r = await fetch(`${base}/api/internal/v1/${p}`, { ...init, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, redirect: "error", signal: AbortSignal.timeout(60_000) });
+  const base = process.env.API_BASE_URL?.trim().replace(/\/+$/u, "");
+  const token = process.env.API_BEARER_TOKEN?.trim();
+  assert(base && token, "API_BASE_URL と API_BEARER_TOKEN が必要です（.env.local）");
+  const r = await fetch(`${base}/api/admin/${p}`, { ...init, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, redirect: "error", signal: AbortSignal.timeout(60_000) });
   if (!r.ok) throw new Error(`データAPI HTTP ${r.status} ${(await r.text().catch(() => "")).slice(0, 200)}`);
   return r.json();
 }
@@ -246,7 +246,7 @@ async function apply(args) {
   assert(args.decisions && args.decisions !== true, "--decisions <file> を指定してください");
   const decisions = await readJson(args.decisions);
   const fields = new Set([...LEGACY_FIELDS, ...VIDEO_FIELDS]);
-  const { document } = await apiWrite(`data-documents?key=${LINKS_KEY}`, { method: "GET" });
+  const { document } = await apiWrite(`documents?key=${LINKS_KEY}`, { method: "GET" });
   const links = JSON.parse(document.content);
   const applied = [];
   const problems = [];
@@ -288,8 +288,8 @@ async function apply(args) {
   const backup = path.join(PATHS.runs, "backups", new Date().toISOString().replace(/[:.]/gu, "-"));
   await writeText(path.join(backup, "before.json"), document.content);
   await writeText(path.join(backup, "after.json"), content);
-  await apiWrite("data-documents", { method: "PUT", body: JSON.stringify({ documents: [{ key: LINKS_KEY, content, mediaType: document.mediaType, expectedHash: document.hash }] }) });
-  const saved = (await apiWrite(`data-documents?key=${LINKS_KEY}`, { method: "GET" })).document;
+  await apiWrite("documents", { method: "PUT", body: JSON.stringify({ documents: [{ key: LINKS_KEY, content, mediaType: document.mediaType, expectedHash: document.hash }] }) });
+  const saved = (await apiWrite(`documents?key=${LINKS_KEY}`, { method: "GET" })).document;
   assert.equal(saved.content, content, "読み戻しが一致しない");
   const record = path.join(PATHS.data, "link-fixes", `${today()}.json`);
   const prev = await readJson(record, { applied: [] });

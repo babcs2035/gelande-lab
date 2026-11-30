@@ -19,11 +19,10 @@ import {
   createConnectedCourseElevationProfile,
   createLiftElevationProfile,
 } from "@/features/resort-detail/utils/detailMetrics";
+import { usePersistentMapSettings } from "./hooks/usePersistentMapSettings";
 import {
-  DEFAULT_MAP_DISPLAY_SETTINGS,
   hasCourseOperatingData,
   type MapDisplaySettings,
-  OPEN_COURSE_STATUSES,
 } from "./utils/mapDisplaySettings";
 import "maplibre-gl/dist/maplibre-gl.css";
 import {
@@ -374,64 +373,60 @@ function MapLibreResortMapContent({
   );
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   const [isInteracting, setIsInteracting] = useState(false);
-  // 詳細地図は最初のフレームから写真＋斜度で作る。
-  // 既定（地図タイル）で作ってから切り替えると、白い淡色地図のタイルを
-  // 読み込んでから写真の読み込みが始まり、切り替わるまで白い地図が見えてしまう。
-  const [uncontrolledTileVariant, setUncontrolledTileVariant] =
-    useState<MapTileVariant>(isDetailMap ? "photo" : "pale");
-  const [uncontrolledCourseColorMode, setUncontrolledCourseColorMode] =
-    useState<CourseColorMode>(
-      savedMap?.courseColorMode ?? (isDetailMap ? "slope" : "difficulty"),
-    );
-  const [uncontrolledShowOpenOnly, setUncontrolledShowOpenOnly] = useState(
-    savedMap?.showOpenOnly ?? false,
-  );
+  // 地図の表示設定（タイル種別・営業中のみ・表示項目・色分け・単色）はすべて
+  // グローバルな localStorage（usePersistentMapSettings）に一元管理し、スキー場を
+  // 切り替えてもリロードしても同じ好みになる。viewport（地図の位置）だけリゾート
+  // 別にセッションへ保存する。
+  const {
+    mapDisplaySettings: persistedMapDisplaySettings,
+    setMapDisplaySettings: setPersistedMapDisplaySettings,
+    mapTileVariant: persistedMapTileVariant,
+    setMapTileVariant: setPersistedMapTileVariant,
+    courseColorMode: persistedCourseColorMode,
+    setCourseColorMode: setPersistedCourseColorMode,
+    showOpenOnly: persistedShowOpenOnly,
+    setShowOpenOnly: setPersistedShowOpenOnly,
+  } = usePersistentMapSettings();
   const [uncontrolledSelected, setUncontrolledSelected] =
     useState<SelectedMapFeature | null>(null);
   const [openActionPopupResortId, setOpenActionPopupResortId] = useState<
     string | null
   >(null);
 
-  const mapTileVariant = controlledMapTileVariant ?? uncontrolledTileVariant;
+  const mapTileVariant = controlledMapTileVariant ?? persistedMapTileVariant;
   const setMapTileVariant = useCallback(
     (variant: MapTileVariant) => {
-      setUncontrolledTileVariant(variant);
+      setPersistedMapTileVariant(variant);
       onMapTileVariantChange?.(variant);
     },
-    [onMapTileVariantChange],
+    [onMapTileVariantChange, setPersistedMapTileVariant],
   );
-  const courseColorMode =
-    controlledCourseColorMode ?? uncontrolledCourseColorMode;
+  const courseColorMode = controlledCourseColorMode ?? persistedCourseColorMode;
   const setCourseColorMode = useCallback(
     (mode: CourseColorMode) => {
-      setUncontrolledCourseColorMode(mode);
+      setPersistedCourseColorMode(mode);
       onCourseColorModeChange?.(mode);
     },
-    [onCourseColorModeChange],
+    [onCourseColorModeChange, setPersistedCourseColorMode],
   );
-  const [localMapDisplaySettings, setLocalMapDisplaySettings] =
-    useState<MapDisplaySettings>(() => ({
-      ...(savedMap?.displaySettings ?? {
-        ...DEFAULT_MAP_DISPLAY_SETTINGS,
-        courseStatuses: savedMap?.showOpenOnly
-          ? OPEN_COURSE_STATUSES
-          : DEFAULT_MAP_DISPLAY_SETTINGS.courseStatuses,
-      }),
-      monochrome: isDetailMap,
-    }));
+  // 白黒/カラーはホーム・詳細・比較の全地図でグローバルな保存値を共有し、
+  // 詳細地図でも設定ダイアログから切り替え可能にする。
   const mapDisplaySettings =
-    controlledMapDisplaySettings ?? localMapDisplaySettings;
-  const setMapDisplaySettings = (settings: MapDisplaySettings) => {
-    setLocalMapDisplaySettings(settings);
-    onMapDisplaySettingsChange?.(settings);
-  };
-  const showOpenOnly = controlledShowOpenOnly ?? uncontrolledShowOpenOnly;
+    controlledMapDisplaySettings ?? persistedMapDisplaySettings;
+  const setMapDisplaySettings = useCallback(
+    (settings: MapDisplaySettings) => {
+      setPersistedMapDisplaySettings(settings);
+      onMapDisplaySettingsChange?.(settings);
+    },
+    [onMapDisplaySettingsChange, setPersistedMapDisplaySettings],
+  );
+  const showOpenOnly = controlledShowOpenOnly ?? persistedShowOpenOnly;
   const setShowOpenOnly = useCallback(
     (next: boolean) => {
-      setUncontrolledShowOpenOnly(next);
+      setPersistedShowOpenOnly(next);
       onShowOpenOnlyChange?.(next);
     },
-    [onShowOpenOnlyChange],
+    [onShowOpenOnlyChange, setPersistedShowOpenOnly],
   );
   // 呼び出し側が値を持っているときは、地図側の既定（詳細なら写真＋斜度）で
   // 上書きしない。複数の地図で 1 つの設定を共有しているときに、
@@ -454,61 +449,6 @@ function MapLibreResortMapContent({
     [onSelectedFinalizedFeatureChange],
   );
   const initialZoom = isMobile ? MOBILE_INITIAL_ZOOM : DESKTOP_INITIAL_ZOOM;
-
-  // 詳細画面に入るときは写真＋斜度、選択画面に戻るときは地図を既定にする。
-  // ref の初期値を interactionMode 自体ではなく null にしておくことで、
-  // 詳細画面としてマウントされるインスタンス（モバイルのプレビュー地図など）
-  // でもマウント直後に既定値を適用できるようにする。
-  const previousInteractionModeRef = useRef<
-    "default" | "detail" | "compare" | null
-  >(null);
-  const previousStyleResortIdRef = useRef(selectedResortId);
-  // 色味と同じ理由で描画前に確定させる（useEffect だと 1 フレーム遅れる）
-  useLayoutEffect(() => {
-    const previousInteractionMode = previousInteractionModeRef.current;
-    const previousResortId = previousStyleResortIdRef.current;
-    previousInteractionModeRef.current = interactionMode;
-    previousStyleResortIdRef.current = selectedResortId;
-    if (
-      previousInteractionMode === interactionMode &&
-      previousResortId === selectedResortId
-    )
-      return;
-    if (hasControlledStyleState) return;
-    // 初回は初期値を使う。背景は画面ごとの既定値、その他は保存設定を復元する。
-    if (previousInteractionMode === null && savedMap) return;
-
-    if (interactionMode === "detail") {
-      if (controlledMapDisplaySettings === undefined) {
-        setLocalMapDisplaySettings(previous => ({
-          ...previous,
-          monochrome: true,
-        }));
-      }
-      setMapTileVariant("photo");
-      setCourseColorMode("slope");
-      return;
-    }
-    if (previousInteractionMode === "detail") {
-      // 詳細から戻っても地図は作り直さないので、詳細用の見え方を明示的に戻す
-      if (controlledMapDisplaySettings === undefined) {
-        setLocalMapDisplaySettings(previous => ({
-          ...previous,
-          monochrome: false,
-        }));
-      }
-      setMapTileVariant("pale");
-      setCourseColorMode("difficulty");
-    }
-  }, [
-    controlledMapDisplaySettings,
-    hasControlledStyleState,
-    savedMap,
-    interactionMode,
-    selectedResortId,
-    setCourseColorMode,
-    setMapTileVariant,
-  ]);
 
   useEffect(() => {
     const queries = [
@@ -624,6 +564,8 @@ function MapLibreResortMapContent({
       return;
     const save = () => {
       const center = map.getCenter().wrap();
+      // 表示設定はグローバルな localStorage が担当するため、セッションには
+      // viewport（地図の位置）だけ保存する。
       writeStorage(storageKey, {
         version: 1,
         viewport: {
@@ -631,10 +573,6 @@ function MapLibreResortMapContent({
           zoom: map.getZoom(),
           bearing: map.getBearing(),
         },
-        tileVariant: mapTileVariant,
-        courseColorMode,
-        showOpenOnly,
-        displaySettings: mapDisplaySettings,
       });
     };
     save();
@@ -646,18 +584,7 @@ function MapLibreResortMapContent({
       document.removeEventListener("visibilitychange", save);
       window.removeEventListener("pagehide", save);
     };
-  }, [
-    map,
-    isReady,
-    sessionEnabled,
-    isPreviewMap,
-    interactionMode,
-    storageKey,
-    mapDisplaySettings,
-    mapTileVariant,
-    courseColorMode,
-    showOpenOnly,
-  ]);
+  }, [map, isReady, sessionEnabled, isPreviewMap, interactionMode, storageKey]);
 
   // 詳細パネルの集計と「営業中のみ」も、この地図と同じ状態を使う
   useEffect(() => {
@@ -842,8 +769,8 @@ function MapLibreResortMapContent({
     mapTileVariant,
   ]);
 
-  // 回転はスキー場詳細画面の地図だけ
-  const canRotate = isDetailMap && !isPreviewMap;
+  // 回転はプレビュー地図以外（ホーム・詳細）で有効。コンパスも同じ条件で常時表示する
+  const canRotate = !isPreviewMap;
   useEffect(() => {
     if (!map || !isReady) return;
 

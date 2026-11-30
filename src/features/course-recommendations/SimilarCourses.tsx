@@ -9,6 +9,14 @@ import {
   useState,
 } from "react";
 import { Button } from "@/components/ui/button";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { useFavorites } from "@/features/favorites/FavoritesProvider";
 import type { SelectedMapFeature } from "@/features/map/types";
 import { FeatureSectionTitle } from "@/features/resort-detail/components/FeatureHeadline";
@@ -16,7 +24,7 @@ import type { FinalizedCourseGroup } from "@/features/resort-detail/types";
 import type { FinalizedResortMapData } from "@/lib/finalizedResortGeojsonShared";
 import type {
   CourseRecommendation,
-  CourseRecommendationSearch,
+  CourseRecommendationStatus,
 } from "@/server/course-recommendations/repository";
 import { DetailButton } from "@/shared/components/DetailButton";
 import { SegmentedControl } from "@/shared/components/SegmentedControl";
@@ -76,7 +84,7 @@ export function SimilarCourses({
   const [state, setState] = useState<{
     key: string;
     results: CourseRecommendation[];
-    status?: CourseRecommendationSearch["status"] | "api_outdated";
+    status?: CourseRecommendationStatus;
     error?: boolean;
   } | null>(null);
   const [retry, setRetry] = useState(0);
@@ -163,7 +171,7 @@ export function SimilarCourses({
       options={SCOPE_OPTIONS}
       value={searchScope}
       onChange={cache.setSearchScope}
-      itemClassName="h-6 px-2 text-[11px]"
+      itemClassName="h-6 px-2 text-xs"
       ariaLabel={option => `${option.label}のスキー場から探す`}
     />
   ) : null;
@@ -214,9 +222,10 @@ export function SimilarCourses({
                 : "条件に合うコースがありません。"}
         </p>
       ) : (
-        <table
+        <Table
           aria-busy={!current}
-          className={`w-full table-fixed overflow-hidden rounded-lg border border-slate-200 text-left transition-opacity ${current ? "" : "opacity-50"}`}
+          containerClassName={`rounded-lg transition-opacity ${current ? "" : "opacity-50"}`}
+          className="table-fixed text-left"
         >
           <colgroup>
             <col className="w-[4.5rem]" />
@@ -224,23 +233,23 @@ export function SimilarCourses({
             <col />
             <col className="w-16" />
           </colgroup>
-          <thead className="bg-slate-50 text-[11px] text-slate-500">
-            <tr>
-              <th scope="col" className="px-2 py-1 font-medium">
+          <TableHeader className="bg-muted/50">
+            <TableRow>
+              <TableHead scope="col" className="px-2 py-1.5">
                 類似度
-              </th>
-              <th scope="col" className="px-2 py-1 font-medium">
+              </TableHead>
+              <TableHead scope="col" className="px-2 py-1.5">
                 スキー場
-              </th>
-              <th scope="col" className="px-2 py-1 font-medium">
+              </TableHead>
+              <TableHead scope="col" className="px-2 py-1.5">
                 コース
-              </th>
-              <th scope="col">
+              </TableHead>
+              <TableHead scope="col" className="px-2 py-1.5">
                 <span className="sr-only">比較</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {results.slice(0, 3).map(result => {
               const course = {
                 ...result,
@@ -249,26 +258,26 @@ export function SimilarCourses({
               };
               const rating = recommendationGrade(course.score);
               return (
-                <tr key={`${course.resortId}:${course.key}`}>
-                  <td className="px-2 py-1.5" title={rating.label}>
+                <TableRow key={`${course.resortId}:${course.key}`}>
+                  <TableCell className="px-2 py-1.5" title={rating.label}>
                     <span className="flex items-center gap-1">
                       <span
-                        className={`inline-flex size-5 shrink-0 items-center justify-center rounded text-[11px] font-bold ${GRADE_CLASS[rating.grade]}`}
+                        className={`inline-flex size-5 shrink-0 items-center justify-center rounded text-xs font-bold ${GRADE_CLASS[rating.grade]}`}
                       >
                         {rating.grade}
                       </span>
                       <span className="text-sm font-bold tabular-nums text-slate-900">
                         {Math.round(course.score)}
-                        <span className="text-[10px] font-normal text-slate-500">
+                        <span className="text-xs font-normal text-slate-500">
                           点
                         </span>
                       </span>
                     </span>
-                  </td>
-                  <td className="truncate px-2 py-1.5 text-xs text-slate-600">
+                  </TableCell>
+                  <TableCell className="truncate px-2 py-1.5 text-gray-600">
                     {course.resortName}
-                  </td>
-                  <td className="px-2 py-1.5">
+                  </TableCell>
+                  <TableCell className="px-2 py-1.5">
                     <button
                       type="button"
                       disabled={!navigate}
@@ -280,8 +289,8 @@ export function SimilarCourses({
                     >
                       {course.name}
                     </button>
-                  </td>
-                  <td className="py-1 pr-1.5">
+                  </TableCell>
+                  <TableCell className="py-1 pr-1.5">
                     <DetailButton
                       compact
                       className="ml-auto"
@@ -296,12 +305,12 @@ export function SimilarCourses({
                       aria-label={`${course.resortName} ${course.name}との比較詳細`}
                       onClick={() => setComparison(course)}
                     />
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               );
             })}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       )}
       {comparison && (
         <CourseComparisonDialog

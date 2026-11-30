@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -40,8 +41,6 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  getComposerSetup,
-  prepareCommunityPhoto,
   saveCommunityProfile,
   startCommunityLogin,
 } from "@/features/community/actions";
@@ -66,6 +65,7 @@ import { cn } from "@/lib/utils";
 import { Chips, Field } from "@/shared/components/FormParts";
 import { LoadingSpinner } from "@/shared/components/LoadingSpinner";
 import { PanelHeader } from "@/shared/components/PanelHeader";
+import { getComposerSetup } from "@/shared/queries/community";
 import styles from "./CommunityComposer.module.css";
 import { rememberCommunityPost } from "./CommunityMapOverlay";
 import {
@@ -73,6 +73,7 @@ import {
   currentTokyoDateTime,
   geolocationMessage,
 } from "./composerDraft";
+import { prepareComposerPhoto } from "./composerPhoto";
 import { DayShareActions } from "./DayShareActions";
 import {
   type DraftScope,
@@ -85,8 +86,8 @@ import { rideTimeFromSpeed, speedFromRideTime } from "./liftRideTime";
 import { nearestCourseId, reportLocationError } from "./location";
 import { reportResortId, resortReportMap } from "./mapData";
 import { type LightboxPhoto, PhotoLightbox } from "./PhotoLightbox";
-import { readPhotoMetadata } from "./photoGps";
 import { submitReport } from "./submitReport";
+import { useComposerPhotoPreviews } from "./useComposerPhotoPreviews";
 
 type Kind = ReportEntryDraft["kind"];
 // 入力途中の状態。種類を選ぶ前は項目がなく、時刻も空のことがある。
@@ -217,7 +218,8 @@ export function CommunityComposer({
   const [version, setVersion] = useState<number | null>(null);
   const [savedPhotos, setSavedPhotos] = useState<PublicPhoto[]>([]);
   const [removedPhotoIds, setRemovedPhotoIds] = useState<string[]>([]);
-  const [newPhotos, setNewPhotos] = useState<{ file: File; url: string }[]>([]);
+  const { newPhotos, readNewPhotoFiles, replaceNewPhotos, removeNewPhoto } =
+    useComposerPhotoPreviews();
   const [photoPreview, setPhotoPreview] = useState<{
     photo: LightboxPhoto;
     anchor: HTMLElement;
@@ -257,8 +259,6 @@ export function CommunityComposer({
   const initialTargetRef = useRef(initialTarget);
   const mapDataRef = useRef(mapData);
   mapDataRef.current = mapData;
-  const newPhotosRef = useRef(newPhotos);
-  newPhotosRef.current = newPhotos;
   const reportRef = useRef(report);
   reportRef.current = report;
   const callbacks = useRef({ onMapPickModeChange, onMapPointChange });
@@ -311,7 +311,6 @@ export function CommunityComposer({
     return () => {
       mounted.current = false;
       geoRequest.current++;
-      for (const photo of newPhotosRef.current) URL.revokeObjectURL(photo.url);
       callbacks.current.onMapPickModeChange?.(null);
       callbacks.current.onMapPointChange?.(null);
     };
@@ -342,8 +341,9 @@ export function CommunityComposer({
     setLoadingError("");
     setDraftNotice("");
     setRestoredNotice("");
-    for (const photo of newPhotosRef.current) URL.revokeObjectURL(photo.url);
-    setNewPhotos([]);
+    replaceNewPhotos([]);
+    setPhotoPreview(null);
+    setProcessingPhotos(false);
     setSavedPhotos([]);
     setRemovedPhotoIds([]);
     setVersion(null);
@@ -370,7 +370,12 @@ export function CommunityComposer({
             ? null
             : await getComposerSetup(postId).catch(() => undefined);
         if (!alive) return;
-        const accountResult = setup === undefined ? undefined : setup?.account;
+        if (setup === null) {
+          setActiveIdentity(sessionIdentity);
+          setStep("login");
+          return;
+        }
+        const accountResult = setup?.account;
         if (accountResult === undefined) {
           setLoadingError("投稿の準備に失敗しました。");
           return;
@@ -471,12 +476,7 @@ export function CommunityComposer({
               const validFiles = stored.files.filter(
                 file => file.size > 0 && file.size <= MAX_PHOTO_BYTES,
               );
-              setNewPhotos(
-                validFiles.map(file => ({
-                  file,
-                  url: URL.createObjectURL(file),
-                })),
-              );
+              replaceNewPhotos(validFiles);
               photosMissing.current =
                 stored.photosMissing ||
                 saved.photosMissing ||
@@ -537,6 +537,7 @@ export function CommunityComposer({
     sessionStatus,
     signedOut,
     sessionIdentity,
+    replaceNewPhotos,
   ]);
 
   const patchEntry = useCallback(
@@ -703,11 +704,7 @@ export function CommunityComposer({
       photosMissing: photosMissing.current,
     };
     try {
-      const result = await saveDraft(
-        scope,
-        data,
-        newPhotosRef.current.map(photo => photo.file),
-      );
+      const result = await saveDraft(scope, data, readNewPhotoFiles());
       if (
         mounted.current &&
         draftScope.current === scope &&
@@ -732,7 +729,7 @@ export function CommunityComposer({
         );
       return false;
     }
-  }, []);
+  }, [readNewPhotoFiles]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: Persist each input change through refs, including raw numeric text and photo selection.
   useEffect(() => {
     if (
@@ -851,10 +848,6 @@ export function CommunityComposer({
     });
   }, [featureTarget, onTargetChange]);
 
-  const clearNewPhotos = () => {
-    for (const photo of newPhotosRef.current) URL.revokeObjectURL(photo.url);
-    setNewPhotos([]);
-  };
   const resetForNext = () => {
     if (editingPostId && onStartNew) {
       onStartNew();
@@ -862,7 +855,7 @@ export function CommunityComposer({
     }
     if (draftScope.current)
       draftScope.current = { ...draftScope.current, postId: undefined };
-    clearNewPhotos();
+    replaceNewPhotos([]);
     setSavedPhotos([]);
     setRemovedPhotoIds([]);
     setEditingPostId(null);
@@ -896,51 +889,17 @@ export function CommunityComposer({
     const scope = draftScope.current;
     setProcessingPhotos(true);
     setError("");
-    const accepted: { file: File; url: string }[] = [];
     try {
-      let takenAt: { observedOn: string; observedTime: string | null } | null =
-        null;
-      let gps: [number, number] | null = null;
-      for (const original of selected) {
-        const metadata = await readPhotoMetadata(original);
-        takenAt ??= metadata.observedOn
-          ? {
-              observedOn: metadata.observedOn,
-              observedTime: metadata.observedTime,
-            }
-          : null;
-        gps ??= metadata.gps
-          ? [metadata.gps.longitude, metadata.gps.latitude]
-          : null;
-        let file = original;
-        if (
-          /^image\/hei[cf]/i.test(original.type) ||
-          /\.(?:heic|heif)$/i.test(original.name)
-        ) {
-          const form = new FormData();
-          form.append("photo", original);
-          const result = await prepareCommunityPhoto(form);
-          if (!result.ok) throw new Error(result.error);
-          const bytes = Uint8Array.from(atob(result.data.base64), character =>
-            character.charCodeAt(0),
-          );
-          const name =
-            original.name.replace(/\.(?:heic|heif)$/i, "") || "photo";
-          file = new File([bytes], `${name}.webp`, { type: "image/webp" });
-        }
-        accepted.push({ file, url: URL.createObjectURL(file) });
-      }
+      const { file, takenAt, gps } = await prepareComposerPhoto(selected[0]);
       // 準備中に種類を選び直したら、別の項目には付けない。
       if (
         !mounted.current ||
         draftScope.current !== scope ||
         reportRef.current.entries[0]?.clientKey !== entryKey
       ) {
-        for (const photo of accepted) URL.revokeObjectURL(photo.url);
         return;
       }
-      for (const photo of newPhotosRef.current) URL.revokeObjectURL(photo.url);
-      setNewPhotos(accepted);
+      replaceNewPhotos([file]);
       setRemovedPhotoIds(savedPhotos.map(photo => photo.id));
       photosMissing.current = false;
       if (takenAt && !timeEdited.current) {
@@ -952,7 +911,6 @@ export function CommunityComposer({
       if (gps && current && !locationEdited.current && current.latitude == null)
         applyPoint(gps, undefined, false);
     } catch (cause) {
-      for (const photo of accepted) URL.revokeObjectURL(photo.url);
       if (!mounted.current || draftScope.current !== scope) return;
       setError(
         cause instanceof Error ? cause.message : "写真を準備できませんでした。",
@@ -1075,6 +1033,23 @@ export function CommunityComposer({
     if (saved) close();
     else setConfirmClose(true);
   };
+  // モーダル（Dialog）として開いているとき、Esc は Dialog 側の閉じ処理で
+  // 下書き保存をスキップしてしまう。capture で先回りして requestClose へ回す。
+  // 確認ダイアログ・写真ライトボックスが開いていれば、それぞれが Esc を
+  // 処理するためここで握らない。
+  const requestCloseRef = useRef(requestClose);
+  requestCloseRef.current = requestClose;
+  useEffect(() => {
+    if (!embedded) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || confirmClose || photoPreview) return;
+      event.stopPropagation();
+      event.preventDefault();
+      void requestCloseRef.current();
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [embedded, confirmClose, photoPreview]);
   const header = (title: string, onBack?: () => void) => (
     <PanelHeader
       title={title}
@@ -1100,7 +1075,7 @@ export function CommunityComposer({
         title,
         step === "edit" && !editingPostId
           ? () => {
-              clearNewPhotos();
+              replaceNewPhotos([]);
               setError("");
               setReport(current => ({ ...current, entries: [] }));
               setStep("choose");
@@ -1160,7 +1135,7 @@ export function CommunityComposer({
                 }
                 if (!mounted.current || draftScope.current !== scope) return;
                 setConfirmClose(false);
-                clearNewPhotos();
+                replaceNewPhotos([]);
                 setReport(blankReport());
                 setDraftNotice("");
                 setRestoredNotice("");
@@ -1235,9 +1210,9 @@ export function CommunityComposer({
             ["ANONYMOUS", "匿名"],
           ] as const
         ).map(([value, label]) => (
-          <label
+          <Label
             key={value}
-            className="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm md:text-base"
+            className="rounded-lg border border-gray-200 px-3 py-2 text-sm md:text-base"
           >
             <input
               type="radio"
@@ -1245,7 +1220,7 @@ export function CommunityComposer({
               onChange={() => setNameMode(value)}
             />
             {label}
-          </label>
+          </Label>
         ))}
         {nameMode === "NICKNAME" && (
           <Input
@@ -1440,10 +1415,7 @@ export function CommunityComposer({
     ...newPhotos.map(photo => ({
       key: photo.url,
       src: photo.url,
-      remove: () => {
-        URL.revokeObjectURL(photo.url);
-        setNewPhotos(current => current.filter(item => item !== photo));
-      },
+      remove: () => removeNewPhoto(photo.url),
     })),
   ];
 
@@ -1453,7 +1425,7 @@ export function CommunityComposer({
         <Button
           type="button"
           variant="outline"
-          className="h-16 w-16 flex-col gap-0 px-0 text-[11px] text-gray-600"
+          className="h-16 w-16 flex-col gap-0 px-0 text-xs text-gray-600"
           disabled={processingPhotos}
           onClick={() => document.getElementById("community-photo")?.click()}
         >
@@ -1463,7 +1435,7 @@ export function CommunityComposer({
             <Images className="size-5" />
           )}
           {photoCount > 0 ? "写真を変更" : "写真を選択"}
-          <span className="text-[10px] leading-3 text-gray-400">任意</span>
+          <span className="text-xs leading-3 text-gray-400">任意</span>
         </Button>
         <input
           id="community-photo"
@@ -1584,7 +1556,7 @@ export function CommunityComposer({
                   : undefined
               }
               className={cn(
-                "min-w-0 flex-1 text-[11px] leading-3 tabular-nums break-words md:text-xs md:leading-3",
+                "min-w-0 flex-1 text-xs leading-3 tabular-nums break-words md:text-xs md:leading-3",
                 hasLocation ? "text-gray-500" : "text-gray-400",
               )}
             >
@@ -1646,7 +1618,7 @@ export function CommunityComposer({
               {missing.場所}
             </p>
           )}
-        <p className="mt-1 text-[11px] text-gray-500">
+        <p className="mt-1 text-xs text-gray-500">
           地図を長押しして場所を追加・変更
         </p>
       </Field>

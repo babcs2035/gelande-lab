@@ -4,6 +4,7 @@ import path from "node:path";
 import dotenv from "dotenv";
 import { prepareWeatherLinksMigration } from "../src/features/weather/weatherLinksMigration";
 import { normalizeInternalDataApiBaseUrl } from "../src/lib/internalDataApiBaseUrl";
+import { fetchBoundedResponse } from "../src/server/boundedResponse";
 import {
   dataDocumentBatchWriteSchema,
   dataDocumentGetResponseSchema,
@@ -28,13 +29,13 @@ async function main() {
     );
   const apply = args.includes("--apply");
   const base = normalizeInternalDataApiBaseUrl(
-    process.env.DATA_API_BASE_URL?.trim() ?? "",
+    process.env.API_BASE_URL?.trim() ?? "",
   );
-  const token = process.env.INTERNAL_DATA_API_ADMIN_TOKEN?.trim();
-  if (!token) throw new Error("INTERNAL_DATA_API_ADMIN_TOKEN is required");
+  const token = process.env.API_BEARER_TOKEN?.trim();
+  if (!token) throw new Error("API_BEARER_TOKEN is required");
   const request = async (suffix: string, init: RequestInit = {}) => {
-    const response = await fetch(
-      `${base}/api/internal/v1/data-documents${suffix}`,
+    const response = await fetchBoundedResponse(
+      `${base}/api/admin/documents${suffix}`,
       {
         ...init,
         headers: {

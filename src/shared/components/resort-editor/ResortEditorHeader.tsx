@@ -29,12 +29,12 @@ export function ResortEditorHeader({
         <h2
           className={cn(
             "truncate font-bold text-base",
-            resortName ? "font-[var(--font-heading)]" : "font-mono",
+            resortName ? "font-heading" : "font-mono",
           )}
         >
           {resortName || resortId}
         </h2>
-        <p className="truncate text-[11px] text-gray-500">
+        <p className="truncate text-xs text-gray-500">
           {savedAt
             ? `自動保存: ${formatDateTime(savedAt)}`
             : "まだ自動保存されていません"}

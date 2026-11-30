@@ -3,21 +3,19 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
+import type { Prisma } from "@prisma/client";
 import { build } from "esbuild";
+import type { SelectedMapFeature } from "@/features/map/types";
+import { testArtifactPath } from "../../../scripts/testArtifacts";
+import { readTestDatabaseUrl } from "../../../scripts/testDatabase";
 
-const testDatabase = process.env.FAVORITES_TEST_DATABASE_URL;
+const testDatabase = readTestDatabaseUrl();
 test("favorites and recommendation projection use real PostgreSQL with isolated identities", {
   skip: !testDatabase,
 }, async () => {
-  const url = new URL(testDatabase ?? "");
-  assert.ok(["localhost", "127.0.0.1"].includes(url.hostname));
-  assert.match(url.pathname, /^\/rusutsu_favorites_test_\d+$/u);
   process.env.DATABASE_URL = testDatabase;
-  process.env.DATA_API_BASE_URL = "";
-  const root = path.join(
-    process.cwd(),
-    "src/private/data/resorts-temporary/tmp/favorites",
-  );
+  process.env.API_BASE_URL = "";
+  const root = testArtifactPath("favorites");
   await fs.mkdir(root, { recursive: true });
   const file = path.join(root, "integration.mjs");
   await build({
@@ -26,12 +24,19 @@ test("favorites and recommendation projection use real PostgreSQL with isolated 
       export { runtime } from 'favorite-test-runtime';
       export { prisma, disconnectPrisma } from '@/lib/prisma';
       export * from '@/features/favorites/actions';
+      export * from '@/features/compare-lists/actions';
+      export { POST as compareListsRoute } from '@/app/api/compare-lists/route';
       export * from '@/server/course-recommendations/projection';
       export * from '@/server/course-recommendations/repository';
-      export * from '@/features/course-recommendations/actions';
+      export * from '@/server/course-recommendations/queries';
+      export { selectCachedRecommendations } from '@/features/course-recommendations/cache';
       export { POST as recommendationIndexRoute } from '@/app/api/course-recommendations/route';
       export { writeDataDocumentsInTransaction } from '@/server/data-documents/repository';
       export { authConfig } from '@/lib/auth.config';
+      export { readPublicResortAccess } from '@/server/ski-resorts/publicAccess';
+      export { readResortTicketPlans } from '@/server/ski-resorts/ticketPlans';
+      export { calculateTicketPlanDisplay } from '@/features/lift-ticket/utils/resortPriceCalculation';
+      export { toClientLiftTicketData } from '@/lib/publicLiftTicketData';
     `,
       resolveDir: process.cwd(),
       loader: "ts",
@@ -115,6 +120,7 @@ test("favorites and recommendation projection use real PostgreSQL with isolated 
         "third",
         "linked-parent",
         "linked-child",
+        "hidden",
       ].map(id => ({ id, ...data })),
     });
     await db.skiResort.update({
@@ -123,8 +129,53 @@ test("favorites and recommendation projection use real PostgreSQL with isolated 
     });
     await db.skiResort.update({
       where: { id: "linked-child" },
-      data: { mergedIntoId: "linked-parent" },
+      data: { mergedIntoId: "linked-parent", isActive: false },
     });
+    await db.skiResort.update({
+      where: { id: "hidden" },
+      data: { isActive: false },
+    });
+    const scope = await api.readPublicResortAccess();
+    assert.equal(scope.sourceIdsByResort.has("linked-parent"), true);
+    assert.equal(scope.sourceIdsByResort.has("linked-child"), false);
+    assert.equal(scope.linkSourceIds.has("linked-child"), true);
+    assert.equal(scope.ticketSourceIds.has("linked-child"), false);
+    assert.equal(scope.linkSourceIds.has("hidden"), false);
+    assert.equal(scope.ticketSourceIds.has("hidden"), false);
+    const ticket = JSON.parse(
+      await fs.readFile(
+        "src/private/data/lift-ticket-test-fixtures/ui/rusutsu-resort/2026-2027.json",
+        "utf8",
+      ),
+    );
+    await db.liftTicketSeason.createMany({
+      data: ["source", "hidden"].map(skiResortId => ({
+        skiResortId,
+        seasonId: "2026-2027",
+        status: ticket.data_quality.status,
+        data: ticket,
+      })),
+    });
+    const input = {
+      visitDate: "2027-01-12",
+      today: "2027-01-12",
+      usePreference: "full_day",
+      party: [{ id: "adult", category: "adult", age: null, count: 1 }],
+    };
+    const [combined, hidden] = await api.readResortTicketPlans(
+      [{ resortId: "linked-parent" }, { resortId: "hidden" }],
+      input,
+    );
+    assert.ok(combined?.tiers.length);
+    assert.deepEqual(
+      combined,
+      api.calculateTicketPlanDisplay(
+        [api.toClientLiftTicketData(ticket)],
+        input,
+        false,
+      ),
+    );
+    assert.equal(hidden, null);
     await run(a, () => api.updateFavorite("source", true, "user-a"));
     const merged = await run(a, () =>
       api.syncFavorites(["candidate", "candidate", "missing"], "user-a"),
@@ -218,6 +269,109 @@ test("favorites and recommendation projection use real PostgreSQL with isolated 
     assert.equal(await run(guest, () => api.readLoginHistory()), true);
     await run(guest, () => api.publicLogout());
     assert.equal(await run(guest, () => api.readLoginHistory()), false);
+    const list = await run(a, () =>
+      api.saveCompareList({
+        expectedUserId: "user-a",
+        name: "Integration comparison",
+        resortIds: ["candidate", "source"],
+      }),
+    );
+    assert.equal(list.ok, true);
+    const readCompare = (expectedUserId: string): Promise<Response> =>
+      api.compareListsRoute(
+        new Request("http://localhost/rusutsu/api/compare-lists", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ expectedUserId }),
+        }),
+      );
+    assert.equal((await run(guest, () => readCompare("user-a"))).status, 401);
+    assert.equal((await run(b, () => readCompare("user-a"))).status, 403);
+    const compareResponse = await run(a, () => readCompare("user-a"));
+    assert.equal(
+      compareResponse.headers.get("Cache-Control"),
+      "private, no-store",
+    );
+    assert.deepEqual(await compareResponse.json(), list.lists);
+    const [savedList] = list.lists;
+    assert.deepEqual(savedList.resortIds, ["candidate", "source"]);
+    const changeItems = (
+      userId: string,
+      operation: "add" | "remove",
+      resortIds: string[],
+    ) =>
+      api.updateCompareListResorts({
+        expectedUserId: userId,
+        id: savedList.id,
+        operation,
+        resortIds,
+      });
+    assert.equal(
+      (await run(b, () => changeItems("user-b", "remove", ["candidate"]))).ok,
+      false,
+    );
+    await run(b, () => api.deleteCompareList(savedList.id, "user-b"));
+    assert.equal(
+      (
+        await run(b, () =>
+          api.renameCompareList({
+            expectedUserId: "user-b",
+            id: savedList.id,
+            name: "Other account",
+          }),
+        )
+      ).ok,
+      false,
+    );
+    const [added, renamed] = await Promise.all([
+      run(a, () => changeItems("user-a", "add", ["third"])),
+      run(a, () =>
+        api.renameCompareList({
+          expectedUserId: "user-a",
+          id: savedList.id,
+          name: "Renamed",
+        }),
+      ),
+    ]);
+    assert.equal(added.ok, true);
+    assert.equal(renamed.ok, true);
+    assert.deepEqual(await (await run(a, () => readCompare("user-a"))).json(), [
+      {
+        id: savedList.id,
+        name: "Renamed",
+        resortIds: ["candidate", "source", "third"],
+      },
+    ]);
+    assert.deepEqual(
+      (
+        await run(a, () =>
+          changeItems("user-a", "remove", ["candidate", "source", "third"]),
+        )
+      ).lists,
+      [{ id: savedList.id, name: "Renamed", resortIds: [] }],
+    );
+    await db.compareList.createMany({
+      data: Array.from({ length: 48 }, (_, index) => ({
+        name: `Limit fixture ${index}`,
+        userId: "user-a",
+      })),
+    });
+    const attempts = await Promise.all(
+      ["Concurrent one", "Concurrent two"].map(name =>
+        run(a, () =>
+          api.saveCompareList({
+            expectedUserId: "user-a",
+            name,
+            resortIds: ["source"],
+          }),
+        ),
+      ),
+    );
+    assert.equal(attempts.filter(result => result.ok).length, 1);
+    assert.equal(
+      await db.compareList.count({ where: { userId: "user-a" } }),
+      50,
+    );
     assert.equal(api.authConfig.session.maxAge, 30 * 24 * 60 * 60);
     assert.equal(
       api.authConfig.callbacks.redirect({
@@ -279,23 +433,45 @@ test("favorites and recommendation projection use real PostgreSQL with isolated 
     };
     let sourceHash = await write("source", content("source"), null);
     await write("candidate", content("candidate"), null);
-    assert.equal(await db.courseRecommendationFeature.count(), 2);
-    const main = {
+    // 各施設のメイン・別ルートを保存し，候補だけをメインに絞る．
+    assert.equal(await db.courseRecommendationFeature.count(), 4);
+    // 再配備で同一の特徴量を照合しても，保存済みの値と更新日時を保持する．
+    const projectionBefore = await db.courseRecommendationFeature.findMany({
+      where: { resortId: "source" },
+      orderBy: { key: "asc" },
+    });
+    await db.$transaction((tx: Prisma.TransactionClient) =>
+      api.rebuildRecommendationFeatures(tx, "source"),
+    );
+    assert.deepEqual(
+      await db.courseRecommendationFeature.findMany({
+        where: { resortId: "source" },
+        orderBy: { key: "asc" },
+      }),
+      projectionBefore,
+    );
+    const main: SelectedMapFeature = {
       kind: "course",
       id: "source-group",
       routeId: "source-group:route:2",
     };
+    const search = async (selected: SelectedMapFeature, favorites: string[]) =>
+      api.selectCachedRecommendations(
+        {
+          ...(await api.getCourseRecommendationIndexDirect(
+            "source",
+            favorites,
+          )),
+          scope: "favorites",
+        },
+        selected,
+      );
     assert.equal(
-      (await api.searchCourseRecommendationsDirect("source", main, ["third"]))
-        .status,
+      (await search(main, ["third"])).status,
       "candidates_unavailable",
     );
-    assert.equal(
-      (await api.searchCourseRecommendationsDirect("source", main, ["source"]))
-        .status,
-      "no_other_favorites",
-    );
-    const rec = await api.recommendCoursesDirect("source", main, [
+    assert.equal((await search(main, ["source"])).status, "no_other_favorites");
+    const { recommendations: rec } = await search(main, [
       "candidate",
       "source",
       "linked-child",
@@ -303,22 +479,14 @@ test("favorites and recommendation projection use real PostgreSQL with isolated 
     assert.equal(rec.length, 1);
     assert.equal(rec[0].score, 100);
     assert.equal(rec[0].selected.routeId, "candidate-group:route:2");
-    assert.equal(
-      (
-        await api.searchCourseRecommendationsDirect("source", main, [
-          "candidate",
-        ])
-      ).status,
-      "ready",
+    assert.equal((await search(main, ["candidate"])).status, "ready");
+    const { recommendations: secondary } = await search(
+      { ...main, routeId: "source-group:route:10" },
+      ["candidate"],
     );
-    assert.deepEqual(
-      await api.recommendCoursesDirect(
-        "source",
-        { ...main, routeId: "source-group:route:10" },
-        ["candidate"],
-      ),
-      [],
-    );
+    assert.equal(secondary.length, 1);
+    assert.equal(secondary[0].selected.routeId, "candidate-group:route:2");
+    assert.equal(secondary[0].score, 100);
     // A canonical identity migration must remove old selection IDs and publish
     // current IDs in the same transaction, without changing the course shape.
     const migrated = JSON.parse(content("source"));
@@ -326,11 +494,7 @@ test("favorites and recommendation projection use real PostgreSQL with isolated 
       f.properties.courseGrouping.id = "current-source-group";
     sourceHash = await write("source", JSON.stringify(migrated), sourceHash);
     assert.equal(
-      (
-        await api.searchCourseRecommendationsDirect("source", main, [
-          "candidate",
-        ])
-      ).status,
+      (await search(main, ["candidate"])).status,
       "source_unavailable",
     );
     const currentMain = {
@@ -338,11 +502,7 @@ test("favorites and recommendation projection use real PostgreSQL with isolated 
       id: "current-source-group",
       routeId: "current-source-group:route:2",
     };
-    const current = await api.searchCourseRecommendationsDirect(
-      "source",
-      currentMain,
-      ["candidate"],
-    );
+    const current = await search(currentMain, ["candidate"]);
     assert.equal(current.status, "ready");
     assert.equal(current.recommendations[0].score, 100);
     assert.ok(current.recommendations[0].maxSlope > 0);
@@ -362,18 +522,56 @@ test("favorites and recommendation projection use real PostgreSQL with isolated 
       );
     const guestResponse = await run(guest, () => requestIndex(["candidate"]));
     assert.equal(guestResponse.status, 200);
-    assert.deepEqual(await guestResponse.json(), index);
+    assert.deepEqual(await guestResponse.json(), {
+      ...index,
+      scope: "favorites",
+    });
     assert.equal(
       guestResponse.headers.get("Cache-Control"),
       "private, no-store",
     );
     // Logged-in requests use DB favorites even if the supplied guest list differs.
     const accountResponse = await run(a, () => requestIndex(["third"]));
-    assert.deepEqual(await accountResponse.json(), index);
+    assert.deepEqual(await accountResponse.json(), {
+      ...index,
+      scope: "favorites",
+    });
     const otherAccountResponse = await run(b, () =>
       requestIndex(["candidate"]),
     );
-    assert.equal((await otherAccountResponse.json()).status, "no_favorites");
+    const withoutFavorites = await otherAccountResponse.json();
+    assert.equal(withoutFavorites.status, "ready");
+    assert.equal(withoutFavorites.scope, "all");
+    await db.skiResort.update({
+      where: { id: "source" },
+      data: { isActive: false },
+    });
+    assert.equal(
+      (await api.getCourseRecommendationIndexDirect("source", [], "all"))
+        .status,
+      "source_unavailable",
+    );
+    await db.skiResort.update({
+      where: { id: "source" },
+      data: { isActive: true },
+    });
+    await db.skiResort.update({
+      where: { id: "candidate" },
+      data: { mergedIntoId: "linked-parent" },
+    });
+    assert.equal(
+      (await search(currentMain, ["candidate"])).status,
+      "no_other_favorites",
+    );
+    assert.equal(
+      (await api.getCourseRecommendationIndexDirect("source", [], "all"))
+        .status,
+      "candidates_unavailable",
+    );
+    await db.skiResort.update({
+      where: { id: "candidate" },
+      data: { mergedIntoId: null },
+    });
     const invalidResponse = await run(guest, () =>
       api.recommendationIndexRoute(
         new Request("http://localhost/rusutsu/api/course-recommendations", {
@@ -384,17 +582,20 @@ test("favorites and recommendation projection use real PostgreSQL with isolated 
       ),
     );
     assert.equal(invalidResponse.status, 400);
+    assert.equal(
+      invalidResponse.headers.get("Content-Type"),
+      "application/problem+json",
+    );
+    const invalidProblem = await invalidResponse.json();
+    assert.equal(invalidProblem.code, "INVALID_QUERY");
+    assert.equal(invalidProblem.error, "Invalid request");
     const opposite = JSON.parse(content("candidate"));
     for (const f of opposite.features) f.properties.piste = "×";
     const candidateDocument = await db.dataDocument.findUniqueOrThrow({
       where: { key: "resorts-temporary/slope_10m/candidate.geojson" },
     });
     await write("candidate", JSON.stringify(opposite), candidateDocument.hash);
-    const reference = await api.searchCourseRecommendationsDirect(
-      "source",
-      currentMain,
-      ["candidate"],
-    );
+    const reference = await search(currentMain, ["candidate"]);
     assert.equal(reference.recommendations.length, 1);
     assert.equal(reference.recommendations[0].groomingDifferent, true);
     // Rows from an older calculation are never compared with current ones.
@@ -403,58 +604,28 @@ test("favorites and recommendation projection use real PostgreSQL with isolated 
       data: { calculationVersion: 2 },
     });
     assert.equal(
-      (
-        await api.searchCourseRecommendationsDirect("source", currentMain, [
-          "candidate",
-        ])
-      ).status,
+      (await search(currentMain, ["candidate"])).status,
       "source_unavailable",
     );
     sourceHash = await write("source", JSON.stringify(migrated), sourceHash);
     const savedFetch = globalThis.fetch;
-    const savedApiUrl = process.env.DATA_API_BASE_URL;
-    const savedToken = process.env.INTERNAL_DATA_API_ADMIN_TOKEN;
+    const savedApiUrl = process.env.API_BASE_URL;
+    const savedToken = process.env.API_BEARER_TOKEN;
     try {
-      process.env.DATA_API_BASE_URL = "https://canonical.test/rusutsu";
-      process.env.INTERNAL_DATA_API_ADMIN_TOKEN = "isolated-test-token";
+      process.env.API_BASE_URL = "https://canonical.test/rusutsu";
+      process.env.API_BEARER_TOKEN = "isolated-test-token";
       globalThis.fetch = async () =>
-        Response.json({ recommendations: current.recommendations });
-      assert.equal(
-        (
-          await run(guest, () =>
-            api.getCourseRecommendations("source", currentMain, ["candidate"]),
-          )
-        ).status,
-        "api_outdated",
+        Response.json({ code: "INVALID_REQUEST" }, { status: 400 });
+      await assert.rejects(
+        run(guest, () =>
+          api.getCourseRecommendationIndex("source", ["candidate"]),
+        ),
+        { status: 400 },
       );
       globalThis.fetch = async () =>
         Response.json({
           status: "ready",
-          calculationVersion: 3,
-          recommendations: current.recommendations,
-        });
-      const remote = await run(guest, () =>
-        api.getCourseRecommendations("source", currentMain, ["candidate"]),
-      );
-      assert.equal(remote.status, "ready");
-      assert.equal(
-        remote.recommendations[0].maxSlope,
-        current.recommendations[0].maxSlope,
-      );
-      globalThis.fetch = async () =>
-        Response.json({ error: "old-contract" }, { status: 400 });
-      assert.equal(
-        (
-          await run(guest, () =>
-            api.getCourseRecommendationIndex("source", ["candidate"]),
-          )
-        ).status,
-        "api_outdated",
-      );
-      globalThis.fetch = async () =>
-        Response.json({
-          status: "ready",
-          calculationVersion: 3,
+          calculationVersion: 4,
           courses: index.courses,
         });
       const remoteIndex = await run(guest, () =>
@@ -466,11 +637,10 @@ test("favorites and recommendation projection use real PostgreSQL with isolated 
       );
     } finally {
       globalThis.fetch = savedFetch;
-      if (savedApiUrl === undefined) delete process.env.DATA_API_BASE_URL;
-      else process.env.DATA_API_BASE_URL = savedApiUrl;
-      if (savedToken === undefined)
-        delete process.env.INTERNAL_DATA_API_ADMIN_TOKEN;
-      else process.env.INTERNAL_DATA_API_ADMIN_TOKEN = savedToken;
+      if (savedApiUrl === undefined) delete process.env.API_BASE_URL;
+      else process.env.API_BASE_URL = savedApiUrl;
+      if (savedToken === undefined) delete process.env.API_BEARER_TOKEN;
+      else process.env.API_BEARER_TOKEN = savedToken;
     }
 
     sourceHash = await write(
@@ -484,16 +654,9 @@ test("favorites and recommendation projection use real PostgreSQL with isolated 
       }),
       0,
     );
-    assert.deepEqual(
-      await api.recommendCoursesDirect("source", main, ["candidate"]),
-      [],
-    );
+    assert.deepEqual((await search(main, ["candidate"])).recommendations, []);
     assert.equal(
-      (
-        await api.searchCourseRecommendationsDirect("source", currentMain, [
-          "candidate",
-        ])
-      ).status,
+      (await search(currentMain, ["candidate"])).status,
       "source_unavailable",
     );
   } finally {

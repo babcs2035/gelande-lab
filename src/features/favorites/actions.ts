@@ -1,11 +1,15 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import type { Prisma } from "@prisma/client";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { auth, signIn, signOut } from "@/auth";
-import { prisma } from "@/lib/prisma";
+import {
+  addFavoritesForUser,
+  reorderFavoritesForUser,
+  syncFavoritesForUser,
+  updateFavoriteForUser,
+} from "@/server/favorites/repository";
 import { isPublicMapPathname } from "@/shared/utils/resortPath";
 import { favoriteIdsSchema } from "./storage";
 
@@ -70,14 +74,7 @@ export async function syncFavorites(
   } catch {
     /* Expired or malformed intent never adds a resort. */
   }
-  const requested = [...new Set([...ids, ...(pendingId ? [pendingId] : [])])];
-  const result = await prisma.$transaction(async tx => {
-    const valid = await appendFavorites(tx, userId, requested);
-    return {
-      ids: await readFavoriteIds(tx, userId),
-      addedPending: !!pendingId && valid.includes(pendingId),
-    };
-  });
+  const result = await syncFavoritesForUser(userId, ids, pendingId);
   // 同期するたびにCookieを書くと、Next.jsがページ全体を更新してしまう。
   if (jar.get(INTENT_COOKIE))
     jar.set(INTENT_COOKIE, "", { ...cookieOptions, maxAge: 0 });
@@ -87,53 +84,6 @@ export async function syncFavorites(
       maxAge: 365 * 24 * 60 * 60,
     });
   return { ...result, userId };
-}
-
-type Tx = Prisma.TransactionClient;
-
-/** 利用者が並べた順。並べ替える前の行は同じ番号なので、追加した順で並べる */
-async function readFavoriteIds(tx: Tx, userId: string) {
-  const rows = await tx.favorite.findMany({
-    where: { userId, skiResort: { isActive: true } },
-    select: { skiResortId: true },
-    orderBy: [
-      { position: "asc" },
-      { createdAt: "asc" },
-      { skiResortId: "asc" },
-    ],
-  });
-  return rows.map(row => row.skiResortId);
-}
-
-/** まだ無いスキー場を、渡した順のまま末尾へ足す。足せる（有効な）idを返す */
-async function appendFavorites(tx: Tx, userId: string, requested: string[]) {
-  if (!requested.length) return [];
-  const active = new Set(
-    (
-      await tx.skiResort.findMany({
-        where: { id: { in: requested }, isActive: true },
-        select: { id: true },
-      })
-    ).map(resort => resort.id),
-  );
-  const valid = requested.filter(id => active.has(id));
-  const current = await tx.favorite.findMany({
-    where: { userId },
-    select: { skiResortId: true, position: true },
-  });
-  const existing = new Set(current.map(row => row.skiResortId));
-  const start = Math.max(-1, ...current.map(row => row.position)) + 1;
-  await tx.favorite.createMany({
-    data: valid
-      .filter(id => !existing.has(id))
-      .map((skiResortId, index) => ({
-        userId,
-        skiResortId,
-        position: start + index,
-      })),
-    skipDuplicates: true,
-  });
-  return valid;
 }
 
 async function requireFavoriteUser(expectedUserId: string) {
@@ -150,10 +100,7 @@ export async function addFavorites(
 ) {
   const ids = [...new Set(favoriteIdsSchema.parse(resortIds))];
   const userId = await requireFavoriteUser(expectedUserId);
-  return prisma.$transaction(async tx => {
-    await appendFavorites(tx, userId, ids);
-    return { ids: await readFavoriteIds(tx, userId) };
-  });
+  return { ids: await addFavoritesForUser(userId, ids) };
 }
 
 /**
@@ -166,21 +113,7 @@ export async function reorderFavorites(
 ) {
   const ids = [...new Set(favoriteIdsSchema.parse(resortIds))];
   const userId = await requireFavoriteUser(expectedUserId);
-  return prisma.$transaction(async tx => {
-    const current = await readFavoriteIds(tx, userId);
-    const existing = new Set(current);
-    const requested = new Set(ids);
-    const ordered = [
-      ...ids.filter(id => existing.has(id)),
-      ...current.filter(id => !requested.has(id)),
-    ];
-    for (const [position, skiResortId] of ordered.entries())
-      await tx.favorite.updateMany({
-        where: { userId, skiResortId },
-        data: { position },
-      });
-    return { ids: ordered };
-  });
+  return { ids: await reorderFavoritesForUser(userId, ids) };
 }
 
 export async function updateFavorite(
@@ -191,14 +124,7 @@ export async function updateFavorite(
   z.string().min(1).max(200).parse(id);
   z.boolean().parse(added);
   const userId = await requireFavoriteUser(expectedUserId);
-  if (added) {
-    const valid = await prisma.$transaction(tx =>
-      appendFavorites(tx, userId, [id]),
-    );
-    if (!valid.length) throw new Error("スキー場が見つかりません。");
-  } else {
-    await prisma.favorite.deleteMany({ where: { userId, skiResortId: id } });
-  }
+  await updateFavoriteForUser(userId, id, added);
   return { userId };
 }
 

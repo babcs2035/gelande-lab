@@ -10,7 +10,7 @@ const KEYBOARD_ROTATE_STEP_DEG = 15;
 /** これ以下の動きは「回した」ではなく「押した」とみなす（px） */
 const DRAG_THRESHOLD_PX = 3;
 
-const DIAL_SIZE = 72;
+const DIAL_SIZE = 56;
 const CENTER = DIAL_SIZE / 2;
 const RING_RADIUS = 27;
 const RING_WIDTH = 6.5;
@@ -208,7 +208,7 @@ export const MapCompassDial = ({
           cy={knob.y}
           r={KNOB_RADIUS}
           fill="#DC2626"
-          stroke="#FFFFFF"
+          stroke="#f8fafc"
           strokeWidth="2.6"
         />
       </svg>

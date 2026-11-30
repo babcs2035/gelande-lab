@@ -7,6 +7,7 @@ import path from "node:path";
 import { Client } from "pg";
 import type { z } from "zod";
 import type { adminSkiResortUpdateSchema } from "@/server/ski-resorts/adminContract";
+import { readTestDatabaseUrl } from "../../../scripts/testDatabase";
 
 type Api = typeof import("@/features/links/actions") &
   typeof import("@/features/edit-requests/actions") &
@@ -24,20 +25,20 @@ export async function verifyRemoteWorkflow(
   data: z.infer<typeof adminSkiResortUpdateSchema>,
   root: string,
 ) {
-  const localUrl = new URL(process.env.EDITOR_WORKFLOW_TEST_DATABASE_URL ?? "");
-  assert.equal(localUrl.hostname, "127.0.0.1");
-  assert.equal(localUrl.port, "55489");
-  assert.equal(localUrl.pathname, "/postgres");
+  const localUrl = new URL(readTestDatabaseUrl() ?? "");
   const databaseName = `editor_workflow_remote_${process.pid}`;
   const admin = new Client({ connectionString: localUrl.href });
   await admin.connect();
-  await admin.query(`CREATE DATABASE "${databaseName}"`);
+  await admin.query(`CREATE SCHEMA "${databaseName}"`);
   const canonicalUrl = new URL(localUrl);
-  canonicalUrl.pathname = `/${databaseName}`;
-  const remote = new Client({ connectionString: canonicalUrl.href });
+  canonicalUrl.searchParams.set("schema", databaseName);
+  const remote = new Client({
+    connectionString: canonicalUrl.href,
+    options: `-c search_path=${databaseName}`,
+  });
   const savedEnv = {
-    DATA_API_BASE_URL: process.env.DATA_API_BASE_URL,
-    INTERNAL_DATA_API_ADMIN_TOKEN: process.env.INTERNAL_DATA_API_ADMIN_TOKEN,
+    API_BASE_URL: process.env.API_BASE_URL,
+    API_BEARER_TOKEN: process.env.API_BEARER_TOKEN,
   };
   let child: ReturnType<typeof spawn> | undefined;
   try {
@@ -48,7 +49,7 @@ export async function verifyRemoteWorkflow(
         env: {
           ...process.env,
           DATABASE_URL: canonicalUrl.href,
-          DATA_API_BASE_URL: "",
+          API_BASE_URL: "",
         },
         encoding: "utf8",
       },
@@ -113,11 +114,8 @@ export async function verifyRemoteWorkflow(
       env: {
         ...process.env,
         DATABASE_URL: canonicalUrl.href,
-        DATA_API_BASE_URL: "",
-        INTERNAL_DATA_API_ADMIN_TOKEN: "test-editor-remote-admin-token",
-        INTERNAL_DATA_API_CRAWLER_TOKEN: "test-editor-remote-crawler-token",
-        INTERNAL_DATA_API_DIAGNOSTICS_TOKEN:
-          "test-editor-remote-diagnostics-token",
+        API_BASE_URL: "",
+        API_BEARER_TOKEN: "test-editor-remote-api-token",
         DISABLE_EDIT_REQUEST_JOBS: "true",
       },
       stdio: ["ignore", "pipe", "pipe", "ipc"],
@@ -141,11 +139,10 @@ export async function verifyRemoteWorkflow(
       });
     });
     const base = `http://127.0.0.1:${port}/rusutsu`;
-    process.env.DATA_API_BASE_URL = base;
-    process.env.INTERNAL_DATA_API_ADMIN_TOKEN =
-      "test-editor-remote-admin-token";
-    const endpoint = `${base}/api/internal/v1/edit-requests`;
-    const raw = (body: unknown, token = "test-editor-remote-admin-token") =>
+    process.env.API_BASE_URL = base;
+    process.env.API_BEARER_TOKEN = "test-editor-remote-api-token";
+    const endpoint = `${base}/api/admin/edit-requests`;
+    const raw = (body: unknown, token = "test-editor-remote-api-token") =>
       fetch(endpoint, {
         method: "POST",
         headers: {
@@ -192,6 +189,8 @@ export async function verifyRemoteWorkflow(
       ).status,
       401,
     );
+    // 単一 token は信頼サーバー処理の共通資格情報（R13）。admin は requireEditor を
+    // 通るため list は許可され，viewer は requireEditor で拒否される（役割ベース）。
     assert.equal(
       (
         await raw(
@@ -199,10 +198,10 @@ export async function verifyRemoteWorkflow(
             operation: "list",
             googleAccountId: "test-google-integration-admin",
           },
-          "test-editor-remote-crawler-token",
+          "test-editor-remote-api-token",
         )
       ).status,
-      403,
+      200,
     );
     assert.equal(
       (
@@ -368,10 +367,8 @@ export async function verifyRemoteWorkflow(
         assert.equal(body.overwrite, true);
         return Response.json(
           {
-            error: {
-              code: "INVALID_COMMAND",
-              message: "Unknown field: overwrite",
-            },
+            code: "INVALID_COMMAND",
+            detail: "Unknown field: overwrite",
           },
           { status: 422 },
         );
@@ -384,10 +381,7 @@ export async function verifyRemoteWorkflow(
     assert.equal(rejectedOverwrite.ok, false);
     assert.ok(
       "error" in rejectedOverwrite &&
-        rejectedOverwrite.error.includes(
-          "接続先サーバーが競合内容の採用に未対応",
-        ) &&
-        rejectedOverwrite.error.includes("申請内容は残っています"),
+        rejectedOverwrite.error.includes("Unknown field: overwrite"),
     );
     const afterRejectedOverwrite = await actor("integration-admin", () =>
       api.getEditRequest(conflictId),
@@ -529,7 +523,7 @@ export async function verifyRemoteWorkflow(
       clearTimeout(timer);
     }
     await remote.end();
-    await admin.query(`DROP DATABASE "${databaseName}" WITH (FORCE)`);
+    await admin.query(`DROP SCHEMA IF EXISTS "${databaseName}" CASCADE`);
     await admin.end();
   }
 }

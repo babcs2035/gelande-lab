@@ -32,29 +32,26 @@ import {
 import { ensureMergedGeometryDocuments } from "./mergeGeometry";
 import {
   type PublicSkiResortRecord,
+  publicResortWhere,
   publicSkiResortSelect,
 } from "./publicProjection";
 import { readingRelationsSelect } from "./readingContract";
 
-/** 公開一覧と全国地図に出すスキー場。完全統合（MERGED）は親だけを出す。 */
-export const publicResortWhere = {
-  isActive: true,
-  mergedIntoId: null,
-} satisfies Prisma.SkiResortWhereInput;
-
-export const fullResortQuery = {
-  where: publicResortWhere,
-  select: publicSkiResortSelect,
-  orderBy: { nameJa: "asc" },
-} satisfies Prisma.SkiResortFindManyArgs;
+/** 公開処理に必要な施設 ID と，統合後も掲載を継続する資料の出どころを読む． */
+export function findPublicResortSourcesDirect(): Promise<
+  { id: string; sourceResortIds: string[] }[]
+> {
+  return prisma.skiResort.findMany({
+    where: publicResortWhere,
+    select: { id: true, sourceResortIds: true },
+  });
+}
 
 export const resortDetailQuery = {
   // Legacy Weather JSON and LatestReport rows are not used by the detail UI.
   // Current operations and weather links are projected by their own services.
   select: publicSkiResortSelect,
 } satisfies Prisma.SkiResortDefaultArgs;
-
-export type FullSkiResortRecord = PublicSkiResortRecord;
 
 export type SkiResortDetailRecord = PublicSkiResortRecord;
 
@@ -131,8 +128,27 @@ const serializeAdminSkiResort = (
     updatedAt: resort.updatedAt.toISOString(),
   });
 
-export async function findSkiResortsDirect(): Promise<FullSkiResortRecord[]> {
-  return (await prisma.skiResort.findMany(fullResortQuery)).map(projectResort);
+/** ツアーの名寄せに必要な施設名，旧称，短縮名，都道府県だけを読む． */
+export async function findTourMatchingResortsDirect(): Promise<
+  {
+    id: string;
+    nameJa: string;
+    shortName: string | null;
+    prefecture: string;
+    formerNames: { name: string }[];
+  }[]
+> {
+  return prisma.skiResort.findMany({
+    where: publicResortWhere,
+    orderBy: { nameJa: "asc" },
+    select: {
+      id: true,
+      nameJa: true,
+      shortName: true,
+      prefecture: true,
+      formerNames: { select: { name: true }, orderBy: { position: "asc" } },
+    },
+  });
 }
 
 const mapResortSelect = {
@@ -201,10 +217,6 @@ async function findYukimajiSummariesDirect() {
   );
 }
 
-export async function findSkiResortsForEditorDirect() {
-  return findSkiResortsForMapDirect();
-}
-
 export async function findSkiResortsForMapDirect() {
   const [rows, yukimajiByResortId] = await Promise.all([
     prisma.skiResort.findMany({
@@ -233,14 +245,6 @@ export async function findSkiResortByIdDirect(
     ...resortDetailQuery,
   });
   return row ? projectResort(row) : null;
-}
-
-export async function findSkiResortWeatherDirect(id: string) {
-  return prisma.weather.findMany({
-    where: { skiResortId: id, skiResort: { isActive: true } },
-    orderBy: { date: "desc" },
-    take: 7,
-  });
 }
 
 export async function findYukiMagiListDirect() {

@@ -11,15 +11,17 @@ import type { MapTileVariant } from "../types";
 import { MapCompassDial } from "./MapCompassDial";
 import { getMapTopControlsOverlapHeight, getPanelOffset } from "./viewport";
 
-// 現在地ボタン（MapLocationControl）と同じ大きさ・形
+// 現在地ボタン（MapLocationControl）と同じ大きさ・形。枠は Card と同じ ring で揃える
 const MOBILE_SIDE_BUTTON_CLASS =
-  "pointer-events-auto flex h-11 w-11 items-center justify-center rounded-md border bg-white text-gray-700 shadow-sm";
+  "pointer-events-auto flex h-11 w-11 items-center justify-center rounded-xl bg-white text-gray-700 ring-1 ring-border";
 
 const CONTROL_BUTTON_CLASS =
-  "flex h-10 w-10 items-center justify-center rounded-none bg-white p-0 text-xl font-medium text-gray-700 hover:bg-gray-50 hover:text-gray-900 min-w-0";
+  "flex h-10 w-10 items-center justify-center rounded-none bg-white p-0 text-2xl font-medium text-gray-700 hover:bg-gray-50 hover:text-gray-900 min-w-0";
 /** コース比較のような小さな地図では、地図を隠さないよう一回り小さくする */
-const COMPACT_ZOOM_BUTTON_CLASS = "h-7 w-7 text-base";
-const COMPACT_DIAL_SIZE = 48;
+const COMPACT_ZOOM_BUTTON_CLASS = "h-7 w-7 text-lg";
+// +/- ボタン (h-10 w-10 = 40px) と同じ幅で揃える
+const COMPASS_SIZE = 40;
+const COMPACT_DIAL_SIZE = 28;
 
 /**
  * ズーム・回転・ホーム・地図種別のボタン。
@@ -82,7 +84,7 @@ export const MapLibreControls = ({
         <MapCompassDial
           map={map}
           bearing={bearing}
-          size={compact ? COMPACT_DIAL_SIZE : undefined}
+          size={compact ? COMPACT_DIAL_SIZE : COMPASS_SIZE}
         />
       </CardContent>
     </Card>
@@ -132,10 +134,12 @@ export const MapLibreControls = ({
       >
         <div
           className={cn(
-            "pointer-events-auto flex items-end",
+            // コンパスを +/- の最上部に縦並びで置く（回転可能時のみコンパス表示）
+            "pointer-events-auto flex flex-col items-center",
             compact ? "gap-1.5" : "gap-2",
           )}
         >
+          {canRotate && <div className="hidden md:block">{compassDial}</div>}
           {/* 拡大縮小はデスクトップのみ。スマホはピンチ操作で行う */}
           <Card className="hidden md:flex gap-0 overflow-hidden p-0">
             <CardContent className="p-0">
@@ -168,7 +172,6 @@ export const MapLibreControls = ({
               </Button>
             </CardContent>
           </Card>
-          {canRotate && <div className="hidden md:block">{compassDial}</div>}
         </div>
         <div
           className={cn(

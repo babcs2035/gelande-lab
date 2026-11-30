@@ -21,19 +21,21 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { AccountCommunityDialog } from "@/features/community/AccountCommunityDialog";
+import { Label } from "@/components/ui/label";
 import {
-  getCommunityAccount,
-  saveCommunityProfile,
-} from "@/features/community/actions";
-import { CommunityNotificationsLink } from "@/features/community/CommunityNotificationsLink";
+  AccountCommunityDialog,
+  type AccountCommunityView,
+} from "@/features/community/AccountCommunityDialog";
+import { saveCommunityProfile } from "@/features/community/actions";
+import { CommunitySettingsSections } from "@/features/community/CommunitySettingsSections";
 import {
   COMPOSER_RETURN_EVENT,
   openResortComposer,
 } from "@/features/community/composerEvents";
 import { SkiTracksHistory } from "@/features/ski-tracks/SkiTracksHistory";
 import { PanelHeader } from "@/shared/components/PanelHeader";
-import { reloadIfStaleBuild } from "@/shared/utils/staleBuild";
+import { getCommunityAccount } from "@/shared/queries/community";
+import { notifyIfStaleBuild } from "@/shared/utils/staleBuild";
 import {
   addFavorites,
   publicLogout,
@@ -109,9 +111,8 @@ function FavoritesState({
     step: "choice" | "browser";
   } | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
-  const [communityView, setCommunityView] = useState<
-    "posts" | "settings" | null
-  >(null);
+  const [communityView, setCommunityView] =
+    useState<AccountCommunityView | null>(null);
   // 開くたびに作り直す（編集中に隠したまま残っている一覧を使い回さない）
   const [communityKey, setCommunityKey] = useState(0);
   // 自分の投稿一覧から編集を開いている間は一覧を隠し、閉じたら戻す
@@ -170,13 +171,17 @@ function FavoritesState({
     }
     if (checkedCommunityUser.current === userId) return;
     checkedCommunityUser.current = userId;
-    void getCommunityAccount().then(result => {
-      if (!result.ok || result.data?.publicName) return;
-      setNeedsCommunityName(true);
-      setCommunityNameMode(result.data?.nameMode ?? "ANONYMOUS");
-      setCommunityNickname(result.data?.publicName ?? "");
-      setAccountOpen(true);
-    });
+    void getCommunityAccount()
+      .then(result => {
+        if (!result.ok || result.data?.publicName) return;
+        setNeedsCommunityName(true);
+        setCommunityNameMode(result.data?.nameMode ?? "ANONYMOUS");
+        setCommunityNickname(result.data?.publicName ?? "");
+        setAccountOpen(true);
+      })
+      .catch(() => {
+        /* 取得できないときは表示名設定のDialogを開かないだけ。 */
+      });
   }, [userId]);
   const refresh = useCallback(() => {
     if (status === "loading" || busy.current.size) return;
@@ -233,10 +238,12 @@ function FavoritesState({
             setExpired(true);
         }
       } catch (error) {
-        if (reloadIfStaleBuild(error)) return;
         if (request === generation.current) {
           setSnapshot({ userId, ids: [], ready: false });
-          toast.error("お気に入りを読み込めませんでした。再度お試しください。");
+          if (!notifyIfStaleBuild(error))
+            toast.error(
+              "お気に入りを読み込めませんでした。再度お試しください。",
+            );
         }
       }
     });
@@ -284,7 +291,7 @@ function FavoritesState({
     });
   };
   const save = (id: string, added: boolean) => {
-    if (!ready || busy.current.has(id)) return;
+    if (!ready || busy.current.has(id) || busy.current.has("__edit__")) return;
     const account = userId;
     const previous = snapshot.ids;
     const next = setFavorite(previous, id, added);
@@ -317,15 +324,16 @@ function FavoritesState({
             { duration: 1000 },
           );
       } catch (error) {
-        if (reloadIfStaleBuild(error)) return;
         if (currentUser.current === account) {
           // Roll back this operation only; preserve concurrent changes to other IDs.
           setSnapshot(value => ({
             ...value,
             ids: setFavorite(value.ids, id, !added),
           }));
-          toast.error("保存できませんでした。ログイン状態をご確認ください。");
-          void update();
+          if (!notifyIfStaleBuild(error)) {
+            toast.error("保存できませんでした。ログイン状態をご確認ください。");
+            void update();
+          }
         }
       } finally {
         busy.current.delete(id);
@@ -372,11 +380,12 @@ function FavoritesState({
       if (messages.success) toast.success(messages.success, { duration: 1000 });
       return ids;
     } catch (error) {
-      if (reloadIfStaleBuild(error)) return null;
       if (currentUser.current === account) {
         setSnapshot({ userId: account, ids: previous, ready: true });
-        toast.error(messages.failure);
-        void update();
+        if (!notifyIfStaleBuild(error)) {
+          toast.error(messages.failure);
+          void update();
+        }
       }
       return null;
     } finally {
@@ -458,31 +467,14 @@ function FavoritesState({
             title="アカウント"
             onClose={() => setAccountOpen(false)}
           />
-          <div className="grid max-h-[calc(100dvh-7rem)] gap-3 overflow-y-auto p-4">
-            <DialogDescription className="break-words text-sm md:text-sm">
+          <div className="grid max-h-[calc(100dvh-7rem)] gap-4 overflow-y-auto p-4">
+            <DialogDescription className="break-words text-sm font-semibold md:text-sm">
               {session?.user?.name}
               <br />
-              {session?.user?.email}
+              <span className="text-xs font-normal text-gray-500">
+                {session?.user?.email}
+              </span>
             </DialogDescription>
-            <CommunityNotificationsLink
-              onOpen={view => {
-                setAccountOpen(false);
-                setCommunitySuspended(false);
-                setEditingPost(null);
-                setCommunityKey(key => key + 1);
-                setCommunityView(view);
-              }}
-            />
-            <Button
-              variant="outline"
-              className="h-12 w-full text-sm font-semibold text-gray-800"
-              onClick={() => {
-                setAccountOpen(false);
-                setSkiTracksOpen(true);
-              }}
-            >
-              SkiTracksの滑走履歴をアップロード
-            </Button>
             {needsCommunityName && (
               <section className="space-y-2 rounded-lg border border-sky-200 bg-sky-50 p-3">
                 <h3 className="font-semibold">
@@ -498,14 +490,14 @@ function FavoritesState({
                     ["ANONYMOUS", "匿名"],
                   ] as const
                 ).map(([mode, label]) => (
-                  <label key={mode} className="flex items-center gap-2 text-sm">
+                  <Label key={mode} className="text-sm">
                     <input
                       type="radio"
                       checked={communityNameMode === mode}
                       onChange={() => setCommunityNameMode(mode)}
                     />
                     {label}
-                  </label>
+                  </Label>
                 ))}
                 {communityNameMode === "NICKNAME" && (
                   <input
@@ -540,16 +532,52 @@ function FavoritesState({
                 )}
               </section>
             )}
-            <Button
-              variant="outline"
-              className="h-12 w-full text-sm font-semibold text-gray-800"
-              onClick={() => {
-                setAccountOpen(false);
-                logout();
-              }}
-            >
-              ログアウト
-            </Button>
+            <section className="space-y-3">
+              <h3 className="text-xs font-semibold tracking-wide text-gray-500">
+                設定
+              </h3>
+              <CommunitySettingsSections />
+              <Button
+                variant="outline"
+                className="h-12 w-full text-sm font-semibold text-gray-800"
+                onClick={() => {
+                  setAccountOpen(false);
+                  setCommunitySuspended(false);
+                  setEditingPost(null);
+                  setCommunityKey(key => key + 1);
+                  setCommunityView("posts");
+                }}
+              >
+                自分の投稿
+              </Button>
+            </section>
+            <section className="space-y-2">
+              <h3 className="text-xs font-semibold tracking-wide text-gray-500">
+                その他
+              </h3>
+              <Button
+                variant="outline"
+                className="h-12 w-full text-sm font-semibold text-gray-800"
+                onClick={() => {
+                  setAccountOpen(false);
+                  setSkiTracksOpen(true);
+                }}
+              >
+                SkiTracksの滑走履歴をアップロード
+              </Button>
+            </section>
+            <section className="border-t border-gray-200 pt-3">
+              <Button
+                variant="outline"
+                className="h-12 w-full text-sm font-semibold text-red-700"
+                onClick={() => {
+                  setAccountOpen(false);
+                  logout();
+                }}
+              >
+                ログアウト
+              </Button>
+            </section>
           </div>
         </DialogContent>
       </Dialog>

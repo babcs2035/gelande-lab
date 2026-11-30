@@ -8,6 +8,8 @@ import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import sharp from "sharp";
 import type { SubmitCorrectionInput } from "@/server/corrections/contract";
+import { testArtifactPath } from "../../../scripts/testArtifacts";
+import { readTestDatabaseUrl } from "../../../scripts/testDatabase";
 import { verifyRemoteCorrections } from "./remoteIntegration";
 
 type TestActor = {
@@ -26,8 +28,9 @@ type TestApi = typeof import("@/features/corrections/actions") &
   typeof import("@/lib/prisma") & {
     runtime: AsyncLocalStorage<TestActor>;
     photoGET: typeof import("@/app/api/community/photos/[photoId]/route").GET;
-    internalCommunityPOST: typeof import("@/app/api/internal/v1/community/route").POST;
-    internalEditRequestPOST: typeof import("@/app/api/internal/v1/edit-requests/route").POST;
+    publicQueryPOST: typeof import("@/app/api/community/queries/route").POST;
+    internalCommunityPOST: typeof import("@/app/api/admin/community/route").POST;
+    internalEditRequestPOST: typeof import("@/app/api/admin/edit-requests/route").POST;
     listCorrections: typeof import("@/server/corrections/repository").listCorrections;
     getCorrection: typeof import("@/server/corrections/repository").getCorrection;
     disconnectPrisma: typeof import("@/lib/prisma").disconnectPrisma;
@@ -44,25 +47,19 @@ type CandidateCorrectionPayload = {
   items: Array<{ decision?: string }>;
 };
 
-const databaseUrl = process.env.CORRECTIONS_TEST_DATABASE_URL;
+const databaseUrl = readTestDatabaseUrl();
 test("anonymous corrections: PostgreSQL idempotency, review CAS, geometry, bulk and private photos", {
   skip: !databaseUrl,
 }, async () => {
-  const url = new URL(databaseUrl ?? "");
-  assert.equal(url.hostname, "127.0.0.1");
-  assert.equal(url.port, "55501");
-  assert.equal(url.pathname, "/postgres");
   process.env.DATABASE_URL = databaseUrl;
-  process.env.DATA_API_BASE_URL = "";
+  process.env.API_BASE_URL = "";
   process.env.ALLOW_BUNDLED_DATA_FIXTURES = "false";
-  const root = path.resolve(
-    "src/private/data/resorts-temporary/tmp/corrections",
-  );
+  const root = testArtifactPath("corrections");
   await fs.mkdir(root, { recursive: true });
   const outfile = path.join(root, "integration.mjs");
   await build({
     stdin: {
-      contents: `export {runtime} from 'corrections-test-runtime'; export {prisma,disconnectPrisma} from '@/lib/prisma'; export {submitCorrection,decideCorrectionItem,adjustCorrectionItem} from '@/features/corrections/actions'; export {listCorrections,getCorrection} from '@/server/corrections/repository'; export {hashDataDocumentContent} from '@/server/data-documents/repositoryCore'; export {GET as photoGET} from '@/app/api/community/photos/[photoId]/route'; export {POST as internalCommunityPOST} from '@/app/api/internal/v1/community/route'; export {POST as internalEditRequestPOST} from '@/app/api/internal/v1/edit-requests/route';`,
+      contents: `export {runtime} from 'corrections-test-runtime'; export {prisma,disconnectPrisma} from '@/lib/prisma'; export {submitCorrection,decideCorrectionItem,adjustCorrectionItem} from '@/features/corrections/actions'; export {listCorrections,getCorrection} from '@/server/corrections/repository'; export {hashDataDocumentContent} from '@/server/data-documents/repositoryCore'; export {GET as photoGET} from '@/app/api/community/photos/[photoId]/route'; export {POST as publicQueryPOST} from '@/app/api/community/queries/route'; export {POST as internalCommunityPOST} from '@/app/api/admin/community/route'; export {POST as internalEditRequestPOST} from '@/app/api/admin/edit-requests/route';`,
       resolveDir: process.cwd(),
       loader: "ts",
     },
@@ -313,6 +310,44 @@ test("anonymous corrections: PostgreSQL idempotency, review CAS, geometry, bulk 
       });
     }
 
+    const readFeatures = (id: string): Promise<Response> =>
+      api.publicQueryPOST(
+        new Request("http://localhost/rusutsu/api/community/queries", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            operation: "correctionFeatures",
+            resortId: id,
+          }),
+        }),
+      );
+    const publicFeatures = await readFeatures(resortId);
+    assert.equal(publicFeatures.status, 200);
+    assert.equal(
+      publicFeatures.headers.get("Cache-Control"),
+      "private, no-store",
+    );
+    const features = await publicFeatures.json();
+    assert.deepEqual(features[0], {
+      id: `${prefix}-course-a`,
+      name: "Course A",
+      kind: "slope",
+      coordinates: [
+        [140, 43],
+        [140.01, 43.01],
+      ],
+      properties: { name: "Course A", piste: "○" },
+    });
+    await db.skiResort.update({
+      where: { id: resortId },
+      data: { isActive: false },
+    });
+    assert.equal(await (await readFeatures(resortId)).json(), null);
+    await db.skiResort.update({
+      where: { id: resortId },
+      data: { isActive: true },
+    });
+
     await verifyRemoteCorrections(api, root, databaseUrl ?? "", {
       resortId,
       adminId,
@@ -561,15 +596,15 @@ test("anonymous corrections: PostgreSQL idempotency, review CAS, geometry, bulk 
       where: { requestId: photoRequest.id },
     });
     assert.equal(photo.mimeType, "image/webp");
+    const hiddenPhoto = await run(anonymous(), () =>
+      api.photoGET(new Request("http://localhost"), {
+        params: Promise.resolve({ photoId: photo.id }),
+      }),
+    );
+    assert.equal(hiddenPhoto.status, 404);
     assert.equal(
-      (
-        await run(anonymous(), () =>
-          api.photoGET(new Request("http://localhost"), {
-            params: Promise.resolve({ photoId: photo.id }),
-          }),
-        )
-      ).status,
-      404,
+      hiddenPhoto.headers.get("cache-control"),
+      "private, no-store, max-age=0",
     );
     assert.equal(
       (

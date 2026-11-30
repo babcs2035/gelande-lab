@@ -1,27 +1,10 @@
 "use server";
 
-import { requireEditor } from "@/lib/requireEditor";
+import * as editor from "./server/editorMutations";
 
-import { runEdit } from "@/server/edit-requests/workflow";
-
-import { readReviewForEdit, writeReviewFiles } from "./server/reviewFiles";
-import type {
-  ReviewActionResult,
-  ReviewEditData,
-  SaveReviewRequest,
-} from "./types";
-
-export async function loadReviewForEdit(
-  resortId: string,
-): Promise<ReviewEditData> {
-  await requireEditor();
-  return readReviewForEdit(resortId);
-}
-
+/** ブラウザーから saveReviewFiles の認可済み処理を呼び出す． */
 export async function saveReviewFiles(
-  request: SaveReviewRequest,
-): Promise<ReviewActionResult> {
-  return runEdit("review", request.resortId, request, async () => {
-    return writeReviewFiles(request);
-  });
+  ...args: Parameters<typeof editor.saveReviewFiles>
+): ReturnType<typeof editor.saveReviewFiles> {
+  return editor.saveReviewFiles(...args);
 }

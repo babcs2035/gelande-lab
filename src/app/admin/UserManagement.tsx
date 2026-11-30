@@ -5,7 +5,6 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { adminToaster } from "@/app/admin/AdminToaster";
-import type { AdminUser } from "@/app/admin/actions";
 import { deleteUser, updateUserRole } from "@/app/admin/actions";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -25,6 +24,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import type { AdminUser } from "@/server/admin-users/service";
 import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
 
 // DB の role 値を画面表示用の日本語ラベルに映射する
@@ -79,17 +79,19 @@ export function UserManagement({ users }: { users: AdminUser[] }) {
 
   return (
     <>
-      <Card className="overflow-hidden shadow-lg border-gray-200">
+      <Card className="overflow-hidden shadow-lg">
         <CardContent className="p-0">
-          <Table className="admin-user-table">
+          {/* Card の枠で囲むので，Table コンテナの枠は出さない */}
+          <Table
+            className="admin-user-table"
+            containerClassName="rounded-none border-0 bg-transparent"
+          >
             <TableHeader>
-              <TableRow className="bg-gray-50">
-                <TableHead className="table-header-cell">名前</TableHead>
-                <TableHead className="table-header-cell">
-                  メールアドレス
-                </TableHead>
-                <TableHead className="table-header-cell">ロール</TableHead>
-                <TableHead className="table-header-cell">操作</TableHead>
+              <TableRow>
+                <TableHead>名前</TableHead>
+                <TableHead>メールアドレス</TableHead>
+                <TableHead>ロール</TableHead>
+                <TableHead>操作</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -108,7 +110,7 @@ export function UserManagement({ users }: { users: AdminUser[] }) {
                           />
                         )}
                         {user.name && (
-                          <AvatarFallback className="text-[0.6875rem]">
+                          <AvatarFallback className="text-xs">
                             {user.name.charAt(0).toUpperCase()}
                           </AvatarFallback>
                         )}

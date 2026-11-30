@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { getAdminDashboardData } from "@/app/admin/actions";
 import { UserManagement } from "@/app/admin/UserManagement";
 import { Card, CardContent, CardTitle } from "@/components/ui/card";
+import { readAdminUsers } from "@/server/admin-users/service";
 import { requireEditingPage } from "@/server/edit-requests/authPages";
 
 // Admin dashboard requires live database access and authentication.
@@ -22,16 +22,15 @@ const TOOL_LINKS: Array<{ href: string; label: string }> = [
 
 export default async function AdminDashboardPage() {
   const actor = await requireEditingPage();
-  const dashboardData =
-    actor.role === "admin" ? await getAdminDashboardData() : null;
+  const users = actor.role === "admin" ? await readAdminUsers() : null;
 
   return (
     <div className="p-4 md:p-8 max-w-[1200px] mx-auto min-h-[calc(100vh-64px)]">
-      <h1 className="mb-6 text-2xl md:text-3xl font-bold text-gray-900 font-[var(--font-heading)]">
+      <h1 className="mb-6 text-2xl md:text-3xl font-bold text-gray-900 font-heading">
         管理ダッシュボード
       </h1>
 
-      {dashboardData && <UserManagement users={dashboardData.users} />}
+      {users && <UserManagement users={users} />}
       <Link href="/admin/requests" className="inline-block mt-4 underline">
         {actor.role === "admin" ? "編集申請の確認・承認" : "自分の申請"}
       </Link>
@@ -41,7 +40,7 @@ export default async function AdminDashboardPage() {
         </p>
       )}
 
-      <h2 className="mt-8 mb-4 text-lg font-bold text-gray-900 font-[var(--font-heading)]">
+      <h2 className="mt-8 mb-4 text-lg font-bold text-gray-900 font-heading">
         編集ツール
       </h2>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4">
@@ -49,7 +48,7 @@ export default async function AdminDashboardPage() {
           link => actor.role === "admin" || link.href !== "/admin/crawl",
         ).map(link => (
           <Link key={link.href} href={link.href} className="block h-full">
-            <Card className="shadow-lg transition-all duration-200 h-full border-gray-200 hover:border-gray-300 hover:-translate-y-0.5">
+            <Card className="shadow-lg transition-colors duration-200 h-full border-gray-200 hover:border-gray-300">
               <CardContent className="p-4 flex items-center">
                 <CardTitle className="text-sm font-medium text-gray-700">
                   {link.label}

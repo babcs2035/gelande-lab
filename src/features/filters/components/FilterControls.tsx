@@ -1,6 +1,5 @@
 "use client";
 
-import { ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -63,7 +62,7 @@ export const PrefectureFilter = ({
               <span className="text-xs font-bold leading-none">{region}</span>
               <span
                 className={cn(
-                  "text-[11px] font-semibold leading-none",
+                  "text-xs font-semibold leading-none",
                   isRegionSelected ? "text-white" : "text-blue-700",
                 )}
               >
@@ -285,11 +284,9 @@ export const FilterToggle = ({
       <ExternalLinkComponent
         href={link.href}
         aria-label={`${link.name}のサイトを開く`}
-        title={`${link.name}のサイトを開く`}
-        className="h-7 w-6 shrink-0 justify-center rounded-r-md border border-l-0 border-gray-300 bg-white text-gray-500 transition-colors hover:bg-gray-50 hover:text-gray-800"
-      >
-        <ExternalLink className="h-3 w-3" aria-hidden />
-      </ExternalLinkComponent>
+        tooltip={`${link.name}のサイトを開く`}
+        className="h-7 w-6 shrink-0 justify-center rounded-r-md border border-l-0 border-gray-300 bg-white transition-colors hover:bg-gray-50"
+      ></ExternalLinkComponent>
     </div>
   );
 };

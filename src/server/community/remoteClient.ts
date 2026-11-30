@@ -9,6 +9,10 @@ import {
   usesRemoteDataApi,
 } from "@/lib/internalDataApiClient";
 import { prisma } from "@/lib/prisma";
+import {
+  privatePhotoNotFoundResponse,
+  privatePhotoResponseHeaders,
+} from "./photoHttp";
 import { communityPhotoResponse } from "./photoResponse";
 import type { PhotoPreviewSize } from "./photos";
 import { anonymousSubmissionKey, reactionIdentity } from "./rateLimit";
@@ -93,7 +97,7 @@ async function remoteRequest(command: CommunityCommand, photos?: FormData) {
     },
     {
       acceptedErrorStatuses: [
-        400, 401, 403, 404, 405, 408, 409, 413, 415, 422, 500, 503,
+        400, 401, 403, 404, 408, 409, 413, 415, 422, 500, 503,
       ],
     },
   );
@@ -101,7 +105,11 @@ async function remoteRequest(command: CommunityCommand, photos?: FormData) {
     // A missing/hidden photo is deliberately indistinguishable from no photo.
     if (command.operation === "photo" && response.status === 404)
       return response;
-    if (!response.headers.get("content-type")?.includes("application/json")) {
+    if (
+      !response.headers
+        .get("content-type")
+        ?.includes("application/problem+json")
+    ) {
       void response.body?.cancel().catch(() => {});
       throw new InternalDataApiError(
         reportHttpError(response.status),
@@ -110,15 +118,9 @@ async function remoteRequest(command: CommunityCommand, photos?: FormData) {
     }
     const error = await response.json().catch(() => null);
     const message =
-      (response.status === 404 || response.status === 405) &&
-      error?.error?.code !== "NOT_FOUND"
-        ? "接続先が投稿APIに未対応です。今回の変更を本番サーバーにも反映してください。"
-        : command.operation === "correction" &&
-            error?.error?.code === "INVALID_COMMAND"
-          ? "接続先が情報修正APIに未対応です。今回の変更を本番サーバーにも反映してください。"
-          : typeof error?.error?.message === "string"
-            ? error.error.message
-            : "投稿APIからデータを取得できませんでした。";
+      typeof error?.detail === "string"
+        ? error.detail
+        : "投稿APIからデータを取得できませんでした。";
     throw new InternalDataApiError(message, response.status);
   }
   return response;
@@ -181,19 +183,28 @@ export async function getCommunityPhoto(
       photoId,
       ...(size ? { size } : {}),
     });
-    if (response.status === 404) return new Response(null, { status: 404 });
-    if (response.headers.get("content-type") !== "image/webp")
-      return new Response(null, { status: 502 });
+    if (response.status === 404) {
+      await response.body?.cancel();
+      return privatePhotoNotFoundResponse();
+    }
+    if (response.headers.get("content-type") !== "image/webp") {
+      await response.body?.cancel();
+      return new Response(null, {
+        status: 502,
+        headers: privatePhotoResponseHeaders,
+      });
+    }
     return new Response(response.body, {
       headers: {
+        ...privatePhotoResponseHeaders,
         "Content-Type": "image/webp",
-        "Cache-Control": "private, no-store, max-age=0",
-        "X-Content-Type-Options": "nosniff",
         "Content-Disposition": 'inline; filename="photo.webp"',
-        "Cross-Origin-Resource-Policy": "same-origin",
       },
     });
   } catch {
-    return new Response(null, { status: 502 });
+    return new Response(null, {
+      status: 502,
+      headers: privatePhotoResponseHeaders,
+    });
   }
 }

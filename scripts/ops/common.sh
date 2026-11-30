@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# VPS prerequisites: the Bash shell and Docker/Compose already used by deploys.
+# VPS prerequisites: Bash and Docker/Compose already used by deploys.
 set -euo pipefail
 umask 077
+OPS_IMAGE_INSPECT_FORMAT='{"Id":{{json .Id}},"RepoTags":{{json .RepoTags}},"RepoDigests":{{json .RepoDigests}},"Config":{"Labels":{"com.rusutsu.image-cleanup":{{json (index .Config.Labels "com.rusutsu.image-cleanup")}}}}}'
 
 ops_die() { printf '%s\n' "$*" >&2; exit 1; }
 
@@ -20,16 +21,29 @@ initialize_operations() {
   mkdir -p "$OPS_STATE_DIR"
   OPS_STATE_DIR="$(cd "$OPS_STATE_DIR" && pwd -P)"
   local ancestor="$OPS_STATE_DIR"
+  local git_root=''
   while [[ "$ancestor" != / ]]; do
-    [[ ! -e "$ancestor/.git" ]] || ops_die 'Operations data must be outside all Git worktrees.'
+    if [[ -f "$ancestor/.git" || -e "$ancestor/.git/HEAD" ]]; then
+      git_root="$ancestor"
+      break
+    fi
     ancestor="${ancestor%/*}"
     [[ -n "$ancestor" ]] || ancestor=/
   done
+  if [[ -n "$git_root" ]]; then
+    command -v git >/dev/null 2>&1 || ops_die 'Git is required to verify ignored operations data inside a worktree.'
+    local relative_state="${OPS_STATE_DIR#"$git_root"/}"
+    [[ -n "$relative_state" && "$relative_state" != "$OPS_STATE_DIR" ]] || ops_die 'Operations data must not be the Git worktree root.'
+    git -C "$git_root" check-ignore --quiet -- "$relative_state" \
+      || ops_die 'Operations data inside a Git worktree must be explicitly ignored.'
+  fi
   chmod 700 "$OPS_STATE_DIR"
-  BACKUP_DIR="$OPS_STATE_DIR/backups"
-  [[ ! -L "$BACKUP_DIR" ]] || ops_die 'Backup directory must not be a symlink.'
-  mkdir -p "$BACKUP_DIR"
-  chmod 700 "$BACKUP_DIR"
+  RUSUTSU_MAP_SW_OVERRIDE="$OPS_STATE_DIR/map-sw.js"
+  export RUSUTSU_MAP_SW_OVERRIDE
+  : "${DEPLOY_TARGET:?DEPLOY_TARGET must identify the deployed project directory.}"
+  [[ "$DEPLOY_TARGET" == /* && "$DEPLOY_TARGET" != / ]] || ops_die 'DEPLOY_TARGET must be an absolute project directory.'
+  [[ -d "$DEPLOY_TARGET" && ! -L "$DEPLOY_TARGET" ]] || ops_die 'DEPLOY_TARGET must be an existing non-symlink directory.'
+  DEPLOY_TARGET="$(cd -- "$DEPLOY_TARGET" && pwd -P)"
 }
 
 # Helper code uses the app image's Node runtime: no Python, age, rclone, sudo,
@@ -41,32 +55,17 @@ ops_node() {
     --workdir /ops --env RUSUTSU_SETTINGS_B64 --entrypoint node "$OPS_IMAGE" "$@"
 }
 
-lock_operations() {
-  # Docker atomically claims this name. A lease outlasts the workflow's 30 min
-  # timeout and expires even if an SSH disconnect prevents the shell EXIT trap.
-  OPS_LOCK_ID="$(docker run --rm -d --network none --name "rusutsu-operation-$OPS_PROJECT" \
-    --label com.rusutsu.operation=lock --entrypoint node "$OPS_IMAGE" \
-    -e 'setTimeout(() => process.exit(0), 45 * 60 * 1000)')" \
-    || ops_die 'Another production operation is running; retry after it finishes (lease: at most 45 minutes).'
-}
-
-release_operations() {
-  if [[ -n "${OPS_LOCK_ID:-}" ]]; then
-    docker rm -f "$OPS_LOCK_ID" >/dev/null 2>&1 || true
-    OPS_LOCK_ID=''
-  fi
-}
-
-load_runtime_environment() {
-  [[ -f "$OPS_STATE_DIR/runtime.env.sh" && ! -L "$OPS_STATE_DIR/runtime.env.sh" ]] \
-    || ops_die 'Run the new CI/CD deployment once before the backup workflow.'
-  source "$OPS_STATE_DIR/runtime.env.sh"
-  [[ "$COMPOSE_PROJECT_NAME" == "$OPS_PROJECT" ]] || ops_die 'Saved configuration belongs to a different Compose project.'
-}
-
 compose() {
   # Values are passed in the environment, not reparsed as dotenv or shell text.
   # Ignore the old .env file while keeping it untouched for reference.
   docker compose --env-file /dev/null -p "$COMPOSE_PROJECT_NAME" \
     -f "${RUSUTSU_COMPOSE_FILE:-docker-compose.production.yml}" "$@"
+}
+
+load_runtime_environment() {
+  [[ -f "$OPS_STATE_DIR/runtime.env.sh" && ! -L "$OPS_STATE_DIR/runtime.env.sh" ]] \
+    || ops_die 'Complete one CI/CD deployment before rebuilding the recommendation projection.'
+  source "$OPS_STATE_DIR/runtime.env.sh"
+  [[ "$COMPOSE_PROJECT_NAME" == "$OPS_PROJECT" ]] \
+    || ops_die 'Saved configuration belongs to a different Compose project.'
 }

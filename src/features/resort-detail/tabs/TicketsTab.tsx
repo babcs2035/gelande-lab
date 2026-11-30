@@ -116,6 +116,8 @@ export const TicketsTab = ({
       <div className="flex flex-col gap-6">
         <LiftTicketCalculator
           key={category.key}
+          resortId={category.resortId}
+          categoryKey={category.key}
           seasons={category.seasons}
           // 検索で条件を指定していれば、それを最初の入力にする。詳細で変えた分は
           // 同じ検索条件の間だけ残し、検索条件を変えたら新しい条件から始める
@@ -126,7 +128,7 @@ export const TicketsTab = ({
           categoryControl={categoryControl}
         />
         <section>
-          <h2 className="text-lg font-bold text-gray-900 font-[var(--font-heading)]">
+          <h2 className="text-lg font-bold text-gray-900 font-heading">
             公式リフト料金表
           </h2>
           <p className="mt-2 mb-4 text-gray-600 text-sm">
@@ -141,7 +143,7 @@ export const TicketsTab = ({
         </section>
         {(liftTicketData.rentals?.length ?? 0) > 0 && (
           <section>
-            <h2 className="text-lg font-bold text-gray-900 font-[var(--font-heading)]">
+            <h2 className="text-lg font-bold text-gray-900 font-heading">
               公式レンタル料金表
             </h2>
             <p className="mt-2 mb-4 text-gray-600 text-sm">
@@ -179,18 +181,21 @@ export const TicketsTab = ({
   return (
     <div className="flex flex-col gap-6">
       <section>
-        <h2 className="text-lg font-bold text-gray-900 font-[var(--font-heading)]">
+        <h2 className="text-lg font-bold text-gray-900 font-heading">
           リフト券
         </h2>
-        <Card className="mt-4 overflow-x-auto py-0">
+        <Card className="@container/ticket-summary mt-4 overflow-x-auto py-0">
           <CardContent className="p-0">
-            <Table>
+            <Table
+              containerClassName="rounded-none border-0 bg-transparent"
+              className="[&_th]:px-2 @min-[420px]/ticket-summary:[&_th]:px-4"
+            >
               <TableHeader>
-                <TableRow className="bg-gray-50">
-                  <TableHead className="table-header-cell">券種</TableHead>
-                  <TableHead className="table-header-cell">大人</TableHead>
-                  <TableHead className="table-header-cell">子供</TableHead>
-                  <TableHead className="table-header-cell">シニア</TableHead>
+                <TableRow>
+                  <TableHead>券種</TableHead>
+                  <TableHead>大人</TableHead>
+                  <TableHead>子供</TableHead>
+                  <TableHead>シニア</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -209,16 +214,16 @@ export const TicketsTab = ({
                     key={t.id}
                     className="border-gray-200 hover:bg-gray-50 hover:text-gray-900"
                   >
-                    <TableCell className="px-4 py-3 font-semibold text-gray-700 whitespace-nowrap">
+                    <TableCell className="px-2 py-3 font-semibold text-gray-700 @min-[420px]/ticket-summary:px-4">
                       {t.name}
                     </TableCell>
-                    <TableCell className="px-4 py-3 text-gray-700 font-mono font-semibold whitespace-nowrap">
+                    <TableCell className="px-2 py-3 text-gray-700 font-mono font-semibold whitespace-nowrap @min-[420px]/ticket-summary:px-4">
                       {t.priceAdult ? `¥${t.priceAdult.toLocaleString()}` : "-"}
                     </TableCell>
-                    <TableCell className="px-4 py-3 text-gray-700 font-mono font-semibold whitespace-nowrap">
+                    <TableCell className="px-2 py-3 text-gray-700 font-mono font-semibold whitespace-nowrap @min-[420px]/ticket-summary:px-4">
                       {t.priceChild ? `¥${t.priceChild.toLocaleString()}` : "-"}
                     </TableCell>
-                    <TableCell className="px-4 py-3 text-gray-700 font-mono font-semibold whitespace-nowrap">
+                    <TableCell className="px-2 py-3 text-gray-700 font-mono font-semibold whitespace-nowrap @min-[420px]/ticket-summary:px-4">
                       {t.priceSenior
                         ? `¥${t.priceSenior.toLocaleString()}`
                         : "-"}

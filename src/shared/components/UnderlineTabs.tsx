@@ -1,5 +1,6 @@
 "use client";
 
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 
 type Props<TTab extends string> = {
@@ -11,16 +12,20 @@ type Props<TTab extends string> = {
   fill?: boolean;
   /** 詳細画面など縦の余白が惜しい場所では高さを詰める（h-9 / md:h-10） */
   compact?: boolean;
-  /** 少数のタブをパネル幅に収め、文字サイズもタブ列の幅で決める */
+  /** 少数のタブをパネル幅に収めるため，左右の余白を詰める． */
   fit?: boolean;
+  /**
+   * タブ行を最も近いスクロール容器の上部に固定する．
+   * sticky は TabsList ではなく Tabs ルート（スクロール容器の直接の子）に
+   * 付与する必要がある：sticky 要素は親要素の枠内しか動けず，TabsList の親
+   * （Tabs ルート）はタブ行と同じ高さしかないため，TabsList 側に付与すると
+   * 固定されずスクロールで流れ去ってしまう．
+   */
+  sticky?: boolean;
 };
 
 /**
- * 下線で選択状態を示すタブ。
- *
- * base-ui の Tabs は data-active を付けるため、data-[state=active]（Radix 系）を
- * 前提にしたクラスは当たらない。選択状態は見た目の核なので、
- * ここでは素の button と aria-selected で組み立てて取り違えを避ける。
+ * 既存 Tabs の操作性を使い，下線で選択状態を示すタブ。
  */
 export const UnderlineTabs = <TTab extends string>({
   tabs,
@@ -30,44 +35,46 @@ export const UnderlineTabs = <TTab extends string>({
   fill = true,
   compact = false,
   fit = false,
+  sticky = false,
 }: Props<TTab>) => (
-  <div
-    role="tablist"
+  <Tabs
+    value={activeTab}
+    onValueChange={value => {
+      const nextTab = tabs.find(tab => tab === value);
+      if (nextTab !== undefined) onTabChange(nextTab);
+    }}
     className={cn(
-      "scroll-touch flex w-full overflow-x-auto border-b border-gray-200 bg-white",
-      fit && "@container/tabs",
-      className,
+      "w-full min-w-0",
+      // sticky の付与位置の理由は Props の sticky 項目のコメントを参照
+      sticky && "sticky top-0 z-20 will-change-transform",
     )}
   >
-    {tabs.map(tab => {
-      const isActive = tab === activeTab;
-
-      return (
-        <button
+    <TabsList
+      variant="line"
+      className={cn(
+        // 中央揃えのまま溢れると列の先頭がスクロール可能範囲の外に出る．
+        "scroll-touch flex w-full min-w-0 flex-1 justify-start gap-0 overflow-x-auto rounded-none border-b border-border bg-background p-0",
+        fit && "@container/tabs",
+        className,
+      )}
+    >
+      {tabs.map(tab => (
+        <TabsTrigger
           key={tab}
-          type="button"
-          role="tab"
-          aria-selected={isActive}
-          onClick={() => onTabChange(tab)}
+          value={tab}
           className={cn(
-            // スマホでも 6 タブが 1 画面に収まるよう、狭い側は px と文字を詰める
-            "relative shrink-0 whitespace-nowrap border-b-2 px-1.5 text-[13px] transition-colors",
+            "relative h-auto shrink-0 whitespace-nowrap rounded-none border-0 border-b-2 border-transparent px-1.5 py-0 text-xs transition-colors after:hidden",
             !fit && "md:px-4",
             compact ? "h-9 md:h-10" : "h-11 md:h-12",
-            // 6タブを幅320pxでも収めるため、ごく狭い枠では余白と文字を1段詰める
-            fit
-              ? "@max-[21rem]/tabs:px-0.5 @max-[21rem]/tabs:text-xs @min-[28rem]/tabs:text-sm"
-              : "md:text-sm",
-            fill ? "min-w-0 flex-1" : "min-w-0",
+            fit && "@max-[21rem]/tabs:px-0.5",
+            fill ? "min-w-0 flex-1" : "min-w-0 flex-none",
             fill && !fit && "md:min-w-[6rem]",
-            isActive
-              ? "border-blue-600 font-bold text-blue-600"
-              : "border-transparent font-medium text-gray-700 hover:bg-gray-50 hover:text-gray-900",
+            "font-medium text-muted-foreground hover:bg-muted hover:text-foreground data-active:border-primary data-active:font-semibold data-active:text-primary",
           )}
         >
           {tab}
-        </button>
-      );
-    })}
-  </div>
+        </TabsTrigger>
+      ))}
+    </TabsList>
+  </Tabs>
 );

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ExternalLinkComponent } from "@/shared/components/ExternalLink";
 import {
   type CommentPart,
   collapseBlankLines,
@@ -36,9 +37,19 @@ export function ResortComment({
       ),
     });
   }, [cleaned, baseUrl]);
-  const fallback = conditionText(
-    cleaned.replace(/<(script|style|iframe|svg)\b[^>]*>[\s\S]*?<\/\1>/gi, ""),
-  );
+  // 単一パスの置換では <scri<script>pt> のような入れ子で危険タグが再導入される
+  // ため、文字列が変化しなくなるまで繰り返し除去する（CodeQL 推奨パターン）。
+  // 通常本文では 1 回で収束し、描画結果は従来と同一になる。
+  let stripped = cleaned;
+  let previous = stripped;
+  do {
+    previous = stripped;
+    stripped = stripped.replace(
+      /<(script|style|iframe|svg)\b[^>]*>[\s\S]*?<\/\1>/gi,
+      "",
+    );
+  } while (stripped !== previous);
+  const fallback = conditionText(stripped);
   if (!fallback) return null;
   const parts =
     parsed?.html === cleaned && parsed.baseUrl === baseUrl
@@ -51,15 +62,13 @@ export function ResortComment({
         const key = offset;
         offset += part.text.length;
         return part.href ? (
-          <a
+          <ExternalLinkComponent
             key={key}
             href={part.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline text-blue-700 underline underline-offset-2"
+            className="inline underline underline-offset-2"
           >
             {part.text}
-          </a>
+          </ExternalLinkComponent>
         ) : (
           <span key={key}>{part.text}</span>
         );

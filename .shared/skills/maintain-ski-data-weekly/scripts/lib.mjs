@@ -112,27 +112,21 @@ export function runCli(metaUrl, commands) {
 // ---------- 本番のデータAPI（読むだけ） ----------
 
 function apiBase() {
-  const raw = process.env.DATA_API_BASE_URL?.trim();
-  if (!raw) throw new Error("DATA_API_BASE_URL が未設定です（.env.local）");
+  const raw = process.env.API_BASE_URL?.trim();
+  if (!raw) throw new Error("API_BASE_URL が未設定です（.env.local）");
   const base = raw.replace(/\/+$/u, "");
   const u = new URL(base);
   if (u.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(u.hostname))
-    throw new Error("DATA_API_BASE_URL は https のみ");
+    throw new Error("API_BASE_URL は https のみ");
   return base;
 }
 
-const TOKENS = {
-  admin: "INTERNAL_DATA_API_ADMIN_TOKEN",
-  /** クローラー監視（crawl-latest-monitor）はこちらのトークンでしか読めない */
-  diagnostics: "INTERNAL_DATA_API_DIAGNOSTICS_TOKEN",
-};
-
 /** GET だけ。書き込みは各スキルの反映コマンド（publish・apply）に任せる */
-export async function apiGet(p, { token = "admin" } = {}) {
-  const value = process.env[TOKENS[token]]?.trim();
-  if (!value) throw new Error(`${TOKENS[token]} が未設定です（.env.local）`);
-  const r = await fetch(`${apiBase()}/api/internal/v1/${p}`, {
-    headers: { Authorization: `Bearer ${value}` },
+export async function apiGet(p) {
+  const token = process.env.API_BEARER_TOKEN?.trim();
+  if (!token) throw new Error("API_BEARER_TOKEN が未設定です（.env.local）");
+  const r = await fetch(`${apiBase()}/api/admin/${p}`, {
+    headers: { Authorization: `Bearer ${token}` },
     redirect: "error",
     signal: AbortSignal.timeout(90_000),
   });
@@ -145,7 +139,7 @@ export async function apiGet(p, { token = "admin" } = {}) {
 
 /** 名寄せ後のスキー場（統合元は sourceIds にまとめる） */
 export async function loadResorts() {
-  const { resorts } = await apiGet("ski-resorts?view=admin");
+  const { resorts } = await apiGet("resorts?view=admin");
   const canonical = resorts.filter(r => !r.mergedIntoId);
   const mergedInto = new Map(resorts.filter(r => r.mergedIntoId).map(r => [r.id, r.mergedIntoId]));
   return {
@@ -166,7 +160,7 @@ export async function loadResorts() {
 
 /** 旧来のリンク文書（公式サイト・スクール・SNS・マップ・動画など） */
 export async function loadLinksDocument() {
-  const { document } = await apiGet(`data-documents?key=${LINKS_KEY}`);
+  const { document } = await apiGet(`documents?key=${LINKS_KEY}`);
   if (!document) throw new Error(`${LINKS_KEY} が見つかりません`);
   return { version: document.version, links: JSON.parse(document.content) };
 }

@@ -22,9 +22,8 @@ services:
       - COMMUNITY_MODERATION_TOKEN=${COMMUNITY_MODERATION_TOKEN:-}
       - COMMUNITY_MODERATION_MODEL=${COMMUNITY_MODERATION_MODEL:-site-safety}
       - CONTRIBUTION_TRUST_PROXY=${CONTRIBUTION_TRUST_PROXY:-false}
-      - INTERNAL_DATA_API_ADMIN_TOKEN=${INTERNAL_DATA_API_ADMIN_TOKEN}
-      - INTERNAL_DATA_API_CRAWLER_TOKEN=${INTERNAL_DATA_API_CRAWLER_TOKEN}
-      - INTERNAL_DATA_API_DIAGNOSTICS_TOKEN=${INTERNAL_DATA_API_DIAGNOSTICS_TOKEN}
+      - API_BEARER_TOKEN=${API_BEARER_TOKEN:-}
+      - API_BASE_URL=${API_BASE_URL:-}
       - CRAWLER_ARTIFACT_ROOT=/app/var/crawler-artifacts
       - CRAWLER_ARTIFACT_RETENTION_DAYS=${CRAWLER_ARTIFACT_RETENTION_DAYS:-30}
       - SHARE_IMAGE_CACHE_ROOT=/app/var/share-images
@@ -34,7 +33,7 @@ services:
     restart: unless-stopped
     init: true
     healthcheck:
-      test: ["CMD", "node", "scripts/ops/check-readiness.mjs"]
+      test: ["CMD", "node", "scripts/ops/check-readiness.ts"]
       interval: 15s
       timeout: 20s
       start_period: 30s

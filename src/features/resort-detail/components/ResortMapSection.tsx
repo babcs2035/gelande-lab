@@ -7,13 +7,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { ResortFinalizedMap } from "@/features/map/components/ResortFinalizedMap";
+import { usePersistentMapSettings } from "@/features/map/hooks/usePersistentMapSettings";
 import { useMapSession } from "@/features/map/session/MapSessionProvider";
-import {
-  mapSessionKey,
-  mapSessionSchema,
-  readStorage,
-  writeStorage,
-} from "@/features/map/session/storage";
+import { readStorage, writeStorage } from "@/features/map/session/storage";
 import type {
   CourseColorMode,
   ElevationProfileMapPoint,
@@ -21,11 +17,7 @@ import type {
   MapTileVariant,
   SelectedMapFeature,
 } from "@/features/map/types";
-import {
-  DEFAULT_MAP_DISPLAY_SETTINGS,
-  type MapDisplaySettings,
-  OPEN_COURSE_STATUSES,
-} from "@/features/map/utils/mapDisplaySettings";
+import type { MapDisplaySettings } from "@/features/map/utils/mapDisplaySettings";
 import type { FinalizedResortMapData } from "@/lib/finalizedResortGeojsonShared";
 import { cn } from "@/lib/utils";
 import type { MapSkiResort } from "@/types/skiResorts";
@@ -175,53 +167,48 @@ export const ResortMapSection = ({
     upwardVelocity: number;
   } | null>(null);
   const blockedPanelPointer = useRef<number | null>(null);
-  const [localMapDisplaySettings, setLocalMapDisplaySettings] = useState(
-    DEFAULT_MAP_DISPLAY_SETTINGS,
-  );
+  // 表示設定（コース表示・タイル・色分け・営業中のみ）はグローバルな
+  // localStorage（usePersistentMapSettings）で保持し、スキー場を切り替えても
+  // リロードしても同じ好みになる。viewport（地図の位置）だけリゾート別に
+  // セッションへ保存する（下段の effect が担当）。
+  const {
+    mapDisplaySettings: persistedMapDisplaySettings,
+    setMapDisplaySettings: setPersistedMapDisplaySettings,
+    mapTileVariant: persistedMapTileVariant,
+    setMapTileVariant: setPersistedMapTileVariant,
+    courseColorMode: persistedCourseColorMode,
+    setCourseColorMode: setPersistedCourseColorMode,
+    showOpenOnly: persistedShowOpenOnly,
+    setShowOpenOnly: setPersistedShowOpenOnly,
+  } = usePersistentMapSettings();
   const mapDisplaySettings =
-    controlledMapDisplaySettings ?? localMapDisplaySettings;
+    controlledMapDisplaySettings ?? persistedMapDisplaySettings;
   const setMapDisplaySettings = (settings: MapDisplaySettings) => {
-    setLocalMapDisplaySettings(settings);
+    setPersistedMapDisplaySettings(settings);
     onMapDisplaySettingsChange?.(settings);
   };
-  const [localShowOpenOnly, setLocalShowOpenOnly] = useState(false);
-  const showOpenOnly = controlledShowOpenOnly ?? localShowOpenOnly;
+  const showOpenOnly = controlledShowOpenOnly ?? persistedShowOpenOnly;
   const setShowOpenOnly = (value: boolean) => {
-    setLocalShowOpenOnly(value);
+    setPersistedShowOpenOnly(value);
     onShowOpenOnlyChange?.(value);
   };
-  const [localTileVariant, setLocalTileVariant] =
-    useState<MapTileVariant>("photo");
-  const mapTileVariant = controlledMapTileVariant ?? localTileVariant;
+  const mapTileVariant = controlledMapTileVariant ?? persistedMapTileVariant;
   const setMapTileVariant = (value: MapTileVariant) => {
-    setLocalTileVariant(value);
+    setPersistedMapTileVariant(value);
     onMapTileVariantChange?.(value);
   };
-  const [localColorMode, setLocalColorMode] =
-    useState<CourseColorMode>("slope");
-  const courseColorMode = controlledCourseColorMode ?? localColorMode;
+  const courseColorMode = controlledCourseColorMode ?? persistedCourseColorMode;
   const setCourseColorMode = (value: CourseColorMode) => {
-    setLocalColorMode(value);
+    setPersistedCourseColorMode(value);
     onCourseColorModeChange?.(value);
   };
   const sessionEnabled = useMapSession() !== null;
-  useEffect(() => {
-    const saved = sessionEnabled
-      ? readStorage(`${mapSessionKey(resortId)}:expanded`, mapSessionSchema)
-      : null;
-    setLocalMapDisplaySettings({
-      ...(saved?.displaySettings ?? {
-        ...DEFAULT_MAP_DISPLAY_SETTINGS,
-        courseStatuses: saved?.showOpenOnly
-          ? OPEN_COURSE_STATUSES
-          : DEFAULT_MAP_DISPLAY_SETTINGS.courseStatuses,
-      }),
-      monochrome: true,
-    });
-    setLocalShowOpenOnly(saved?.showOpenOnly ?? false);
-    setLocalTileVariant("photo");
-    setLocalColorMode(saved?.courseColorMode ?? "slope");
-  }, [resortId, sessionEnabled]);
+  // セッションには viewport（地図の位置）だけ保存する。表示設定はグローバルな
+  // localStorage（usePersistentMapSettings）が担当する。viewport の書き込みは
+  // 地図本体（MapLibreResortMap）の moveend 等で担当するため、ここでは
+  // 初期化・上書きをしない（マウント時に viewport: null を書くと地図の
+  // 保存より先に走って位置を失う）。非推奨フィールドは mapSessionSchema が
+  // 読み捨てするため、ここでのクリーンアップは不要。
   const expandedKey = `rusutsu:expanded:v1:${resortId}`;
   const [isExpanded, setExpanded] = useState(false);
   useEffect(() => {
@@ -514,7 +501,7 @@ export const ResortMapSection = ({
             type="button"
             aria-label="地図を拡大"
             onClick={() => setIsExpanded(true)}
-            className="absolute top-2 right-2 z-30 h-9 w-9 min-w-9 rounded-md border border-gray-200 bg-white p-0 text-gray-700 shadow-sm hover:bg-gray-50 hover:text-gray-900 focus-visible:border-blue-600 focus-visible:ring-2 focus-visible:ring-blue-600/10"
+            className="absolute top-2 right-2 z-30 h-9 w-9 min-w-9 rounded-md bg-white p-0 text-gray-700 ring-1 ring-border hover:bg-gray-50 hover:text-gray-900 focus-visible:ring-2 focus-visible:ring-blue-600/10"
           >
             <Maximize2 size={16} strokeWidth={2.5} />
           </Button>
@@ -557,7 +544,7 @@ export const ResortMapSection = ({
                   type="button"
                   aria-label="地図を閉じる"
                   onClick={collapse}
-                  className="absolute z-[780] h-11 w-11 min-w-11 rounded-full border border-gray-200 bg-white/95 p-0 text-gray-700 shadow-md backdrop-blur-sm hover:bg-white hover:text-gray-900 focus-visible:border-blue-600 focus-visible:ring-2 focus-visible:ring-blue-600/10"
+                  className="absolute z-[780] h-11 w-11 min-w-11 rounded-full bg-white/95 p-0 text-gray-700 ring-1 ring-border backdrop-blur-sm hover:bg-white hover:text-gray-900 focus-visible:ring-2 focus-visible:ring-blue-600/10"
                   style={{
                     top: "calc(env(safe-area-inset-top, 0px) + 0.75rem)",
                     // 右に詳細を重ねているときは、その下に隠れないよう左へ逃がす

@@ -1,31 +1,21 @@
 import { GoogleAnalytics } from "@next/third-parties/google";
 import type { Metadata, Viewport } from "next";
-import { Bricolage_Grotesque, Geist, Manrope } from "next/font/google";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { DayReportsModalProvider } from "@/features/community/DayReportsModal";
+import { FeedModalProvider } from "@/features/community/FeedModal";
+import { PhotosModalProvider } from "@/features/community/PhotosModal";
+import { PostDetailModalProvider } from "@/features/community/PostDetailModal";
+import { ProfileModalProvider } from "@/features/community/ProfileModal";
 import { MAPLIBRE_WORKER_URL } from "@/features/map/maplibre/mapWorkerUrl";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 import { ExternalLinksInNewTab } from "@/shared/components/ExternalLinksInNewTab";
 import { SITE_TITLE } from "@/shared/utils/resortPath";
 
-const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
-
-const bricolage = Bricolage_Grotesque({
-  subsets: ["latin"],
-  variable: "--font-bricolage",
-});
-
-const manrope = Manrope({
-  subsets: ["latin"],
-  variable: "--font-manrope",
-});
-
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
-  themeColor: "#003366",
+  themeColor: "#172554",
 };
 
 export const metadata: Metadata = {
@@ -90,17 +80,31 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="ja"
-      className={cn(
-        bricolage.variable,
-        manrope.variable,
-        "font-sans",
-        geist.variable,
-      )}
-    >
-      <body className={cn(manrope.className, "bg-[var(--bg-light)]")}>
-        <TooltipProvider>{children}</TooltipProvider>
+    <html lang="ja" className="font-sans">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link
+          rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Barlow:wght@100..900&family=Murecho:wght@200..900&family=Zen+Kaku+Gothic+New:wght@300;400;500;700;900&display=swap"
+        />
+      </head>
+      <body className={cn("font-body", "bg-[var(--bg-light)]")}>
+        <TooltipProvider>
+          <ProfileModalProvider>
+            <DayReportsModalProvider>
+              <PostDetailModalProvider>
+                <FeedModalProvider>
+                  <PhotosModalProvider>{children}</PhotosModalProvider>
+                </FeedModalProvider>
+              </PostDetailModalProvider>
+            </DayReportsModalProvider>
+          </ProfileModalProvider>
+        </TooltipProvider>
         <ExternalLinksInNewTab />
         <GoogleAnalytics gaId="G-YMEM5C2F4C" />
       </body>

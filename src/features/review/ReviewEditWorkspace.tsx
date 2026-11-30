@@ -40,7 +40,8 @@ import {
 } from "@/features/reviews/types";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
-import { loadReviewForEdit, saveReviewFiles } from "./actions";
+import { loadReviewForEdit } from "@/shared/queries/editor";
+import { saveReviewFiles } from "./actions";
 import type { ReviewEditData, ReviewResortOption } from "./types";
 
 type EditorMode = "warnings" | "detail" | "article";
@@ -225,7 +226,7 @@ const EvaluationEditor = ({
     <CardContent className="p-4 md:p-5">
       <div className="flex items-center justify-between gap-3">
         <h2
-          className={`text-lg font-bold font-[var(--font-heading)] ${
+          className={`text-lg font-bold font-heading ${
             tone === "green" ? "text-green-900" : "text-orange-900"
           }`}
         >
@@ -358,9 +359,7 @@ const CoursesEditor = ({
   <Card>
     <CardContent className="p-4 md:p-5">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-bold text-blue-900 font-[var(--font-heading)]">
-          コース
-        </h2>
+        <h2 className="text-lg font-bold text-blue-900 font-heading">コース</h2>
         <Button
           type="button"
           size="sm"
@@ -668,11 +667,9 @@ export function ReviewEditWorkspace({
         selectionKey={selectedResortId}
         className="md:w-[min(230px,40vw)] lg:w-[280px] border-r border-white/20"
       >
-        <div className="p-3 md:p-5 sticky top-0 z-10 bg-[var(--sidebar-dark)]">
+        <div className="p-3 md:p-5 sticky top-0 z-10 bg-admin-surface">
           <p className="text-blue-200 text-xs font-bold">RUSUTSU DATA TOOLS</p>
-          <h1 className="mt-1 text-xl font-bold font-[var(--font-heading)]">
-            レビュー編集
-          </h1>
+          <h1 className="mt-1 text-xl font-bold font-heading">レビュー編集</h1>
           <Input
             className="mt-4 text-sm bg-white text-gray-900 border-transparent"
             value={filter}
@@ -697,7 +694,7 @@ export function ReviewEditWorkspace({
               >
                 <div className="w-full">
                   <div className="flex items-center justify-between">
-                    <p className="text-sm font-bold font-[var(--font-heading)]">
+                    <p className="text-sm font-bold font-heading">
                       {resort.name}
                     </p>
                     {resort.warningCount > 0 && (
@@ -709,7 +706,7 @@ export function ReviewEditWorkspace({
                   </div>
                   <p
                     className={cn(
-                      "mt-1 text-[0.6875rem]",
+                      "mt-1 text-xs",
                       selected ? "text-blue-200" : "text-gray-400",
                     )}
                   >
@@ -729,7 +726,7 @@ export function ReviewEditWorkspace({
             <p className="break-all text-gray-500 text-xs font-bold">
               {selectedResortId ?? "スキー場未選択"}
             </p>
-            <h2 className="text-lg font-bold truncate font-[var(--font-heading)]">
+            <h2 className="text-lg font-bold truncate font-heading">
               {selectedResort?.name ?? "レビューデータがありません"}
             </h2>
           </div>
@@ -761,7 +758,7 @@ export function ReviewEditWorkspace({
                 {warnings.length > 0 && (
                   <span
                     className={cn(
-                      "ml-1 px-1.5 rounded-full text-[0.6875rem]",
+                      "ml-1 px-1.5 rounded-full text-xs",
                       mode === "warnings"
                         ? "bg-white/30 text-white"
                         : "bg-orange-200 text-orange-900",
@@ -819,7 +816,7 @@ export function ReviewEditWorkspace({
                 {warningCountByCategory[categoryId] > 0 && (
                   <Badge
                     variant="secondary"
-                    className="ml-1 rounded-full bg-orange-100 text-orange-900 text-[0.6875rem] font-bold"
+                    className="ml-1 rounded-full bg-orange-100 text-orange-900 text-xs font-bold"
                   >
                     {warningCountByCategory[categoryId]}
                   </Badge>
@@ -854,7 +851,7 @@ export function ReviewEditWorkspace({
                       )}
                     </div>
                     <div>
-                      <h2 className="text-lg font-bold font-[var(--font-heading)]">
+                      <h2 className="text-lg font-bold font-heading">
                         警告一覧
                       </h2>
                       <p className="mt-1 text-gray-600 text-sm">
@@ -878,7 +875,7 @@ export function ReviewEditWorkspace({
                   onClick={() => openWarning(warning)}
                 >
                   <Card>
-                    <CardContent className="w-full p-4 md:p-5 border-orange-300 hover:border-orange-500 hover:shadow-md">
+                    <CardContent className="w-full p-4 md:p-5 border-orange-300 hover:border-orange-500">
                       <div className="flex items-start gap-3">
                         <AlertTriangle size={19} color="#c2410c" />
                         <div className="flex-1">
@@ -896,7 +893,7 @@ export function ReviewEditWorkspace({
                               {WARNING_KIND_LABELS[warning.kind]}
                             </Badge>
                           </div>
-                          <p className="mt-3 text-gray-900 font-bold font-[var(--font-heading)]">
+                          <p className="mt-3 text-gray-900 font-bold font-heading">
                             {warning.label || "見出し未入力"}
                           </p>
                           <p className="mt-2 text-orange-900 text-sm leading-relaxed">
@@ -928,9 +925,7 @@ export function ReviewEditWorkspace({
               )}
               <Card>
                 <CardContent className="p-4 md:p-5">
-                  <h2 className="text-lg font-bold font-[var(--font-heading)]">
-                    調査情報
-                  </h2>
+                  <h2 className="text-lg font-bold font-heading">調査情報</h2>
                   <div className="mt-4 flex gap-4 flex-col md:flex-row">
                     <div className="w-full md:w-[220px]">
                       <Label>

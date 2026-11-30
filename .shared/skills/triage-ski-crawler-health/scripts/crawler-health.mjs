@@ -27,13 +27,13 @@ const PAGE_SIZE = 50;
 const FIX_SKILL = "fix-ski-resort-latest-crawler";
 
 async function fetchIssues(severity, since) {
-  const query = page => `crawl-latest-monitor?view=issues&sourceModes=LIVE&severity=${severity}&since=${encodeURIComponent(since)}&pageSize=${PAGE_SIZE}&page=${page}`;
-  const first = await apiGet(query(1), { token: "diagnostics" });
+  const query = page => `crawl/monitor?view=issues&sourceModes=LIVE&severity=${severity}&since=${encodeURIComponent(since)}&pageSize=${PAGE_SIZE}&page=${page}`;
+  const first = await apiGet(query(1));
   const pages = Math.min(200, Math.ceil(first.total / PAGE_SIZE));
   const rest = await mapLimit(
     Array.from({ length: Math.max(0, pages - 1) }, (_, i) => i + 2),
     4,
-    async page => (await apiGet(query(page), { token: "diagnostics" })).issues,
+    async page => (await apiGet(query(page))).issues,
   );
   return [...first.issues, ...rest.flat()];
 }
@@ -69,7 +69,7 @@ async function check(args) {
   const since = new Date(Date.now() - days * 86_400_000).toISOString();
 
   const [{ rows }, { resorts }, errors, warnings, known] = await Promise.all([
-    apiGet("crawl-latest-monitor?view=overview", { token: "diagnostics" }),
+    apiGet("crawl/monitor?view=overview&sourceModes=LIVE"),
     loadResorts(),
     fetchIssues("ERROR", since),
     args["no-warnings"] ? [] : fetchIssues("WARNING", since),

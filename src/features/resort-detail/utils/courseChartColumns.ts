@@ -21,7 +21,8 @@ import { normalizeIconSymbol } from "./detailMetrics";
 
 export type CourseStatusFilter = Parameters<typeof isCourseStatusVisible>[1];
 
-const LEVEL_KEYS = [
+/** 難易度の区分キー。表示順（易→難）で固定。レベルの列挙・集計に使う */
+export const LEVEL_KEYS = [
   "beginner",
   "beginnerIntermediate",
   "intermediate",
@@ -42,6 +43,19 @@ export const levelLabel = (key: string) =>
   key === "unknown"
     ? "レベル不明"
     : COURSE_DIFFICULTY_META[key as keyof typeof COURSE_DIFFICULTY_META].label;
+
+/**
+ * 難易度ドーナツの減色パレット。一覧表の難易度色と揃える（原色が強すぎない）。
+ * ゲレンデタブと比較のデータタブで同じ色を使う。
+ */
+export const MUTED_LEVEL_COLORS: Record<string, string> = {
+  beginner: "#15803d",
+  beginnerIntermediate: "#9A3412",
+  intermediate: "#b91c1c",
+  intermediateAdvanced: "#7e22ce",
+  advanced: "#1e293b",
+  unknown: "#64748b",
+};
 
 /** 「営業中のみ」は地図と同じ営業状況で区間を絞る */
 const createVisibilityTest =

@@ -107,7 +107,9 @@ function FormSection({
 }) {
   return (
     <section className="rounded-xl border border-gray-200 bg-white p-4 md:p-5">
-      <h2 className="text-base font-bold text-gray-900">{title}</h2>
+      <h2 className="text-base font-semibold text-gray-900 font-heading">
+        {title}
+      </h2>
       {description && (
         <p className="mt-1 text-xs leading-5 text-gray-500">{description}</p>
       )}
@@ -420,7 +422,7 @@ export function ResortEditForm({
                   最終更新: {new Date(resort.updatedAt).toLocaleString("ja-JP")}
                 </p>
               </div>
-              <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3">
+              <Label className="cursor-pointer gap-3 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3">
                 <input
                   name="isActive"
                   type="checkbox"
@@ -435,7 +437,7 @@ export function ResortEditForm({
                     OFFでもデータは削除されません
                   </span>
                 </span>
-              </label>
+              </Label>
             </div>
           </section>
 

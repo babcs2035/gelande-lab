@@ -1,19 +1,24 @@
 "use client";
 
 import { Search, X } from "lucide-react";
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, useCallback, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AccountButton } from "@/features/favorites/AccountButton";
 import type { Filters } from "@/features/filters/types";
 import { DEFAULT_LIFT_TICKET_SEARCH_INPUT } from "@/features/lift-ticket/utils/calculateLiftTicket";
 import { cn } from "@/lib/utils";
+import { PanelResizeHandle } from "@/shared/components/PanelResizeHandle";
 import type { MapSkiResort } from "@/types/skiResorts";
 import type { ListLiftTicketResults } from "../hooks/useListLiftTicketResults";
 import type { ResortSortControls } from "../hooks/useResortSort";
 import { SavedCompareButton } from "./SavedCompareButton";
 import { SearchConditionBar } from "./SearchConditionBar";
 import { SkiResortList } from "./SkiResortList";
+
+// 検索パネル（右メニュー）の幅を localStorage に保存するキー。
+// 詳細パネル（rusutsu.detailPanelWidth.v1）と別に管理する。
+const SEARCH_PANEL_WIDTH_KEY = "rusutsu.searchPanelWidth.v1";
 
 type Props = {
   showAccount?: boolean;
@@ -57,6 +62,37 @@ export const DesktopSearchPanel = ({
 }: Props) => {
   const inputRef = useRef<HTMLInputElement>(null);
 
+  // 右メニュー（検索パネル）の幅をドラッグで変えたとき、CSS 変数を更新し
+  // localStorage に保存する。詳細パネルと同じ機構（リサイズはデスクトップのみ）。
+  const handlePanelResize = useCallback((width: number) => {
+    // 浮動小数点を整数に丸め、復元時の /^\d+$/ 検証に必ず通るようにする
+    const rounded = Math.round(width);
+    document.documentElement.style.setProperty(
+      "--desktop-search-panel-width",
+      `${rounded}px`,
+    );
+    try {
+      window.localStorage.setItem(SEARCH_PANEL_WIDTH_KEY, String(rounded));
+    } catch {
+      // 保存できない環境（private mode 等）ではデフォルト幅のまま使う
+    }
+  }, []);
+  // 初回マウント時に保存済み幅を復元する。未保存なら CSS 変数のデフォルト値を使う。
+  useEffect(() => {
+    let stored: string | null = null;
+    try {
+      stored = window.localStorage.getItem(SEARCH_PANEL_WIDTH_KEY);
+    } catch {
+      stored = null;
+    }
+    if (stored !== null && /^\d+$/u.test(stored)) {
+      document.documentElement.style.setProperty(
+        "--desktop-search-panel-width",
+        `${stored}px`,
+      );
+    }
+  }, []);
+
   return (
     <div
       className={cn(
@@ -65,6 +101,11 @@ export const DesktopSearchPanel = ({
         "shadow-[4px_0_20px_rgba(0,0,0,0.06)]",
       )}
     >
+      {/* パネル左端（地図との境界）にリサイズハンドルを出す */}
+      <PanelResizeHandle
+        onResize={handlePanelResize}
+        className="pointer-events-auto left-0 -translate-x-1/2"
+      />
       <div className="flex h-full flex-col overflow-hidden">
         {/* 名前の入力はその場で一覧と地図に反映する。Enter で地図を結果に寄せる */}
         <form

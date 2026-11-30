@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useState, useSyncExternalStore } from "react";
-import type { getSimultaneousView } from "@/actions/skiResorts";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,6 +15,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { getResortLabelName } from "@/lib/resortAliases";
 import { cn } from "@/lib/utils";
 import type { SimultaneousOption } from "@/server/ski-resorts/detail";
+import type { getSimultaneousView } from "@/shared/queries/resorts";
 import type { Resort } from "../types";
 
 /**
@@ -69,7 +69,7 @@ const loadGroupView = async (resortId: string, groupId: string) => {
   notify();
   try {
     // Server Action はチェックしたときに読み込む（テストなどサーバー外でも描画できる）
-    const { getSimultaneousView } = await import("@/actions/skiResorts");
+    const { getSimultaneousView } = await import("@/shared/queries/resorts");
     const data = await getSimultaneousView(resortId, groupId);
     groupViews.set(
       cacheKey,
@@ -129,7 +129,7 @@ export function useDisplayedResortMapData(resort: MapResort | null) {
 const SIZE_CLASS = {
   // PCの地図の「営業中のみ」（inline）と同じ大きさ
   inline:
-    "h-9 gap-1 px-1 text-sm font-semibold min-[375px]:px-1.5 md:h-8 md:gap-1 md:px-1.5 md:text-[13px]",
+    "h-9 gap-1 px-1 text-sm font-semibold min-[375px]:px-1.5 md:h-8 md:gap-1 md:px-1.5 md:text-xs",
   // 詳細の見出し（都道府県・市町村の下）
   header: "h-7 gap-1 px-1.5 text-sm font-semibold md:h-8",
 } as const;
@@ -184,7 +184,7 @@ function ToggleList({
               key={option.key}
               aria-busy={shown && loading}
               className={cn(
-                "pointer-events-auto flex w-max max-w-full shrink-0 items-center rounded-md border border-slate-300 bg-white whitespace-nowrap text-slate-700 shadow-sm",
+                "pointer-events-auto flex w-max max-w-full shrink-0 items-center rounded-md bg-white whitespace-nowrap text-slate-700 ring-1 ring-border",
                 SIZE_CLASS[size],
                 className,
               )}

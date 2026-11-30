@@ -20,21 +20,25 @@ services:
       - COMMUNITY_MODERATION_TOKEN=${COMMUNITY_MODERATION_TOKEN:-}
       - COMMUNITY_MODERATION_MODEL=${COMMUNITY_MODERATION_MODEL:-site-safety}
       - CONTRIBUTION_TRUST_PROXY=${CONTRIBUTION_TRUST_PROXY:-false}
-      - INTERNAL_DATA_API_ADMIN_TOKEN=${INTERNAL_DATA_API_ADMIN_TOKEN:?INTERNAL_DATA_API_ADMIN_TOKEN is required}
-      - INTERNAL_DATA_API_CRAWLER_TOKEN=${INTERNAL_DATA_API_CRAWLER_TOKEN:?INTERNAL_DATA_API_CRAWLER_TOKEN is required}
-      - INTERNAL_DATA_API_DIAGNOSTICS_TOKEN=${INTERNAL_DATA_API_DIAGNOSTICS_TOKEN:?INTERNAL_DATA_API_DIAGNOSTICS_TOKEN is required}
+      - API_BEARER_TOKEN=${API_BEARER_TOKEN:?API_BEARER_TOKEN is required}
       - CRAWLER_ARTIFACT_ROOT=/app/var/crawler-artifacts
       - CRAWLER_ARTIFACT_RETENTION_DAYS=${CRAWLER_ARTIFACT_RETENTION_DAYS:-30}
       - SHARE_IMAGE_CACHE_ROOT=/app/var/share-images
-      - PUBLIC_READINESS_URL=${DATA_API_BASE_URL:?DATA_API_BASE_URL must be the public HTTPS URL including /rusutsu}
+      - PUBLIC_READINESS_URL=${API_BASE_URL:?API_BASE_URL must be the public HTTPS URL including /rusutsu}
     volumes:
       - crawler_artifacts:/app/var/crawler-artifacts
       - share_images:/app/var/share-images
+      - type: bind
+        source: ${RUSUTSU_MAP_SW_OVERRIDE:?RUSUTSU_MAP_SW_OVERRIDE must identify the private map worker override}
+        target: /app/public/map-sw.js
+        read_only: true
+        bind:
+          create_host_path: false
     restart: unless-stopped
     init: true
     stop_grace_period: 30s
     healthcheck:
-      test: ["CMD", "node", "scripts/ops/check-readiness.mjs"]
+      test: ["CMD", "node", "scripts/ops/check-readiness.ts"]
       interval: 15s
       timeout: 20s
       start_period: 30s
@@ -52,8 +56,8 @@ services:
     environment:
       - NODE_ENV=production
       - TZ=Asia/Tokyo
-      - DATA_API_BASE_URL=${DATA_API_BASE_URL:?DATA_API_BASE_URL is required for crawl_latest scheduler}
-      - INTERNAL_DATA_API_CRAWLER_TOKEN=${INTERNAL_DATA_API_CRAWLER_TOKEN:?INTERNAL_DATA_API_CRAWLER_TOKEN is required}
+      - API_BASE_URL=${API_BASE_URL:?API_BASE_URL is required for crawl_latest scheduler}
+      - API_BEARER_TOKEN=${API_BEARER_TOKEN:?API_BEARER_TOKEN is required}
       - CRAWL_LATEST_CRON=${CRAWL_LATEST_CRON:-0 14 * * *}
       - CRAWL_LATEST_CONCURRENCY=${CRAWL_LATEST_CONCURRENCY:-1}
       - CRAWL_LATEST_TIMEOUT_MS=${CRAWL_LATEST_TIMEOUT_MS:-1200000}
@@ -72,7 +76,7 @@ services:
         condition: service_healthy
 
   db:
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:1d5b02d3a9941fbd52437db4107f8c52d6297dac553ca1e5c299ebb3756b4857
     container_name: rusutsu-db
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-rusutsu}

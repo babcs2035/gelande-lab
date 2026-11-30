@@ -21,7 +21,7 @@ description: 営業情報クローラー（crawl_latest）の本番の実行記�
 | 人の判断待ちの経緯 | `src/private/scripts/crawl_latest/TODO-crawl-failures-human-review.md` |
 
 データ:
-- 読むもの: 本番の `/api/internal/v1/crawl-latest-monitor`（`.env.local` の `DATA_API_BASE_URL` と `INTERNAL_DATA_API_DIAGNOSTICS_TOKEN`）。読むだけで、書き込まない。
+- 読むもの: 本番の `/api/admin/crawl/monitor`（`.env.local` の `API_BASE_URL` と `API_BEARER_TOKEN`）。読むだけで、書き込まない。
 - 作業領域: `src/private/data/resorts-temporary/tmp/maintenance/<run-id>/crawlers/`（Git管理外）。
 
 ## 手順

@@ -40,6 +40,7 @@ import {
 } from "./mapPostStore";
 import { PostReactions } from "./PostReactions";
 import { PostReportButton } from "./PostReportButton";
+import { useProfileModal } from "./profileModalContext";
 import { ReportSections } from "./ReportSections";
 import { ShareDayButton } from "./ShareDayButton";
 
@@ -107,6 +108,7 @@ export function DayReportsView({
   onClose?: () => void;
 }) {
   const router = useRouter();
+  const openProfile = useProfileModal();
   const close =
     onClose ??
     (() => {
@@ -232,7 +234,7 @@ export function DayReportsView({
       <header className="min-w-0 border-b border-gray-200 py-2 pr-2 pl-3 md:col-start-2 md:row-start-1 md:border-l md:pr-3 md:pl-4">
         <div className="flex min-w-0 items-center gap-2">
           <div className="min-w-0 flex-1">
-            <h1 className="min-w-0 text-lg leading-snug font-bold text-gray-900 font-[var(--font-heading)]">
+            <h1 className="min-w-0 text-lg leading-snug font-bold text-gray-900 font-heading">
               <Link
                 href={`/${current.resort.id}`}
                 className="flex min-w-0 items-center hover:underline"
@@ -248,12 +250,13 @@ export function DayReportsView({
               {/* 狭い幅で切れるのは末尾なので、日付と件数を先に書く */}
               {formatObservedOn(data.observedOn)} {data.posts.length}件
               <span className="mx-1 text-gray-300">|</span>
-              <Link
-                href={`/profile/${encodeURIComponent(author.id)}`}
+              <button
+                type="button"
+                onClick={() => openProfile(author.id)}
                 className="font-semibold text-gray-700 hover:underline"
               >
                 {author.publicName}
-              </Link>
+              </button>
               さんの現地レポート
             </p>
           </div>

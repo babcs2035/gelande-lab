@@ -23,11 +23,11 @@ const SOURCE_NAMES = new Map(
 );
 
 /**
- * 天気タブのリンクと同じ角の立った四角いチップ。数十個並ぶので天気タブの extrabold より1段軽い bold にする
- * （日本語は600でも700でも同じ太さなので、英字の Manrope を日本語の太さに合わせる意味もある）
+ * 天気タブのリンクと同じデザイン（細い枠線＋背景色＋ホバーで muted）。
+ * 数十個並ぶのでサイズだけ小さく (text-xs) し、太さ (600) は天気に揃える
  */
 const chipClassName =
-  "inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-bold leading-4 transition-colors duration-150 hover:no-underline";
+  "inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-md border border-border bg-background px-2.5 py-1.5 text-xs font-semibold leading-4 text-primary transition-colors duration-150 hover:bg-muted hover:no-underline";
 
 /** 外部サイト（ツアー会社など）のリンクか。公式と、種類そのものがサイト名のもの（tenki.jp など）は違う */
 const isSiteLink = (link: ResortLinkItem) =>
@@ -62,13 +62,13 @@ const linkKey = (link: ResortLinkItem) =>
 function LinkChip({
   link,
   text,
-  title,
+  tooltip,
   className,
   icon,
 }: {
   link: ResortLinkItem;
   text: string;
-  title?: string;
+  tooltip?: ReactNode;
   className?: string;
   icon?: ReactNode;
 }) {
@@ -77,14 +77,8 @@ function LinkChip({
   return (
     <ExternalLinkComponent
       {...appLink}
-      title={title}
-      className={cn(
-        chipClassName,
-        className,
-        link.source === "official"
-          ? "bg-blue-50 text-blue-700 hover:bg-blue-100"
-          : "bg-slate-100 text-slate-800 hover:bg-slate-200",
-      )}
+      tooltip={tooltip}
+      className={cn(chipClassName, className)}
     >
       {icon}
       <span className="truncate">{text}</span>
@@ -166,7 +160,7 @@ function TypeButtons({ type }: { type: LinkTypeView }) {
           key={linkKey(link)}
           link={link}
           text={mergedLinkName([type.type, ...link.mergedTypes])}
-          title={link.note ?? undefined}
+          tooltip={link.note ?? undefined}
           icon={<TypeIcon type={type.type} />}
         />
       );
@@ -185,7 +179,7 @@ function TypeButtons({ type }: { type: LinkTypeView }) {
         key={linkKey(link)}
         link={link}
         text={`${type.label}${suffix}`}
-        title={detail || undefined}
+        tooltip={detail || undefined}
         icon={<TypeIcon type={type.type} />}
       />
     );
@@ -201,7 +195,7 @@ function SiteButtons({ type }: { type: LinkTypeView }) {
         key={linkKey(link)}
         link={link}
         text={`${SOURCE_NAMES.get(link.source) ?? link.source}${link.label ? `（${link.label}）` : ""}`}
-        title={`${type.label}: ${SOURCE_NAMES.get(link.source) ?? link.source}`}
+        tooltip={`${type.label}: ${SOURCE_NAMES.get(link.source) ?? link.source}`}
       />
     ));
 }

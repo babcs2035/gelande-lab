@@ -15,9 +15,9 @@ import { test } from "node:test";
 
 for (const shell of ["bash", "zsh"]) {
   const available = spawnSync(shell, ["-c", "exit 0"]).status === 0;
-  for (const workflow of ["ci-cd", "database-backup"]) {
+  for (const workflow of ["ci-cd"]) {
     test(`${workflow}: deployment paths work in ${shell}`, {
-      skip: !available,
+      skip: !available && (shell !== "bash" || process.env.CI !== "true"),
     }, () => {
       const root = mkdtempSync(path.join(os.tmpdir(), "rusutsu-target-"));
       try {
@@ -25,10 +25,7 @@ for (const shell of ["bash", "zsh"]) {
         mkdirSync(path.join(target, "scripts/ops"), { recursive: true });
         for (const file of [
           "docker-compose.production.yml",
-          "db-change-manifest.sha256",
           "scripts/ops/deploy.sh",
-          "scripts/ops/backup-database.sh",
-          "scripts/ops/restore-backup-test.sh",
         ])
           writeFileSync(path.join(target, file), "fixture\n");
 
@@ -37,9 +34,7 @@ for (const shell of ["bash", "zsh"]) {
         assert.ok(script);
         // Execute the actual workflow preflight, stopping before Docker or DB work.
         const preflight = script
-          .split(
-            / {12}(?:printf '%s'|bash scripts\/ops\/backup-database.sh)/,
-          )[0]
+          .split(/ {12}(?:printf '%s'|if \[ "\$TEST_RESTORE" = true \])/)[0]
           .replace(/^ {12}/gm, "");
         const run = (value: string, code = preflight) =>
           spawnSync(shell, ["-c", `${code}\npwd -P`], {
@@ -81,3 +76,53 @@ for (const shell of ["bash", "zsh"]) {
     });
   }
 }
+
+test("CI/CD reports image cleanup failure in a separate GitHub notification job", () => {
+  const workflow = readFileSync(".github/workflows/ci-cd.yml", "utf8");
+  assert.match(
+    workflow,
+    /outputs:\n {6}image-cleanup-outcome: \$\{\{ steps\.image-cleanup\.outcome \}\}/u,
+  );
+  assert.match(
+    workflow,
+    /image-cleanup-notification:[\s\S]*?needs: deploy[\s\S]*?if: needs\.deploy\.outputs\.image-cleanup-outcome == 'failure'[\s\S]*?exit 1/u,
+  );
+  assert.match(workflow, /continue-on-error: true/u);
+  const cleanup = workflow
+    .split("      - name: Prune dangling Docker images")[1]
+    ?.split("      - name: Report image cleanup failure")[0];
+  assert.ok(cleanup);
+  assert.match(
+    cleanup,
+    /script: \|\n {12}set -eu\n {12}docker image prune --force\n/u,
+  );
+  assert.doesNotMatch(cleanup, /^\s+if:/mu);
+  assert.match(
+    workflow,
+    /Report image cleanup failure[\s\S]*?::warning title=Image cleanup failed/u,
+  );
+  const notification = workflow.split("  image-cleanup-notification:")[1];
+  assert.ok(notification);
+  assert.doesNotMatch(notification, /secrets\.|envs:/u);
+});
+
+test("CI/CD rollback deploys a recorded SHA without a build and ships the current worker override", () => {
+  const workflow = readFileSync(".github/workflows/ci-cd.yml", "utf8");
+  assert.match(
+    workflow,
+    /rollback_image_sha:[\s\S]*?type: string[\s\S]*?required: false/u,
+  );
+  assert.match(
+    workflow,
+    /needs\.build-and-push\.result == 'skipped'[\s\S]*?github\.ref == 'refs\/heads\/main'/u,
+  );
+  assert.match(
+    workflow,
+    /DEPLOY_IMAGE_TAG: \$\{\{ inputs\.rollback_image_sha \|\| github\.sha \}\}/u,
+  );
+  assert.match(workflow, /ROLLBACK_IMAGE_SHA/);
+  assert.match(
+    workflow,
+    /source: "docker-compose\.production\.yml,scripts\/ops,public\/map-sw\.js"/u,
+  );
+});

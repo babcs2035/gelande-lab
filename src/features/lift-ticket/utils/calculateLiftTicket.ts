@@ -1,10 +1,8 @@
 import type {
   LiftTicketAudience,
-  LiftTicketCalendar,
   LiftTicketData,
   LiftTicketOffer,
   LiftTicketPartyRule,
-  LiftTicketPrice,
   LiftTicketProduct,
   LiftTicketSearchInput,
   LiftTicketSourceQuote,
@@ -13,6 +11,7 @@ import type {
   TicketCalculationLine,
   TicketCalculationResult,
   TicketConditionalOffer,
+  TicketDayDuration,
   TicketDayPlan,
   TicketDurationRequest,
   TicketPartyCategory,
@@ -24,56 +23,41 @@ import {
   priceModeOf,
 } from "../types";
 import {
-  calculateDurationOptions,
+  selectDurationOptions,
   type TicketDurationOptions,
 } from "./durationOptions";
+import {
+  schoolAgeMismatchOf,
+  TICKET_PARTY_CATEGORY_LABELS,
+} from "./ticketAudience";
+import {
+  addDays,
+  calendarMatchesDate,
+  findClosedCalendar,
+  getTodayInJapan,
+  periodContains,
+  seasonContains,
+} from "./ticketCalendar";
+import {
+  buildReferences,
+  sourceNumbersOf,
+  sourceQuotesOf,
+} from "./ticketReferences";
 
-export const TICKET_PARTY_CATEGORY_LABELS: Record<TicketPartyCategory, string> =
-  {
-    preschool: "未就学児",
-    elementary: "小学生",
-    junior_high: "中学生",
-    high_school: "高校生",
-    university: "大学・専門学生",
-    adult: "大人",
-    disabled: "障がい者",
-    other: "学校区分なし",
-  };
-
-/** 学校区分ごとにあり得る年齢（早生まれ・遅生まれの両方を含む） */
-const SCHOOL_AGE_RANGES: Partial<
-  Record<TicketPartyCategory, { min: number; max: number }>
-> = {
-  preschool: { min: 0, max: 6 },
-  elementary: { min: 6, max: 12 },
-  junior_high: { min: 12, max: 15 },
-  high_school: { min: 15, max: 18 },
-};
-
-/** 入力した年齢が学校区分にあり得ない場合の案内。障がい者は学校区分で見る */
-export const schoolAgeMismatchOf = (group: TicketPartyGroup) => {
-  const category =
-    group.category === "disabled"
-      ? (group.baseCategory ?? "adult")
-      : group.category;
-  const range = SCHOOL_AGE_RANGES[category];
-  if (group.age == null || !range) return null;
-  if (group.age >= range.min && group.age <= range.max) return null;
-  return `${TICKET_PARTY_CATEGORY_LABELS[category]}は${range.min}〜${range.max}歳です。年齢を確認してください。`;
-};
-
-export const getTodayInJapan = (date = new Date()) => {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "Asia/Tokyo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(date);
-  const part = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find(item => item.type === type)?.value ?? "";
-
-  return `${part("year")}-${part("month")}-${part("day")}`;
-};
+export { formatLiftTicketPrice } from "./priceText";
+export {
+  schoolAgeMismatchOf,
+  TICKET_PARTY_CATEGORY_LABELS,
+} from "./ticketAudience";
+export {
+  addDays,
+  calendarMatchesDate,
+  getTodayInJapan,
+  periodContains,
+  seasonContains,
+  selectLiftTicketSeason,
+} from "./ticketCalendar";
+export { buildReferences, sourceQuotesOf } from "./ticketReferences";
 
 export const DEFAULT_LIFT_TICKET_SEARCH_INPUT: LiftTicketSearchInput = {
   visitDate: getTodayInJapan(),
@@ -96,183 +80,6 @@ export const DEFAULT_LIFT_TICKET_SEARCH_INPUT: LiftTicketSearchInput = {
       count: 1,
     },
   ],
-};
-
-const pad = (value: number) => String(value).padStart(2, "0");
-const ymd = (year: number, month: number, day: number) =>
-  `${year}-${pad(month)}-${pad(day)}`;
-const dayOfWeek = (year: number, month: number, day: number) =>
-  new Date(Date.UTC(year, month - 1, day)).getUTCDay();
-const nthMonday = (year: number, month: number, nth: number) => {
-  const firstDayOfWeek = dayOfWeek(year, month, 1);
-  const firstMonday = 1 + ((8 - firstDayOfWeek) % 7);
-  return firstMonday + (nth - 1) * 7;
-};
-const vernalEquinoxDay = (year: number) =>
-  Math.floor(20.8431 + 0.242194 * (year - 1980)) -
-  Math.floor((year - 1980) / 4);
-const autumnalEquinoxDay = (year: number) =>
-  Math.floor(23.2488 + 0.242194 * (year - 1980)) -
-  Math.floor((year - 1980) / 4);
-export const addDays = (dateString: string, numberOfDays: number) => {
-  const [year, month, day] = dateString.split("-").map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day + numberOfDays));
-  return ymd(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate());
-};
-
-const holidayCache = new Map<number, Map<string, string>>();
-
-const holidaysOfYear = (year: number) => {
-  const holidays = new Map([
-    [ymd(year, 1, 1), "元日"],
-    [ymd(year, 1, nthMonday(year, 1, 2)), "成人の日"],
-    [ymd(year, 2, 11), "建国記念の日"],
-    [ymd(year, 2, 23), "天皇誕生日"],
-    [ymd(year, 3, vernalEquinoxDay(year)), "春分の日"],
-    [ymd(year, 4, 29), "昭和の日"],
-    [ymd(year, 5, 3), "憲法記念日"],
-    [ymd(year, 5, 4), "みどりの日"],
-    [ymd(year, 5, 5), "こどもの日"],
-    [ymd(year, 7, nthMonday(year, 7, 3)), "海の日"],
-    [ymd(year, 8, 11), "山の日"],
-    [ymd(year, 9, nthMonday(year, 9, 3)), "敬老の日"],
-    [ymd(year, 9, autumnalEquinoxDay(year)), "秋分の日"],
-    [ymd(year, 10, nthMonday(year, 10, 2)), "スポーツの日"],
-    [ymd(year, 11, 3), "文化の日"],
-    [ymd(year, 11, 23), "勤労感謝の日"],
-  ]);
-
-  for (const dateString of [...holidays.keys()]) {
-    const [holidayYear, month, day] = dateString.split("-").map(Number);
-    if (dayOfWeek(holidayYear, month, day) !== 0) continue;
-
-    let nextDate = addDays(dateString, 1);
-    while (holidays.has(nextDate)) {
-      nextDate = addDays(nextDate, 1);
-    }
-    holidays.set(nextDate, "振替休日");
-  }
-
-  for (const dateString of [...holidays.keys()]) {
-    const between = addDays(dateString, 1);
-    const after = addDays(dateString, 2);
-    if (holidays.has(between) || !holidays.has(after)) continue;
-
-    const [betweenYear, month, day] = between.split("-").map(Number);
-    if (dayOfWeek(betweenYear, month, day) !== 0) {
-      holidays.set(between, "国民の休日");
-    }
-  }
-
-  return holidays;
-};
-
-const getDayInfo = (dateString: string) => {
-  const [year, month, day] = dateString.split("-").map(Number);
-  const weekday = dayOfWeek(year, month, day);
-  if (!holidayCache.has(year)) {
-    holidayCache.set(year, holidaysOfYear(year));
-  }
-  const holidayName = holidayCache.get(year)?.get(dateString) ?? null;
-
-  return {
-    weekday,
-    isSaturday: weekday === 6,
-    isSunday: weekday === 0,
-    isPublicHoliday: holidayName !== null,
-    isWeekday: weekday >= 1 && weekday <= 5 && holidayName === null,
-  };
-};
-
-/** 曜日番号 → included_day_types のラベル（0=日曜） */
-const WEEKDAY_DAY_TYPES = [
-  "sunday",
-  "monday",
-  "tuesday",
-  "wednesday",
-  "thursday",
-  "friday",
-  "saturday",
-] as const;
-
-const dayTypeMatches = (dayType: string, dateString: string) => {
-  const dayInfo = getDayInfo(dateString);
-  switch (dayType) {
-    case "all":
-      return true;
-    case "weekday":
-      return dayInfo.isWeekday;
-    case "saturday":
-      return dayInfo.isSaturday;
-    case "sunday":
-      return dayInfo.isSunday;
-    case "public_holiday":
-      return dayInfo.isPublicHoliday;
-    // ★個別曜日。「毎週火曜定休」「毎週土曜こどもデー」を表すために必要。
-    // これが無いと定休日のカレンダーが一致せず、営業していない日に料金が出る。
-    // 祝日かどうかは問わない（定休日は祝日でも定休なのが普通）
-    case "monday":
-    case "tuesday":
-    case "wednesday":
-    case "thursday":
-    case "friday":
-      return WEEKDAY_DAY_TYPES[dayInfo.weekday] === dayType;
-    default:
-      // year_end_new_year / special / unknown は明示日付でのみ一致させる
-      return false;
-  }
-};
-
-export const calendarMatchesDate = (
-  calendar: LiftTicketCalendar | undefined,
-  dateString: string,
-) => {
-  if (!calendar) return false;
-  if (calendar.excluded_dates?.includes(dateString)) return false;
-  if (
-    calendar.excluded_date_ranges?.some(
-      range => range.start <= dateString && dateString <= range.end,
-    )
-  ) {
-    return false;
-  }
-  return (
-    calendar.included_dates?.includes(dateString) === true ||
-    calendar.included_date_ranges?.some(
-      range => range.start <= dateString && dateString <= range.end,
-    ) === true ||
-    calendar.included_day_types?.some(dayType =>
-      dayTypeMatches(dayType, dateString),
-    ) === true
-  );
-};
-
-export const periodContains = (
-  period: { start?: string | null; end?: string | null } | null | undefined,
-  dateString: string,
-) => {
-  if (!period) return true;
-  if (period.start && dateString < period.start) return false;
-  if (period.end && dateString > period.end) return false;
-  return true;
-};
-
-export const seasonContains = (data: LiftTicketData, dateString: string) =>
-  periodContains(
-    {
-      start: data.season.start_date,
-      end: data.season.end_date,
-    },
-    dateString,
-  );
-
-export const selectLiftTicketSeason = (
-  seasons: LiftTicketData[],
-  dateString: string,
-) => {
-  if (seasons.length === 0) return null;
-  if (!dateString) return seasons[0];
-  return seasons.find(season => seasonContains(season, dateString)) ?? null;
 };
 
 export const getDailyLiftTicketProducts = (data: LiftTicketData) =>
@@ -408,6 +215,7 @@ export const isPurchasableOn = (
     deadline?.deadline_date,
   ]
     .filter((date): date is string => Boolean(date))
+    // biome-ignore lint/complexity/useMathMinMax: ISO 日付文字列の最小値。Math.min は数値強制されて NaN になるため文字列比較の reduce を使う
     .reduce((earliest, date) => (date < earliest ? date : earliest));
   return firstPurchaseDate <= lastPurchaseDate;
 };
@@ -443,32 +251,6 @@ const hasUnconditionalStandardOffer = (
     offer =>
       offer.product_id === product.id && isUnconditionalStandardOffer(offer),
   );
-
-/**
- * その日が定休日・休業日なら、その根拠のカレンダーを返す。
- *
- * ★**営業していない日に料金を出してはいけない。** `hours_type: "closed"` は
- * 他の営業時間より優先する。「毎週火曜定休（12/30は営業）」は
- * `included_day_types: ["tuesday"]` ＋ `excluded_dates: ["2025-12-30"]`
- * で表されるので、
- * excluded_dates を持つ日は定休日に**一致しない**（例外的に営業する）。
- */
-export const findClosedCalendar = (
-  data: LiftTicketData,
-  dateString: string,
-) => {
-  const calendarById = new Map(
-    data.calendars.map(calendar => [calendar.id, calendar]),
-  );
-  for (const entry of data.operating_hours ?? []) {
-    if (entry.hours_type !== "closed") continue;
-    for (const calendarId of entry.calendar_ids ?? []) {
-      const calendar = calendarById.get(calendarId);
-      if (calendarMatchesDate(calendar, dateString)) return calendar;
-    }
-  }
-  return null;
-};
 
 const toMinutes = (time?: string | null) => {
   if (!time) return null;
@@ -1102,54 +884,6 @@ const getAutomaticSpecialProductIds = (
 };
 
 /**
- * 出典番号を引くための対応表。**URLごとに1番号**にする
- * （同じページのHTMLとスクリーンショットは同じ出典）。
- */
-export function buildReferences(data: LiftTicketData) {
-  const numberByUrl = new Map<string, number>();
-  const references: PriceReference[] = [];
-  for (const source of data.sources ?? []) {
-    const url = source.url;
-    if (!url || numberByUrl.has(url)) continue;
-    const number = references.length + 1;
-    numberByUrl.set(url, number);
-    references.push({ number, url, title: source.page_title ?? null });
-  }
-  const numberBySourceId = new Map<string, number>();
-  for (const source of data.sources ?? []) {
-    const number = source.url ? numberByUrl.get(source.url) : undefined;
-    if (number != null) numberBySourceId.set(source.id, number);
-  }
-  return { references, numberBySourceId };
-}
-
-/** offer の料金記載場所 → 出典番号ごとの引用（出典リンクのハイライト用） */
-export const sourceQuotesOf = (
-  offer: { source_quotes?: LiftTicketSourceQuote[] },
-  numberBySourceId: Map<string, number>,
-) => {
-  const quotes: Record<number, LiftTicketSourceQuote> = {};
-  for (const quote of offer.source_quotes ?? []) {
-    const number = numberBySourceId.get(quote.source_id);
-    if (number != null && quotes[number] == null) quotes[number] = quote;
-  }
-  return Object.keys(quotes).length > 0 ? quotes : undefined;
-};
-
-/** offer の根拠資料 → 出典番号（料金表と同じ番号を使う） */
-const sourceNumbersOf = (
-  offer: { source_refs?: string[] },
-  numberBySourceId: Map<string, number>,
-) =>
-  [
-    ...new Set(
-      (offer.source_refs ?? [])
-        .map(id => numberBySourceId.get(id))
-        .filter((number): number is number => number != null),
-    ),
-  ].sort((left, right) => left - right);
-
-/**
  * 「20才」「20歳」のような年齢名と、「2005年4月2日〜2006年4月1日生まれ」
  * のような年度生まれ条件が公式情報にそろっている割引を、年齢入力から適用する。
  *
@@ -1287,6 +1021,7 @@ export const lastPurchaseDateOf = (
     deadline?.deadline_date,
   ]
     .filter((date): date is string => Boolean(date))
+    // biome-ignore lint/complexity/useMathMinMax: ISO 日付文字列の最小値。Math.min は数値強制されて NaN になるため文字列比較の reduce を使う
     .reduce((earliest, date) => (date < earliest ? date : earliest));
   return last < visitDate ? last : null;
 };
@@ -2423,7 +2158,6 @@ export const calculateLiftTicket = (
     payableTotal: null,
     partyCount,
     conditionalOffers: [],
-    conditionalOfferNames: [],
     notes,
     references: [],
   });
@@ -2619,9 +2353,6 @@ export const calculateLiftTicket = (
     payableTotal: isComplete ? knownTicketTotal + feeTotal : null,
     partyCount,
     conditionalOffers,
-    conditionalOfferNames: Array.from(
-      new Set(conditionalOffers.map(offer => offer.offerName)),
-    ),
     notes,
     // 表示する行の根拠だけを載せる（引用していないページを並べても混乱する）
     references: references.filter(
@@ -2700,12 +2431,6 @@ const mergeDayAndNightResults = (
         groupLabel: `${offer.groupLabel}（ナイター）`,
       })),
     ],
-    conditionalOfferNames: Array.from(
-      new Set([
-        ...dayResult.conditionalOfferNames,
-        ...nightResult.conditionalOfferNames,
-      ]),
-    ),
     notes: Array.from(new Set([...dayResult.notes, ...nightResult.notes])),
     references,
   };
@@ -2781,27 +2506,6 @@ export const calculateDayPassResult = (
     );
   }
   return mergeDayAndNightResults(dayResult, nightResult);
-};
-
-export const formatLiftTicketPrice = (price: LiftTicketPrice | undefined) => {
-  const mode = priceModeOf(price);
-  if (mode === "free") return "無料";
-  if (["fixed", "derived_discount"].includes(mode) && price?.amount != null) {
-    return `¥${price.amount.toLocaleString("ja-JP")}`;
-  }
-  if (mode === "range" && price?.range) {
-    const minimum =
-      price.range.min == null
-        ? ""
-        : `¥${price.range.min.toLocaleString("ja-JP")}`;
-    const maximum =
-      price.range.max == null
-        ? ""
-        : `¥${price.range.max.toLocaleString("ja-JP")}`;
-    return `${minimum}〜${maximum}`;
-  }
-  if (mode === "live_dynamic") return "変動料金";
-  return "要確認";
 };
 
 /** 次の日の日付。日を追加するときの既定値に使う */
@@ -3411,6 +3115,19 @@ const resultSourceNumbersOf = (result: TicketCalculationResult) =>
       ...result.fees.flatMap(fee => fee.sourceNumbers),
     ]),
   ].sort((left, right) => left - right);
+
+/** 券の販売条件と費用計算を，1 日の時間帯ごとの候補に適用する． */
+export function calculateDurationOptions(
+  data: LiftTicketData,
+  input: LiftTicketSearchInput,
+  date: string,
+  duration: TicketDayDuration,
+): TicketDurationOptions {
+  return selectDurationOptions(data, input, date, duration, {
+    calculateLiftTicket,
+    durationCandidateProducts,
+  });
+}
 
 /**
  * 日ごとの計画からリフト券の合計を出す。

@@ -1,6 +1,5 @@
 "use client";
 
-import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { ExternalLinkComponent } from "@/shared/components/ExternalLink";
 import type { TrailMapLinks } from "../utils/trailMapLinks";
@@ -24,7 +23,7 @@ function TrailMapItem({ url }: { url: string }) {
       <iframe
         src={`${proxiedUrl(url)}#toolbar=0&navpanes=0&view=Fit`}
         title="ゲレンデマップ"
-        className="h-full w-full border-0 bg-white"
+        className="h-[400px] w-full border-0 bg-white"
       />
     );
   }
@@ -35,7 +34,7 @@ function TrailMapItem({ url }: { url: string }) {
       src={stage === "direct" ? url : proxiedUrl(url)}
       alt="ゲレンデマップ"
       onError={() => setStage(stage === "direct" ? "proxy" : "frame")}
-      className="mx-auto max-h-full w-auto max-w-full object-contain"
+      className="h-auto w-full"
     />
   );
 }
@@ -52,8 +51,8 @@ export function TrailMapPanel({
   className?: string;
 }) {
   return (
-    <div className={`flex h-full flex-col overflow-y-auto ${className ?? ""}`}>
-      <div className="min-h-0 flex-1 overflow-y-auto bg-slate-100">
+    <div className={`flex flex-col overflow-y-auto ${className ?? ""}`}>
+      <div className="bg-slate-100">
         {links.mapUrls.map(link => (
           <TrailMapItem key={link.url} url={link.url} />
         ))}
@@ -62,8 +61,7 @@ export function TrailMapPanel({
         {links.mapUrls[0] && (
           <ExternalLinkComponent
             href={links.mapUrls[0].url}
-            className="text-blue-700 underline underline-offset-2"
-            icon={<ExternalLink className="size-3.5" />}
+            className="underline underline-offset-2"
           >
             {isPdf(links.mapUrls[0].url)
               ? "マップPDFを開く"
@@ -73,8 +71,7 @@ export function TrailMapPanel({
         {links.mapPageUrls[0] && (
           <ExternalLinkComponent
             href={links.mapPageUrls[0].url}
-            className="text-blue-700 underline underline-offset-2"
-            icon={<ExternalLink className="size-3.5" />}
+            className="underline underline-offset-2"
           >
             掲載元を見る
           </ExternalLinkComponent>

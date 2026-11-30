@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { InternalDataApiScope } from "@/lib/internalDataApiScopes";
+import { httpProblem } from "@/server/httpProblem";
 import { authorizeInternalDataApiRequest } from "@/server/internalDataApiAuth";
 
 const NO_STORE_HEADERS = {
@@ -15,21 +15,15 @@ export const internalApiError = (
   status: number,
   code: string,
   message: string,
-) => internalApiJson({ error: { code, message } }, status);
+  details?: unknown,
+): Response =>
+  httpProblem(status, code, message, NO_STORE_HEADERS, { details });
 
 export const requireInternalApiRequest = (
   request: Request,
-  requiredScope: InternalDataApiScope,
 ): Response | null => {
-  const authorization = authorizeInternalDataApiRequest(request, requiredScope);
+  const authorization = authorizeInternalDataApiRequest(request);
   if (authorization.authorized) return null;
-  if (authorization.reason === "FORBIDDEN") {
-    return internalApiError(
-      403,
-      "FORBIDDEN",
-      "Token does not grant this scope",
-    );
-  }
   if (authorization.reason !== "UNAUTHORIZED") {
     return internalApiError(
       503,
@@ -37,21 +31,10 @@ export const requireInternalApiRequest = (
       "Internal data API is not configured",
     );
   }
-  return Response.json(
-    {
-      error: {
-        code: "UNAUTHORIZED",
-        message: "A valid Bearer token is required",
-      },
-    },
-    {
-      status: 401,
-      headers: {
-        ...NO_STORE_HEADERS,
-        "WWW-Authenticate": "Bearer",
-      },
-    },
-  );
+  return httpProblem(401, "UNAUTHORIZED", "A valid Bearer token is required", {
+    ...NO_STORE_HEADERS,
+    "WWW-Authenticate": "Bearer",
+  });
 };
 
 export const logInternalApiFailure = (message: string, error: unknown) => {

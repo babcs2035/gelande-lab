@@ -1,18 +1,27 @@
 "use client";
 
 import { type ReactNode, useEffect, useState } from "react";
-import { DistributionChart } from "@/features/resort-detail/components/DistributionChart";
-import { LiftStatusChart } from "@/features/resort-detail/components/LiftStatusChart";
+import { formatKm } from "@/features/resort-detail/components/DistributionChart";
+import {
+  DonutChart,
+  type DonutSegment,
+} from "@/features/resort-detail/components/DonutChart";
 import {
   buildLevelColumns,
   buildSlopeColumns,
   type CourseStatusFilter,
+  MUTED_LEVEL_COLORS,
 } from "@/features/resort-detail/utils/courseChartColumns";
 import { hasSourceUrl } from "@/features/resort-detail/utils/currentConditions";
 import {
   buildLiftChartRows,
   liftChartInputsFromFeatures,
 } from "@/features/resort-detail/utils/liftChartRows";
+import {
+  LIFT_TYPE_COLORS,
+  type LiftTypeLabel,
+} from "@/features/resort-detail/utils/liftTypes";
+import { mutedColor } from "@/features/resort-detail/utils/mutedColor";
 import { useBreakpointValue } from "@/hooks/use-breakpoint-value";
 import { getResortLabelName } from "@/lib/resortAliases";
 import { LoadingSpinner } from "@/shared/components/LoadingSpinner";
@@ -20,7 +29,8 @@ import { UnderlineTabs } from "@/shared/components/UnderlineTabs";
 import { COMPARE_CARD_GRID_CLASS } from "./constants";
 import type { Resort } from "./types";
 
-const maxOf = (values: number[]) => Math.max(0, ...values);
+const sumOf = (segments: DonutSegment[]) =>
+  segments.reduce((sum, segment) => sum + segment.value, 0);
 
 /**
  * 比較の「データ」タブ。詳細のコース・リフトタブと同じチャートを、
@@ -61,33 +71,42 @@ export function CompareDataTab({
       statusFilter && hasSourceUrl(map?.courses?.sourceUrls)
         ? statusFilter
         : null;
+    const filtered = filter !== null;
+    const levels = buildLevelColumns(courses, filter);
+    const slope = buildSlopeColumns(courses, filter);
+    const liftRows = buildLiftChartRows(
+      liftChartInputsFromFeatures(map?.lifts?.features ?? []),
+    );
+    // ドーナツのセグメント。色はゲレンデタブと揃える（難易度=減色、斜度=減彩、種別=固定パレット）
+    const levelSegments: DonutSegment[] = levels.map(column => ({
+      label: column.label,
+      value: filtered ? (column.openDistance ?? 0) : column.distance,
+      color: MUTED_LEVEL_COLORS[column.key] ?? column.color,
+    }));
+    const slopeSegments: DonutSegment[] = slope.columns.map(column => ({
+      label: column.label,
+      value: filtered ? (column.openDistance ?? 0) : column.distance,
+      color: mutedColor(column.color),
+    }));
+    const hasLiftDistance = liftRows.some(row => row.distance != null);
+    const liftSegments: DonutSegment[] = liftRows.map(row => ({
+      label: row.label,
+      value: hasLiftDistance ? (row.distance ?? 0) : row.summary.total,
+      color: LIFT_TYPE_COLORS[row.label as LiftTypeLabel] ?? "#6B7280",
+    }));
     return {
       resort,
       name: getResortLabelName(resort.id, resort.nameJa, resort.shortName),
       loading: !map,
-      filtered: filter !== null,
-      levels: buildLevelColumns(courses, filter),
-      slope: buildSlopeColumns(courses, filter),
-      liftRows: buildLiftChartRows(
-        liftChartInputsFromFeatures(map?.lifts?.features ?? []),
-      ),
-      liftUnavailable: !hasSourceUrl(map?.lifts?.sourceUrls),
+      filtered,
+      slopeOmitted: slope.omitted,
+      hasLiftDistance,
+      levelSegments,
+      slopeSegments,
+      liftSegments,
     };
   });
   type Item = (typeof items)[number];
-  const levelMax = maxOf(
-    items.flatMap(item => item.levels.map(column => column.distance)),
-  );
-  const slopeMax = maxOf(
-    items.flatMap(item => item.slope.columns.map(column => column.distance)),
-  );
-  const liftMax = maxOf(
-    items.flatMap(item =>
-      item.liftRows.map(row =>
-        Object.values(row.statusDistances).reduce((sum, v) => sum + v, 0),
-      ),
-    ),
-  );
 
   const sections: Array<{
     title: "難易度" | "斜度" | "リフト";
@@ -99,12 +118,12 @@ export function CompareDataTab({
       title: "難易度",
       course: true,
       render: item => (
-        <DistributionChart
+        <DonutChart
           title={item.name}
-          columns={item.levels}
-          filtered={item.filtered}
+          segments={item.levelSegments}
           emptyText="難易度データなし"
-          max={levelMax}
+          centerLabel={formatKm(sumOf(item.levelSegments))}
+          centerSublabel={item.filtered ? "営業中" : "km"}
         />
       ),
     },
@@ -112,37 +131,41 @@ export function CompareDataTab({
       title: "斜度",
       course: true,
       render: item => (
-        <DistributionChart
+        <DonutChart
           title={item.name}
           note={
-            item.slope.omitted > 0
-              ? `標高不明の${item.slope.omitted}区間を除く`
+            item.slopeOmitted > 0
+              ? `標高不明の${item.slopeOmitted}区間を除く`
               : undefined
           }
-          columns={item.slope.columns}
-          filtered={item.filtered}
+          segments={item.slopeSegments}
           emptyText="標高付きのコースデータがないため集計できません。"
-          max={slopeMax}
+          centerLabel={formatKm(sumOf(item.slopeSegments))}
+          centerSublabel={item.filtered ? "営業中" : "km"}
         />
       ),
     },
     {
       title: "リフト",
       course: false,
-      render: item =>
-        item.liftRows.length > 0 ? (
-          <LiftStatusChart
-            title={item.name}
-            rows={item.liftRows}
-            unavailable={item.liftUnavailable}
-            max={liftMax}
-          />
-        ) : (
-          <section className="space-y-1">
-            <h2 className="text-sm font-bold text-slate-900">{item.name}</h2>
-            <p className="text-sm text-slate-700">リフトデータなし</p>
-          </section>
-        ),
+      render: item => (
+        <DonutChart
+          title={item.name}
+          segments={item.liftSegments}
+          emptyText="リフトデータがありません"
+          centerLabel={
+            item.hasLiftDistance
+              ? formatKm(sumOf(item.liftSegments))
+              : String(sumOf(item.liftSegments))
+          }
+          centerSublabel={item.hasLiftDistance ? "km" : "本"}
+          formatValue={
+            item.hasLiftDistance
+              ? value => `${formatKm(value)}km`
+              : value => `${value}本`
+          }
+        />
+      ),
     },
   ];
 
@@ -164,9 +187,10 @@ export function CompareDataTab({
       )}
       {shown.map(section => (
         <section key={section.title} className="space-y-2">
-          {/* 見出しの帯。項目名と、効く項目には「営業中のみ」を同じ行に置く */}
-          <div className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1 rounded-md border-l-4 border-l-blue-500 bg-blue-50 px-2.5 py-1">
-            <h2 className="text-base font-bold text-blue-900">
+          {/* 見出し行。項目名と、効く項目には「営業中のみ」を同じ行に置く
+              （装飾の帯は使わず、ゲレンデタブの見出しと同じプレーンな形に統一） */}
+          <div className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1">
+            <h2 className="text-base font-semibold text-slate-900 font-heading">
               {section.title}
             </h2>
             {section.course && courseStatusControl}
@@ -179,7 +203,7 @@ export function CompareDataTab({
               >
                 {item.loading ? (
                   <div className="space-y-1">
-                    <p className="text-sm font-bold text-slate-900">
+                    <p className="text-sm leading-tight font-bold break-words text-gray-900 font-heading">
                       {item.name}
                     </p>
                     <div className="relative min-h-36 rounded bg-gray-50">

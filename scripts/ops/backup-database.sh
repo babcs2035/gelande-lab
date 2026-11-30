@@ -1,25 +1,37 @@
 #!/usr/bin/env bash
+# Export the existing PostgreSQL database to a private custom-format dump.
 set -euo pipefail
-source "$(dirname "$0")/common.sh"
-initialize_operations
-work=''
-owns_lock=false
+umask 077
+
+usage() {
+  printf 'Usage: bash scripts/ops/backup-database.sh /absolute/path/unique.dump\n' >&2
+  exit 2
+}
+
+[[ $# -eq 1 && "$1" == /* && "$1" != / ]] || usage
+destination="$1"
+directory="$(dirname -- "$destination")"
+filename="$(basename -- "$destination")"
+[[ -d "$directory" && ! -L "$directory" && "$filename" != . && "$filename" != .. ]] \
+  || { printf 'Backup destination directory must exist and must not be a symlink.\n' >&2; exit 1; }
+[[ ! -e "$destination" && ! -L "$destination" ]] \
+  || { printf 'Backup destination already exists.\n' >&2; exit 1; }
+
+container="${RUSUTSU_DB_CONTAINER:-rusutsu-db}"
+temporary="$(mktemp -- "$directory/.${filename}.incomplete.XXXXXXXX")"
 cleanup() {
-  if [[ -n "$work" ]]; then rm -rf -- "$work"; fi
-  if [[ "$owns_lock" == true ]]; then release_operations; fi
+  rm -f -- "$temporary"
 }
 trap cleanup EXIT
-if [[ "${1:-}" != --operation-lock-held ]]; then
-  lock_operations
-  owns_lock=true
-  load_runtime_environment
-fi
-work="$(mktemp -d "$BACKUP_DIR/.incomplete-XXXXXXXX")"
-backup_id="rusutsu-db-$(date -u +%Y%m%dT%H%M%SZ)-${work##*-}"
-docker exec "$OPS_DB_CONTAINER" sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom' \
-  > "$work/database.dump"
-test -s "$work/database.dump" || ops_die 'PostgreSQL backup was empty.'
-docker exec -i "$OPS_DB_CONTAINER" pg_restore --list < "$work/database.dump" > "$work/archive.list"
-test -s "$work/archive.list" || ops_die 'PostgreSQL archive validation failed.'
-ops_node local-backup.mjs finalize "${work##*/}" "$backup_id"
-printf 'Verified VPS-local database backup: %s\n' "$backup_id"
+
+docker exec "$container" sh -c \
+  'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom' > "$temporary"
+[[ -s "$temporary" ]] || { printf 'PostgreSQL dump is empty.\n' >&2; exit 1; }
+chmod 600 "$temporary"
+
+# A hard link publishes the fully written file atomically and fails if another
+# process created the destination after the earlier existence check.
+ln -T -- "$temporary" "$destination"
+rm -- "$temporary"
+trap - EXIT
+printf 'PostgreSQL custom-format backup written to %s\n' "$destination"

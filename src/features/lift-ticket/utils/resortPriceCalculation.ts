@@ -1,7 +1,7 @@
 import type { LiftTicketData, LiftTicketSearchInput } from "../types";
 import {
+  ageRequiredGroupIdsOf,
   calculateLiftTicketPlan,
-  selectLiftTicketSeason,
 } from "./calculateLiftTicket";
 import {
   buildPlanTiers,
@@ -15,6 +15,7 @@ import {
 } from "./purchaseTiers";
 import { calculateRentalPlan } from "./rental";
 import { calculateRentalBundle } from "./rentalBundle";
+import { selectLiftTicketSeason } from "./ticketCalendar";
 
 export type ResortPriceTiers = {
   data: LiftTicketData;
@@ -51,6 +52,40 @@ export const calculateResortPriceTiers = (
   return { data, tierInputs, tiers: buildPlanTiers(data, tierInputs) };
 };
 
+/** 詳細・比較で描画する結果と，詳細からの訂正に必要な計算根拠を作る． */
+export function calculateTicketPlanDisplay(
+  seasons: LiftTicketData[],
+  input: LiftTicketSearchInput,
+  includeReport: boolean,
+) {
+  const calculated = calculateResortPriceTiers(seasons, input);
+  if (!calculated) return null;
+  const { data, tiers, tierInputs } = calculated;
+  const cheapest = tierInputs.find(tier => tier.key === tiers[0]?.key);
+  return {
+    tiers,
+    ageRequiredGroupIds: cheapest ? ageRequiredGroupIdsOf(cheapest.plan) : [],
+    report:
+      includeReport && cheapest
+        ? {
+            resortId: data.resort.id,
+            context: {
+              plan: cheapest.plan,
+              rental: cheapest.rental,
+              bundle: cheapest.bundle,
+              seasonId: data.season.id,
+              schemaVersion: data.schema_version,
+              offers: data.offers,
+              calendars: data.calendars,
+              fees: data.fees,
+            },
+          }
+        : null,
+  };
+}
+
+export type TicketPlanDisplay = ReturnType<typeof calculateTicketPlanDisplay>;
+
 /** 一覧・比較に出す1行の料金。詳細の一番安い段階の見出し金額と同じもの */
 export type ResortPriceSummary =
   | { kind: "price"; total: number; rentalMissing: boolean }
@@ -86,7 +121,13 @@ export const summarizeResortPrice = (
       return { kind: "unknown" };
     }
     return { kind: "partial" };
-  } catch {
+  } catch (error) {
+    // 業務上の欠測（unknown）と区別して計算バグを検知できるようにログへ出す。
+    // 表示は欠測のまま維持し、一覧・詳細の挙動を変えない。
+    console.error(
+      "summarizeResortPrice: unexpected calculation error, treating as unknown",
+      { name: error instanceof Error ? error.name : "UnknownError" },
+    );
     return { kind: "unknown" };
   }
 };

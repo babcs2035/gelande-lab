@@ -35,6 +35,7 @@ import type {
   ElevationProfileMapPoint,
   JapanResortMapProps,
   MapTileVariant,
+  MapViewRestoreRequest,
   SelectedMapFeature,
 } from "@/features/map/types";
 import {
@@ -56,6 +57,7 @@ import { cn } from "@/lib/utils";
 import { AnimatedPanel } from "@/shared/components/AnimatedPanel";
 import { CopyResortNameButton } from "@/shared/components/CopyResortNameButton";
 import { FormerResortNames } from "@/shared/components/FormerResortNames";
+import { PanelCloseButton } from "@/shared/components/PanelCloseButton";
 import { RubyText } from "@/shared/components/RubyText";
 import type {
   ResortFormerName,
@@ -84,7 +86,6 @@ import { SearchConditionBar } from "../components/SearchConditionBar";
 import { SkiResortCompareView } from "../components/SkiResortCompareView";
 import { useListLiftTicketResults } from "../hooks/useListLiftTicketResults";
 import { useResortSort } from "../hooks/useResortSort";
-import type { MapViewRestoreRequest } from "../types";
 
 // スマホの検索欄の下に置く条件チップの行（h-8 + pb-2）
 const MOBILE_CONDITION_BAR_HEIGHT = "2.5rem";
@@ -759,30 +760,37 @@ export const HomeLayout = ({
             )}
         </div>
 
-        <DesktopSearchPanel
-          showAccount={!selectedResortId && !isCompareOpen}
-          filters={filters}
-          resorts={initialResorts}
-          filteredResorts={sortedResorts}
-          sortControls={sortControls}
-          selectedCompareIdSet={selectedCompareIdSet}
-          liftTicketResults={liftTicketResults}
-          priceLabel={priceLabel}
-          floatingActions={
-            <FloatingActions
-              className="absolute inset-x-0 bottom-0 z-10"
-              left={compareTray}
-            />
-          }
-          onFilterChange={onFilterChange}
-          onKeyboardInputBlur={onFilterKeyboardInputBlur}
-          onKeyboardInputFocus={onFilterKeyboardInputFocus}
-          onCompareFavorites={onCompareFavorites}
-          onSearch={onSearch}
-          onSelectResort={onSelectResort}
-          onToggleCompare={onToggleCompare}
-          onHoverResortChange={onSetHoveredResortId}
-        />
+        {/*
+          スキー場選択中は右側を詳細パネルが占有するため、リスト（検索パネル）は
+          非表示にして「複数の右メニューが同時に存在する」状態を防ぐ。
+          詳細を閉じるとリストが元に戻る（状態は保持される）。
+        */}
+        {!selectedResortId && (
+          <DesktopSearchPanel
+            showAccount={!isCompareOpen}
+            filters={filters}
+            resorts={initialResorts}
+            filteredResorts={sortedResorts}
+            sortControls={sortControls}
+            selectedCompareIdSet={selectedCompareIdSet}
+            liftTicketResults={liftTicketResults}
+            priceLabel={priceLabel}
+            floatingActions={
+              <FloatingActions
+                className="absolute inset-x-0 bottom-0 z-10"
+                left={compareTray}
+              />
+            }
+            onFilterChange={onFilterChange}
+            onKeyboardInputBlur={onFilterKeyboardInputBlur}
+            onKeyboardInputFocus={onFilterKeyboardInputFocus}
+            onCompareFavorites={onCompareFavorites}
+            onSearch={onSearch}
+            onSelectResort={onSelectResort}
+            onToggleCompare={onToggleCompare}
+            onHoverResortChange={onSetHoveredResortId}
+          />
+        )}
 
         <AnimatedPanel
           visible={Boolean(
@@ -897,7 +905,7 @@ const MobileSearchHeader = ({
     <div className="relative h-12 min-w-0 overflow-hidden rounded-full border border-gray-200 bg-white shadow-[0_10px_30px_rgba(15,23,42,0.12)]">
       <Search
         size={18}
-        className="pointer-events-none absolute top-1/2 left-[14px] -translate-y-1/2 text-gray-500"
+        className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground"
       />
       <Input
         aria-label="スキー場を検索"
@@ -905,12 +913,12 @@ const MobileSearchHeader = ({
         name="keyword"
         enterKeyHint="search"
         autoComplete="off"
-        placeholder="スキー場を検索"
+        placeholder="名前で検索"
         value={keyword}
         // 16px 未満だと iOS が入力時に画面を拡大する
         className={cn(
-          "h-12 w-full rounded-full border-0 bg-transparent pl-10 text-base font-medium text-gray-800 shadow-none focus-visible:ring-0",
-          keyword ? "pr-11" : "pr-3",
+          "h-12 w-full rounded-full border-0 bg-transparent pl-8 text-base font-medium text-foreground shadow-none focus-visible:ring-0",
+          keyword ? "pr-11" : "pr-2",
         )}
         onChange={event => onKeywordChange(event.target.value)}
       />
@@ -967,9 +975,9 @@ const MobileContextHeader = ({
         ボタンを縦に積むとヘッダーが2段分の高さになり、地図が下に押し出される。
         「＋比較」は画面の右下に浮かせて出す。
       */}
-      <div className="flex items-center gap-1.5 px-3 pt-1 pb-1.5">
+      <div className="flex items-center gap-2 px-3 py-2">
         <div className="min-w-0 flex-1">
-          <h2 className="truncate-2 text-gray-900 text-base leading-tight font-bold font-[var(--font-heading)]">
+          <h2 className="truncate-2 font-heading text-base font-bold leading-snug text-foreground">
             <RubyText segments={detailNameRuby} fallback={detailTitle} />
             {/* 名前のすぐ後ろに置く。行ボックスを広げないよう行送りより小さくする */}
             <CopyResortNameButton
@@ -978,11 +986,11 @@ const MobileContextHeader = ({
             />
           </h2>
           {detailFormerNames.length > 0 && (
-            <p className="truncate text-[11px] leading-snug text-gray-500">
+            <p className="mt-0.5 truncate text-xs leading-snug text-muted-foreground">
               旧称: <FormerResortNames names={detailFormerNames} />
             </p>
           )}
-          <p className="flex items-center gap-1.5 text-gray-600 text-xs font-semibold leading-snug">
+          <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium leading-snug text-muted-foreground">
             {/* 県・市町村のどちらかが未取得のときに区切り文字だけが残らないようにする */}
             {detailLocation && (
               <span className="truncate">{detailLocation}</span>
@@ -995,19 +1003,11 @@ const MobileContextHeader = ({
             />
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-2">
           {detailResortId && actions.favorite && (
             <FavoriteButton resortId={detailResortId} name={detailTitle} />
           )}
-          <Button
-            type="button"
-            aria-label="詳細を閉じる"
-            variant="ghost"
-            onClick={onCloseDetail}
-            className="flex h-8 w-8 min-w-8 shrink-0 items-center justify-center rounded-full border border-gray-200 p-0 text-gray-500 hover:bg-gray-50 hover:text-gray-900"
-          >
-            <X size={18} strokeWidth={2.5} />
-          </Button>
+          <PanelCloseButton label="詳細を閉じる" onClose={onCloseDetail} />
         </div>
       </div>
     </div>

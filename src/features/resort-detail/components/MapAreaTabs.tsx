@@ -16,7 +16,7 @@ export function MapAreaTabs<TTab extends string>({
     <div
       role="tablist"
       aria-label="地図の表示切り替え"
-      className="inline-flex gap-0.5 rounded-full border border-slate-200 bg-white/90 p-0.5 shadow-sm backdrop-blur-sm"
+      className="inline-flex gap-0.5 rounded-full bg-white/90 p-0.5 ring-1 ring-border backdrop-blur-sm"
     >
       {tabs.map(tab => {
         const isActive = tab === activeTab;
@@ -27,7 +27,7 @@ export function MapAreaTabs<TTab extends string>({
             role="tab"
             aria-selected={isActive}
             onClick={() => onTabChange(tab)}
-            className={`min-h-7 rounded-full px-1.5 text-xs min-[375px]:px-2 min-[375px]:text-[13px] font-semibold whitespace-nowrap transition-colors ${
+            className={`min-h-7 rounded-full px-1.5 text-xs min-[375px]:px-2 min-[375px]:text-xs font-semibold whitespace-nowrap transition-colors ${
               isActive
                 ? "bg-blue-600 text-white"
                 : "text-slate-600 hover:bg-slate-100"

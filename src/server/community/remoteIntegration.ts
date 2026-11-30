@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { Client } from "pg";
 import sharp from "sharp";
+import { readTestDatabaseUrl } from "../../../scripts/testDatabase";
 import { COMMUNITY_API_PATH } from "./remoteContract";
 
 type Runtime = {
@@ -32,24 +33,21 @@ export async function verifyRemoteCommunity(
   testDatabase: string,
   ids: { resortId: string; owner: string; other: string; admin: string },
 ) {
+  assert.equal(testDatabase, readTestDatabaseUrl());
   const localUrl = new URL(testDatabase);
-  assert.equal(localUrl.hostname, "127.0.0.1");
-  assert.equal(localUrl.port, "55501");
-  assert.equal(localUrl.pathname, "/postgres");
   const databaseName = `community_remote_${process.pid}`;
   const admin = new Client({ connectionString: localUrl.href });
   await admin.connect();
-  await admin.query(`CREATE DATABASE "${databaseName}"`);
+  await admin.query(`CREATE SCHEMA "${databaseName}"`);
   const canonicalUrl = new URL(localUrl);
-  canonicalUrl.pathname = `/${databaseName}`;
-  const remote = new Client({ connectionString: canonicalUrl.href });
+  canonicalUrl.searchParams.set("schema", databaseName);
+  const remote = new Client({
+    connectionString: canonicalUrl.href,
+    options: `-c search_path=${databaseName}`,
+  });
   const savedEnv = {
-    DATA_API_BASE_URL: process.env.DATA_API_BASE_URL,
-    INTERNAL_DATA_API_ADMIN_TOKEN: process.env.INTERNAL_DATA_API_ADMIN_TOKEN,
-    INTERNAL_DATA_API_CRAWLER_TOKEN:
-      process.env.INTERNAL_DATA_API_CRAWLER_TOKEN,
-    INTERNAL_DATA_API_DIAGNOSTICS_TOKEN:
-      process.env.INTERNAL_DATA_API_DIAGNOSTICS_TOKEN,
+    API_BASE_URL: process.env.API_BASE_URL,
+    API_BEARER_TOKEN: process.env.API_BEARER_TOKEN,
   };
   let child: ReturnType<typeof spawn> | undefined;
   try {
@@ -63,7 +61,7 @@ export async function verifyRemoteCommunity(
         env: {
           ...process.env,
           DATABASE_URL: canonicalUrl.href,
-          DATA_API_BASE_URL: "",
+          API_BASE_URL: "",
         },
         encoding: "utf8",
       },
@@ -135,10 +133,8 @@ export async function verifyRemoteCommunity(
       env: {
         ...process.env,
         DATABASE_URL: canonicalUrl.href,
-        DATA_API_BASE_URL: "",
-        INTERNAL_DATA_API_ADMIN_TOKEN: "community-test-admin-token",
-        INTERNAL_DATA_API_CRAWLER_TOKEN: "community-test-crawler-token",
-        INTERNAL_DATA_API_DIAGNOSTICS_TOKEN: "community-test-diagnostics-token",
+        API_BASE_URL: "",
+        API_BEARER_TOKEN: "community-test-api-token",
         COMMUNITY_MODERATION_TOKEN: "community-test-moderation-token",
         DISABLE_EDIT_REQUEST_JOBS: "true",
       },
@@ -161,7 +157,7 @@ export async function verifyRemoteCommunity(
       });
     });
     const endpoint = `http://127.0.0.1:${port}/rusutsu${COMMUNITY_API_PATH}`;
-    const token = "community-test-admin-token";
+    const token = "community-test-api-token";
     const request = (
       command: unknown,
       googleAccountId: string | null,
@@ -187,25 +183,17 @@ export async function verifyRemoteCommunity(
         .status,
       401,
     );
+    // 単一 token は信頼サーバー処理の共通資格情報であり，token 別の制限は廃止した
+    // （R13）。有効な本人アカウントでの private 操作は許可される。
     assert.equal(
       (
         await request(
           validPrivateCommand,
           accountId(ids.owner),
-          "community-test-crawler-token",
+          "community-test-api-token",
         )
       ).status,
-      403,
-    );
-    assert.equal(
-      (
-        await request(
-          validPrivateCommand,
-          accountId(ids.owner),
-          "community-test-diagnostics-token",
-        )
-      ).status,
-      403,
+      200,
     );
     assert.equal((await request(validPrivateCommand, null)).status, 401);
     assert.equal(
@@ -533,8 +521,8 @@ export async function verifyRemoteCommunity(
     assert.ok(notificationData.unreadCount >= 2);
 
     const remoteBase = `http://127.0.0.1:${port}/rusutsu`;
-    process.env.DATA_API_BASE_URL = remoteBase;
-    process.env.INTERNAL_DATA_API_ADMIN_TOKEN = token;
+    process.env.API_BASE_URL = remoteBase;
+    process.env.API_BEARER_TOKEN = token;
     const actionAccount = (await api.runtime.run(
       { session: { user: { id: ids.owner } }, cookies: new Map() },
       () => api.getCommunityAccount(),
@@ -586,8 +574,8 @@ export async function verifyRemoteCommunity(
       await api.prisma.communityReaction.count({ where: { postId } }),
       0,
     );
-    process.env.DATA_API_BASE_URL = "http://127.0.0.1:1/rusutsu";
-    process.env.INTERNAL_DATA_API_ADMIN_TOKEN = token;
+    process.env.API_BASE_URL = "http://127.0.0.1:1/rusutsu";
+    process.env.API_BEARER_TOKEN = token;
     const localPublishInput = {
       resortId: ids.resortId,
       idempotencyKey: crypto.randomUUID(),
@@ -613,7 +601,7 @@ export async function verifyRemoteCommunity(
     }
     await remote.end().catch(() => {});
     await admin
-      .query(`DROP DATABASE IF EXISTS "${databaseName}" WITH (FORCE)`)
+      .query(`DROP SCHEMA IF EXISTS "${databaseName}" CASCADE`)
       .catch(() => {});
     await admin.end();
     await api.prisma.account.deleteMany({
@@ -626,19 +614,12 @@ export async function verifyRemoteCommunity(
         },
       },
     });
-    if (savedEnv.DATA_API_BASE_URL === undefined)
-      delete process.env.DATA_API_BASE_URL;
-    else process.env.DATA_API_BASE_URL = savedEnv.DATA_API_BASE_URL;
+    if (savedEnv.API_BASE_URL === undefined) delete process.env.API_BASE_URL;
+    else process.env.API_BASE_URL = savedEnv.API_BASE_URL;
     for (const [key, value] of [
-      ["INTERNAL_DATA_API_ADMIN_TOKEN", savedEnv.INTERNAL_DATA_API_ADMIN_TOKEN],
-      [
-        "INTERNAL_DATA_API_CRAWLER_TOKEN",
-        savedEnv.INTERNAL_DATA_API_CRAWLER_TOKEN,
-      ],
-      [
-        "INTERNAL_DATA_API_DIAGNOSTICS_TOKEN",
-        savedEnv.INTERNAL_DATA_API_DIAGNOSTICS_TOKEN,
-      ],
+      ["API_BEARER_TOKEN", savedEnv.API_BEARER_TOKEN],
+      ["API_BEARER_TOKEN", savedEnv.API_BEARER_TOKEN],
+      ["API_BEARER_TOKEN", savedEnv.API_BEARER_TOKEN],
     ] as const) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;

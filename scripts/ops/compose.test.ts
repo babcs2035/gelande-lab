@@ -12,10 +12,9 @@ const required = {
   POSTGRES_PASSWORD: "test-db-password",
   PRODUCTION_DATABASE_URL: "postgresql://test:test-db-password@db:5432/test",
   POSTGRES_VOLUME: "already-existing-data",
-  DATA_API_BASE_URL: "https://example.test/rusutsu",
-  INTERNAL_DATA_API_ADMIN_TOKEN: "a".repeat(64),
-  INTERNAL_DATA_API_CRAWLER_TOKEN: "b".repeat(64),
-  INTERNAL_DATA_API_DIAGNOSTICS_TOKEN: "c".repeat(64),
+  RUSUTSU_MAP_SW_OVERRIDE: "/private/state/map-sw.js",
+  API_BASE_URL: "https://example.test/rusutsu",
+  API_BEARER_TOKEN: "a".repeat(64),
 };
 
 function config(env: Partial<NodeJS.ProcessEnv>, json = false) {
@@ -37,21 +36,17 @@ function config(env: Partial<NodeJS.ProcessEnv>, json = false) {
 }
 
 test("production Compose isolates tokens and waits for DB/API health", {
-  skip: !available,
+  skip: !available && process.env.CI !== "true",
 }, () => {
   const result = config({ CRAWL_LATEST_CRON: "" }, true);
   assert.equal(result.status, 0, result.stderr);
   const compose = JSON.parse(result.stdout);
   const { app, "crawl-latest-scheduler": worker } = compose.services;
-  assert.equal(app.environment.DATA_API_BASE_URL, undefined);
+  assert.equal(app.environment.API_BASE_URL, undefined);
   assert.equal(compose.volumes.postgres_data.external, true);
   assert.equal(compose.volumes.postgres_data.name, "already-existing-data");
   assert.equal(worker.environment.DATABASE_URL, undefined);
-  assert.equal(worker.environment.INTERNAL_DATA_API_ADMIN_TOKEN, undefined);
-  assert.equal(
-    worker.environment.INTERNAL_DATA_API_DIAGNOSTICS_TOKEN,
-    undefined,
-  );
+  assert.equal(worker.environment.API_BEARER_TOKEN, required.API_BEARER_TOKEN);
   assert.equal(worker.depends_on.app.condition, "service_healthy");
   assert.equal(worker.environment.CRAWL_LATEST_CRON, "0 14 * * *");
   assert.equal(worker.environment.TZ, "Asia/Tokyo");
@@ -67,6 +62,20 @@ test("production Compose isolates tokens and waits for DB/API health", {
   assert.equal(app.environment.SHARE_IMAGE_CACHE_ROOT, "/app/var/share-images");
   assert.ok(
     app.volumes.some(
+      (volume: {
+        source: string;
+        target: string;
+        read_only: boolean;
+        bind?: { create_host_path: boolean };
+      }) =>
+        volume.source === "/private/state/map-sw.js" &&
+        volume.target === "/app/public/map-sw.js" &&
+        volume.read_only &&
+        volume.bind?.create_host_path === false,
+    ),
+  );
+  assert.ok(
+    app.volumes.some(
       (volume: { source: string; target: string }) =>
         volume.source === "share_images" &&
         volume.target === "/app/var/share-images",
@@ -76,14 +85,14 @@ test("production Compose isolates tokens and waits for DB/API health", {
 
 for (const key of Object.keys(required)) {
   test(`production Compose rejects missing ${key}`, {
-    skip: !available,
+    skip: !available && process.env.CI !== "true",
   }, () => {
     assert.notEqual(config({ [key]: "" }).status, 0);
   });
 }
 
 test("Compose serializes literal dollars without substituting their contents", {
-  skip: !available,
+  skip: !available && process.env.CI !== "true",
 }, () => {
   // biome-ignore lint/suspicious/noTemplateCurlyInString: Verify literal Compose interpolation characters in credentials.
   const secret = "literal-$UNSET-${UNSET}-$$-quotes'\"-backslash\\";

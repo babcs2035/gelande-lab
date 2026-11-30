@@ -1,10 +1,9 @@
 import "server-only";
 
-import type { Weather, YukiMagi } from "@prisma/client";
+import type { YukiMagi } from "@prisma/client";
 import { z } from "zod";
 import {
   fetchInternalDataApi,
-  InternalDataApiError,
   usesRemoteDataApi,
 } from "@/lib/internalDataApiClient";
 import { currentEditCapture } from "@/server/edit-requests/capture";
@@ -28,15 +27,11 @@ import {
 } from "@/server/ski-resorts/mergeContract";
 import { publicSkiResortSchema } from "@/server/ski-resorts/publicProjection";
 import {
-  type FullSkiResortRecord,
   findAdminSkiResortsDirect,
   findExistingSkiResortIdsDirect,
   findSkiResortByIdDirect,
   findSkiResortNamesDirect,
-  findSkiResortsDirect,
-  findSkiResortsForEditorDirect,
   findSkiResortsForMapDirect,
-  findSkiResortWeatherDirect,
   findYukiMagiListDirect,
   mergeAdminSkiResortsDirect,
   type SkiResortDetailRecord,
@@ -52,14 +47,11 @@ export async function mergeAdminSkiResorts(
 ): Promise<ResortMergeResult> {
   const request = resortMergeRequestSchema.parse(rawRequest);
   if (!usesRemoteDataApi()) return mergeAdminSkiResortsDirect(request);
-  const response = await fetchInternalDataApi(
-    "/api/internal/v1/ski-resorts/merge",
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(request),
-    },
-  );
+  const response = await fetchInternalDataApi("/api/admin/resorts/merges", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });
   return resortMergeResultSchema.parse(await response.json());
 }
 
@@ -68,14 +60,11 @@ export async function unlinkAdminSkiResorts(
 ): Promise<ResortUnlinkResult> {
   const request = resortUnlinkRequestSchema.parse(rawRequest);
   if (!usesRemoteDataApi()) return unlinkAdminSkiResortsDirect(request);
-  const response = await fetchInternalDataApi(
-    "/api/internal/v1/ski-resorts/unlink",
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(request),
-    },
-  );
+  const response = await fetchInternalDataApi("/api/admin/resorts/unlinks", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });
   return resortUnlinkResultSchema.parse(await response.json());
 }
 
@@ -106,57 +95,18 @@ const asDate = (value: unknown): Date => {
   return date;
 };
 
-const reviveWeather = (weather: Weather): Weather => ({
-  ...weather,
-  date: asDate(weather.date),
-  createdAt: asDate(weather.createdAt),
-});
-
-export async function readSkiResorts(): Promise<FullSkiResortRecord[]> {
-  if (!usesRemoteDataApi()) return findSkiResortsDirect();
-  const response = await fetchInternalDataApi(
-    "/api/internal/v1/ski-resorts?view=full",
-  );
-  const resorts = await parseEnvelope<FullSkiResortRecord[]>(
-    response,
-    "resorts",
-  );
-  return z.array(publicSkiResortSchema).parse(resorts);
-}
-
 export async function readSkiResortsForMap(): Promise<SkiResortMapRecord[]> {
   if (!usesRemoteDataApi()) return findSkiResortsForMapDirect();
-  const response = await fetchInternalDataApi(
-    "/api/internal/v1/ski-resorts?view=map",
-  );
+  const response = await fetchInternalDataApi("/api/admin/resorts?view=map");
   return parseEnvelope<SkiResortMapRecord[]>(response, "resorts");
 }
-
-/** コース・リフト編集用。公開中のスキー場（完全統合は結合先）を返す。 */
-export async function readSkiResortsForEditor(): Promise<SkiResortMapRecord[]> {
-  if (!usesRemoteDataApi()) return findSkiResortsForEditorDirect();
-  try {
-    const response = await fetchInternalDataApi(
-      "/api/internal/v1/ski-resorts?view=editor",
-    );
-    return parseEnvelope<SkiResortMapRecord[]>(response, "resorts");
-  } catch (error) {
-    // editor に未対応のデータAPIでは、地図用の一覧と同じ。
-    if (!isUnsupportedViewError(error)) throw error;
-    return readSkiResortsForMap();
-  }
-}
-
-/** Webとデータ APIを別々にデプロイしたとき、旧APIは新しい view を 400 で返す。 */
-const isUnsupportedViewError = (error: unknown) =>
-  error instanceof InternalDataApiError && error.status === 400;
 
 export async function readSkiResortById(
   id: string,
 ): Promise<SkiResortDetailRecord | null> {
   if (!usesRemoteDataApi()) return findSkiResortByIdDirect(id);
   const response = await fetchInternalDataApi(
-    `/api/internal/v1/ski-resorts/${encodeURIComponent(id)}?view=detail`,
+    `/api/admin/resorts/${encodeURIComponent(id)}?view=detail`,
   );
   const resort = await parseEnvelope<SkiResortDetailRecord | null>(
     response,
@@ -165,18 +115,9 @@ export async function readSkiResortById(
   return publicSkiResortSchema.nullable().parse(resort);
 }
 
-export async function readSkiResortWeather(id: string): Promise<Weather[]> {
-  if (!usesRemoteDataApi()) return findSkiResortWeatherDirect(id);
-  const response = await fetchInternalDataApi(
-    `/api/internal/v1/ski-resorts/${encodeURIComponent(id)}?view=weather`,
-  );
-  const weather = await parseEnvelope<Weather[]>(response, "weather");
-  return weather.map(reviveWeather);
-}
-
 export async function readYukiMagiList(): Promise<YukiMagi[]> {
   if (!usesRemoteDataApi()) return findYukiMagiListDirect();
-  const response = await fetchInternalDataApi("/api/internal/v1/yuki-magi");
+  const response = await fetchInternalDataApi("/api/admin/yukimaji");
   const entries = await parseEnvelope<YukiMagi[]>(response, "entries");
   return entries.map(entry => ({
     ...entry,
@@ -191,7 +132,7 @@ export async function readSkiResortNames(
   const search = new URLSearchParams({ view: "names" });
   if (ids) search.set("ids", ids.join(","));
   const response = await fetchInternalDataApi(
-    `/api/internal/v1/ski-resorts?${search.toString()}`,
+    `/api/admin/resorts?${search.toString()}`,
   );
   return parseEnvelope<ResortName[]>(response, "resorts");
 }
@@ -203,7 +144,7 @@ export async function readExistingSkiResortIds(
   if (!usesRemoteDataApi()) return findExistingSkiResortIdsDirect(ids);
   const search = new URLSearchParams({ view: "ids", ids: ids.join(",") });
   const response = await fetchInternalDataApi(
-    `/api/internal/v1/ski-resorts?${search.toString()}`,
+    `/api/admin/resorts?${search.toString()}`,
   );
   return parseEnvelope<string[]>(response, "ids");
 }
@@ -211,9 +152,7 @@ export async function readExistingSkiResortIds(
 /** 管理画面用。公開停止中のスキー場も含めて返す。 */
 export async function readAdminSkiResorts(): Promise<AdminSkiResortRecord[]> {
   if (!usesRemoteDataApi()) return findAdminSkiResortsDirect();
-  const response = await fetchInternalDataApi(
-    "/api/internal/v1/ski-resorts?view=admin",
-  );
+  const response = await fetchInternalDataApi("/api/admin/resorts?view=admin");
   const resorts = await parseEnvelope<unknown>(response, "resorts");
   return z.array(adminSkiResortRecordSchema).parse(resorts);
 }
@@ -244,7 +183,7 @@ export async function updateAdminSkiResort(
   }
 
   const response = await fetchInternalDataApi(
-    `/api/internal/v1/ski-resorts/${encodeURIComponent(id)}`,
+    `/api/admin/resorts/${encodeURIComponent(id)}`,
     {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -257,14 +196,14 @@ export async function updateAdminSkiResort(
   if (response.status === 409) {
     const body = z
       .object({
-        error: z.object({
+        details: z.object({
           currentUpdatedAt: z.iso.datetime({ offset: true }),
         }),
       })
       .parse(await response.json());
     return {
       status: "conflict",
-      currentUpdatedAt: body.error.currentUpdatedAt,
+      currentUpdatedAt: body.details.currentUpdatedAt,
     };
   }
 

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Button } from "@/components/ui/button";
 import { CountTrend } from "@/features/crawl-monitor/components/CountTrend";
 import { CurrentSnapshots } from "@/features/crawl-monitor/components/CurrentSnapshots";
 import { MappingCoverage } from "@/features/crawl-monitor/components/MappingCoverage";
@@ -70,10 +71,8 @@ export default async function CrawlMonitorResortPage({
   const resort = names.find(name => name.id === resortId);
   if (!resort) notFound();
 
-  // 接続先が古くファイルの記録を返せないときは、DBの記録だけを見せる。
-  const origin = fileRuns.legacyApi
-    ? "DATABASE"
-    : (requestedOrigin ?? (databaseRuns.total > 0 ? "DATABASE" : "FILE"));
+  const origin =
+    requestedOrigin ?? (databaseRuns.total > 0 ? "DATABASE" : "FILE");
   const shown = origin === "FILE" ? fileRuns : databaseRuns;
   const pageCount = Math.max(1, Math.ceil(shown.total / pageSize));
 
@@ -89,7 +88,7 @@ export default async function CrawlMonitorResortPage({
         <span className="mx-1">/</span>
         <span>{resort.nameJa}</span>
       </nav>
-      <h1 className="mb-1 font-[var(--font-heading)] text-2xl font-bold text-gray-900 md:text-3xl">
+      <h1 className="mb-1 font-heading text-2xl font-bold text-gray-900 md:text-3xl">
         {resort.nameJa}
       </h1>
       <p className="mb-6 text-sm text-gray-500">{resortId}</p>
@@ -102,18 +101,13 @@ export default async function CrawlMonitorResortPage({
       <h2 className="mt-8 mb-3 text-lg font-bold text-gray-900">
         対応表との照合
       </h2>
-      <MappingCoverage
-        gaps={mapping.gaps}
-        observedAt={mapping.observedAt}
-        legacyApi={mapping.legacyApi}
-      />
+      <MappingCoverage gaps={mapping.gaps} observedAt={mapping.observedAt} />
 
       <div className="mt-8 mb-3 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-gray-900">実行履歴</h2>
           <div className="mt-2 flex flex-wrap gap-2">
             {(["DATABASE", "FILE"] as const).map(value => {
-              if (value === "FILE" && fileRuns.legacyApi) return null;
               const total =
                 value === "FILE" ? fileRuns.total : databaseRuns.total;
               return (
@@ -143,22 +137,17 @@ export default async function CrawlMonitorResortPage({
           >
             <input type="hidden" name="origin" value={origin} />
             <SourceModeSelect sourceModes={sourceModes} />
-            <button
+            <Button
               type="submit"
               className="h-9 rounded-md bg-gray-900 px-4 text-sm font-medium text-white hover:bg-gray-800"
             >
               切り替える
-            </button>
+            </Button>
           </form>
         ) : null}
       </div>
 
-      {fileRuns.legacyApi ? (
-        <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          接続先のサーバーがこの画面より古いため、ファイルに残る記録は読めません。
-          サーバーへ最新をデプロイすると表示されます（DBの実行記録は表示できています）。
-        </p>
-      ) : origin === "FILE" ? (
+      {origin === "FILE" ? (
         <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
           このスキー場の結果はまだサーバーのDBに送られていません。クローラーが
           保存したファイル（latest_data）の記録を表示しています。

@@ -6,13 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  deletePost,
-  getCommunityAccount,
-  getMyPosts,
-  getPostDetail,
-  startCommunityLogin,
-} from "@/features/community/actions";
+import { deletePost, startCommunityLogin } from "@/features/community/actions";
 import { communityComposerUrl } from "@/features/community/composerEvents";
 import type { OwnPost } from "@/features/community/contract";
 import {
@@ -26,7 +20,11 @@ import { ShareDayButton } from "@/features/community/ShareDayButton";
 import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
 import { DetailButton } from "@/shared/components/DetailButton";
 import { LoadingSpinner } from "@/shared/components/LoadingSpinner";
-import { PanelHeader } from "@/shared/components/PanelHeader";
+import {
+  getCommunityAccount,
+  getMyPosts,
+  getPostDetail,
+} from "@/shared/queries/community";
 
 /** 滑走日（新しい順）ごとにまとめる。入力が滑走日の新しい順なので順序を保つ。 */
 function groupByDay(posts: OwnPost[]) {
@@ -39,25 +37,31 @@ function groupByDay(posts: OwnPost[]) {
   return [...days.entries()];
 }
 
+/**
+ * 自分の投稿一覧の本体。見出し（PanelHeader）を持たないため、
+ * アカウント dialog のタブ内や単独ページで同じ中身を使える。
+ */
 export function MyPostsView({
-  onClose,
-  onSettings,
   onViewDay,
   onEdit,
   editedPost,
+  initial,
 }: {
-  onClose: () => void;
-  onSettings: () => void;
   onViewDay?: (authorId: string, observedOn: string) => void;
   /** 指定すると、画面を移らずに編集を開く（閉じたら一覧へ戻る） */
   onEdit?: (post: OwnPost) => void;
   /** 編集から戻ったとき、その投稿だけ読み直す（一覧とスクロール位置は保つ） */
   editedPost?: { id: string; token: number } | null;
+  initial?: Awaited<ReturnType<typeof getMyPosts>>;
 }) {
   const router = useRouter();
-  const [posts, setPosts] = useState<OwnPost[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [posts, setPosts] = useState<OwnPost[]>(
+    initial?.ok ? initial.data.posts : [],
+  );
+  const [nextCursor, setNextCursor] = useState<string | null>(
+    initial?.ok ? initial.data.nextCursor : null,
+  );
+  const [loading, setLoading] = useState(!initial?.ok);
   const [loadingMore, setLoadingMore] = useState(false);
   // ログイン画面へ移るまでのあいだ、「投稿はありません」を出さない
   const [redirecting, setRedirecting] = useState(false);
@@ -65,30 +69,35 @@ export function MyPostsView({
   const [deleting, setDeleting] = useState<OwnPost | null>(null);
   const [deleteErrors, setDeleteErrors] = useState<Record<string, string>>({});
 
-  const load = useCallback(async (cursor?: string) => {
-    try {
-      const result = await getMyPosts(cursor);
-      if (result.ok) {
-        setPosts(current =>
-          cursor ? [...current, ...result.data.posts] : result.data.posts,
+  const load = useCallback(
+    async (cursor?: string, prefetched?: typeof initial) => {
+      try {
+        const result = prefetched ?? (await getMyPosts(cursor));
+        if (result.ok) {
+          setPosts(current =>
+            cursor ? [...current, ...result.data.posts] : result.data.posts,
+          );
+          setNextCursor(result.data.nextCursor);
+          return;
+        }
+        // 未ログインならログインへ進める
+        const account = await getCommunityAccount();
+        if (account.ok && !account.data) {
+          setRedirecting(true);
+          void startCommunityLogin("/rusutsu/account/posts");
+          return;
+        }
+        setError(result.error);
+      } catch (cause) {
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : "投稿を読み込めませんでした。",
         );
-        setNextCursor(result.data.nextCursor);
-        return;
       }
-      // 未ログインならログインへ進める
-      const account = await getCommunityAccount();
-      if (account.ok && !account.data) {
-        setRedirecting(true);
-        void startCommunityLogin("/rusutsu/account/posts");
-        return;
-      }
-      setError(result.error);
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "投稿を読み込めませんでした。",
-      );
-    }
-  }, []);
+    },
+    [],
+  );
 
   const editedId = editedPost?.id;
   const editedToken = editedPost?.token;
@@ -118,7 +127,11 @@ export function MyPostsView({
     setLoading(true);
     void load().finally(() => setLoading(false));
   }, [load]);
-  useEffect(reload, [reload]);
+  useEffect(() => {
+    if (!initial) reload();
+    else if (!initial.ok)
+      void load(undefined, initial).finally(() => setLoading(false));
+  }, [initial, load, reload]);
 
   const more = () => {
     if (!nextCursor || loadingMore) return;
@@ -143,20 +156,6 @@ export function MyPostsView({
 
   return (
     <div className="flex h-full min-h-0 flex-col text-sm font-sans">
-      <PanelHeader
-        title="自分の投稿"
-        onClose={onClose}
-        actions={
-          <Button
-            type="button"
-            variant="outline"
-            className="h-8 font-semibold text-sm"
-            onClick={onSettings}
-          >
-            設定
-          </Button>
-        }
-      />
       <div className="min-h-0 flex-1 overflow-y-auto p-3 md:p-4">
         <div className="space-y-3">
           {loading || redirecting ? (
@@ -277,14 +276,15 @@ export function MyPostsView({
                 );
               })}
               {nextCursor && (
-                <button
+                <Button
                   type="button"
+                  variant="outline"
                   disabled={loadingMore}
-                  className="w-full rounded border border-gray-200 py-2 text-sm"
+                  className="w-full"
                   onClick={more}
                 >
                   {loadingMore ? "読み込み中…" : "もっと見る"}
-                </button>
+                </Button>
               )}
             </>
           )}

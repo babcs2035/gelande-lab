@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { calculateLiftTicketAndRentalForList } from "@/actions/skiResorts";
 import type { LiftTicketSearchInput } from "@/features/lift-ticket/types";
 import type { ResortPriceSummary } from "@/features/lift-ticket/utils/resortPriceCalculation";
+import { calculateLiftTicketAndRentalForList } from "@/shared/queries/resorts";
 import type { MapSkiResort } from "@/types/skiResorts";
 
 export type ListLiftTicketResults =
@@ -45,27 +45,53 @@ export const useListLiftTicketResults = (
   stateRef.current = state;
 
   useEffect(() => {
-    // 一覧が見えていない間は計算しない。サーバーアクションは1件ずつ順に
-    // 処理されるので、裏で計算すると詳細や投稿の読み込みを待たせる。
+    // 料金を表示しない間は，料金計算に必要な通信とサーバー負荷を抑える．
     if (requestKey === null || paused) return;
-    // 見えない間に止めていた一覧へ戻ったとき、同じ条件の結果があれば使い回す
-    if (stateRef.current?.key === requestKey) return;
+    // 見えない間に止めていた一覧へ戻ったとき、成功済みの結果は使い回す。
+    if (
+      stateRef.current?.key === requestKey &&
+      stateRef.current.value.status === "done"
+    )
+      return;
     const { ids, input: requestInput } = JSON.parse(requestKey) as {
       ids: string[];
       input: LiftTicketSearchInput;
     };
     let cancelled = false;
-    calculateLiftTicketAndRentalForList(ids, requestInput)
-      .then(results => {
-        if (!cancelled)
-          setState({ key: requestKey, value: { status: "done", results } });
-      })
-      .catch(() => {
-        if (!cancelled)
-          setState({ key: requestKey, value: { status: "error" } });
-      });
+    let loading = false;
+    const load = (): void => {
+      const previous = stateRef.current;
+      if (
+        loading ||
+        (previous?.key === requestKey && previous.value.status === "done")
+      )
+        return;
+      loading = true;
+      void calculateLiftTicketAndRentalForList(ids, requestInput)
+        .then(results => {
+          if (cancelled) return;
+          const next = {
+            key: requestKey,
+            value: { status: "done", results },
+          } as const;
+          stateRef.current = next;
+          setState(next);
+        })
+        .catch(() => {
+          if (cancelled) return;
+          const next = { key: requestKey, value: { status: "error" } } as const;
+          stateRef.current = next;
+          setState(next);
+        })
+        .finally(() => {
+          loading = false;
+        });
+    };
+    window.addEventListener("online", load);
+    load();
     return () => {
       cancelled = true;
+      window.removeEventListener("online", load);
     };
   }, [requestKey, paused]);
 

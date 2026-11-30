@@ -65,6 +65,7 @@ import { cn } from "@/lib/utils";
 import { AnimatedPanel } from "@/shared/components/AnimatedPanel";
 import { LoadingSpinner } from "@/shared/components/LoadingSpinner";
 import { PanelHeader } from "@/shared/components/PanelHeader";
+import { PanelResizeHandle } from "@/shared/components/PanelResizeHandle";
 import type { MapSkiResort, NullableSkiResortDetail } from "@/types/skiResorts";
 import { DetailTabs } from "./components/DetailTabs";
 import { FinalizedFeatureDetail } from "./components/FinalizedFeatureDetail";
@@ -125,10 +126,7 @@ type Props = {
 };
 
 const tabSchema = z.enum(["ゲレンデ", "料金", "天気", "リンク集", "投稿"]);
-const terrainSchema = z.enum(["コース", "リフト"]);
 const areaSchema = z.enum(["地図", "ゲレンデマップ"]);
-const booleanSchema = z.boolean();
-const originSchema = z.enum(["map", "list"]);
 
 const TABS = ["ゲレンデ", "料金", "天気", "リンク集", "投稿"];
 const MAP_AREA_TABS = ["地図", "ゲレンデマップ"] as const;
@@ -224,17 +222,6 @@ export const SkiResortDetailView = ({
     tabSchema,
     TABS[0],
   );
-  const [terrainTab, setTerrainTab] = useScreenState(
-    `${stateKey}:terrain`,
-    terrainSchema,
-    "コース",
-  );
-  // 「ゲレンデ」タブの中で、概要ではなくコース/リフトの一覧・詳細を見せているか。
-  const [showTerrainDetail, setShowTerrainDetail] = useScreenState(
-    `${stateKey}:terrainDetail`,
-    booleanSchema,
-    false,
-  );
   // 地図の部分を、通常の地図で見せるか公式のゲレンデマップ画像で見せるか
   const [mapAreaView, setMapAreaView] = useScreenState(
     `${stateKey}:area`,
@@ -242,15 +229,43 @@ export const SkiResortDetailView = ({
     "地図",
   );
   const isSidePanel = useBreakpointValue({ base: false, md: true }) ?? false;
-  // 選択を解除したときの戻り先を決めるために、どこから選んだかを覚えておく。
-  // 一覧から選んだときは元の一覧と初期表示の地図へ、
-  // 地図から選んだときは今の地図の見え方のまま戻す。
-  const [selectionOrigin, setSelectionOrigin] = useScreenState(
-    `${stateKey}:origin`,
-    originSchema,
-    "map",
-  );
+  // 右メニュー（詳細パネル）の幅をドラッグで変えたとき、CSS 変数を更新し
+  // localStorage に保存する。リサイズハンドルはデスクトップのみ。
+  const handlePanelResize = useCallback((width: number) => {
+    const root = document.documentElement;
+    root.style.setProperty("--desktop-detail-panel-width", `${width}px`);
+    try {
+      window.localStorage.setItem("rusutsu.detailPanelWidth.v1", String(width));
+    } catch {
+      // 保存できない環境（private mode 等）ではデフォルト幅のまま使う
+    }
+  }, []);
+  // 初回マウント時に保存済み幅を復元する。未保存なら CSS 変数のデフォルト値を使う。
+  useEffect(() => {
+    let stored: string | null = null;
+    try {
+      stored = window.localStorage.getItem("rusutsu.detailPanelWidth.v1");
+    } catch {
+      stored = null;
+    }
+    if (stored !== null && /^\d+$/u.test(stored)) {
+      document.documentElement.style.setProperty(
+        "--desktop-detail-panel-width",
+        `${stored}px`,
+      );
+    }
+  }, []);
   const [detailViewportResetKey, setDetailViewportResetKey] = useState(0);
+  // ゲレンデタブのコース・リフト畳み込みの開閉状態。詳細パネル表示で
+  // OverviewTab がアンマウントされても失われないよう、親（こちら）で保持する。
+  const [slopeCollapsibleOpen, setSlopeCollapsibleOpen] = useState({
+    course: false,
+    lift: false,
+  });
+  const handleSlopeCollapsibleToggle = (
+    key: "course" | "lift",
+    open: boolean,
+  ) => setSlopeCollapsibleOpen(prev => ({ ...prev, [key]: open }));
   const [composeRequest, setComposeRequest] = useState<ComposeRequest | null>(
     null,
   );
@@ -582,28 +597,6 @@ export const SkiResortDetailView = ({
       openCommunityMapPosts(composeResortId, null);
   }, [composeResortId, composing, correcting, selectedFinalizedFeature]);
 
-  const selectFeatureFromMap = useCallback(
-    (feature: SelectedMapFeature | null) => {
-      if (feature) setSelectionOrigin("map");
-      onSelectedFinalizedFeatureChange(feature);
-    },
-    [onSelectedFinalizedFeatureChange, setSelectionOrigin],
-  );
-  const selectFeatureFromList = useCallback(
-    (feature: SelectedMapFeature | null) => {
-      if (feature) setSelectionOrigin("list");
-      onSelectedFinalizedFeatureChange(feature);
-    },
-    [onSelectedFinalizedFeatureChange, setSelectionOrigin],
-  );
-
-  // 選択が消えたら「地図から選んだ」に戻す。次にどこから選ばれても、
-  // 選んだ側のハンドラが上書きするので取り違えが起きない。
-  useEffect(() => {
-    if (selectedFinalizedFeature) return;
-    setSelectionOrigin("map");
-  }, [selectedFinalizedFeature, setSelectionOrigin]);
-
   useBodyScrollLock();
   const shouldRenderMobilePanel = isSidePanel || mobileContentTab === "info";
   // inline: 親（モバイル詳細シート）内に相対配置 / overlay: 画面下部に固定配置
@@ -716,19 +709,13 @@ export const SkiResortDetailView = ({
           lift => lift.id === selectedFinalizedFeature.id,
         ) ?? null)
       : null;
+  // 一覧はゲレンデタブに常時表示されるので、詳細を閉じたら選択を解除するだけでよい
   const closeFeatureDetail = () => {
-    const shouldReturnToList = selectionOrigin === "list";
     onSelectedFinalizedFeatureChange(null);
     onSelectedElevationProfilePointChange(null);
-    if (!shouldReturnToList) return;
-
-    // 一覧から選んだ場合は、一覧と初期表示（スキー場全体）の地図へ戻す
-    setActiveTab("ゲレンデ");
-    setTerrainTab(selectedCourseGroup ? "コース" : "リフト");
-    setShowTerrainDetail(true);
     setDetailViewportResetKey(key => key + 1);
   };
-  const renderFeatureDetail = (options?: { withOpenList?: boolean }) =>
+  const renderFeatureDetail = () =>
     selectedCourseGroup || selectedLift ? (
       <FinalizedFeatureDetail
         resortId={resort.id}
@@ -751,33 +738,19 @@ export const SkiResortDetailView = ({
           onSelectedElevationProfilePointChange
         }
         onClose={closeFeatureDetail}
-        onOpenList={
-          options?.withOpenList
-            ? () => {
-                setActiveTab("ゲレンデ");
-                setTerrainTab(selectedCourseGroup ? "コース" : "リフト");
-                setShowTerrainDetail(true);
-                onSelectedFinalizedFeatureChange(null);
-                onSelectedElevationProfilePointChange(null);
-              }
-            : undefined
-        }
+        onBack={closeFeatureDetail}
       />
     ) : null;
-
   // PCは左の地図とは別に、公式のゲレンデマップ（画像・PDF）を
   // 「ゲレンデ」タブの先頭に置く。スマホの地図切り替えと同じ中身。
-  const desktopTrailMapSection =
-    hasTrailMap && !showTerrainDetail ? (
-      <section aria-label="ゲレンデマップ" className="mb-4 space-y-1.5">
-        <h2 className="text-base font-semibold text-slate-900">
-          ゲレンデマップ
-        </h2>
-        <div className="h-[clamp(220px,38vh,440px)] overflow-hidden rounded-xl border border-slate-200">
-          <TrailMapPanel links={trailMapLinks} className="h-full" />
-        </div>
-      </section>
-    ) : null;
+  const desktopTrailMapSection = hasTrailMap ? (
+    <section aria-label="ゲレンデマップ" className="mb-4 space-y-1.5">
+      <h2 className="text-base font-semibold text-slate-900">ゲレンデマップ</h2>
+      <div className="overflow-hidden rounded-xl border border-slate-200">
+        <TrailMapPanel links={trailMapLinks} className="max-h-[440px]" />
+      </div>
+    </section>
+  ) : null;
 
   const renderTabPanels = () => (
     <div className="relative">
@@ -785,15 +758,10 @@ export const SkiResortDetailView = ({
       {activeTab === "ゲレンデ" && (
         <OverviewTab
           resort={resort}
-          showTerrainDetail={showTerrainDetail}
-          terrainTab={terrainTab}
-          onShowTerrainDetail={tab => {
-            setTerrainTab(tab);
-            setShowTerrainDetail(true);
-          }}
-          onCloseTerrainDetail={() => setShowTerrainDetail(false)}
           selectedFinalizedFeature={selectedFinalizedFeature}
-          onSelectedFinalizedFeatureChange={selectFeatureFromList}
+          onSelectedFinalizedFeatureChange={onSelectedFinalizedFeatureChange}
+          collapsibleOpen={slopeCollapsibleOpen}
+          onCollapsibleToggle={handleSlopeCollapsibleToggle}
         />
       )}
       {activeTab === "料金" && (
@@ -883,15 +851,23 @@ export const SkiResortDetailView = ({
 
   // スマホは地図を常に同じ位置に置いたまま、その下だけを詳細に差し替える。
   // 位置が変わると地図が作り直され、選択状態が失われる。
-  // デスクトップはパネル全体を詳細に切り替える。
+  // デスクトップは、コース・リフト詳細でもスキー場ヘッダーを残したまま下段だけ差し替える
+  // （ヘッダーを消すと「どのスキー場の詳細か」が分からなくなるため）。
+  const featureDetailContent = renderFeatureDetail();
   const detailPanelContent = isSidePanel ? (
-    (renderFeatureDetail({ withOpenList: true }) ??
-    postDetail ?? (
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="shrink-0">{desktopDetailHeader}</div>
+    featureDetailContent ? (
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="min-w-0 shrink-0">{desktopDetailHeader}</div>
+        <div className="min-h-0 flex-1">{featureDetailContent}</div>
+      </div>
+    ) : postDetail ? (
+      postDetail
+    ) : (
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="min-w-0 shrink-0">{desktopDetailHeader}</div>
         <div
           data-session-scroll={`${stateKey}:desktop:${activeTab}`}
-          className="min-h-0 flex-1 overflow-y-auto"
+          className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
         >
           <DetailTabs
             tabs={tabs}
@@ -904,13 +880,13 @@ export const SkiResortDetailView = ({
           </div>
         </div>
       </div>
-    ))
+    )
   ) : (
     // 選択中の機能（コース・リフト）がないときは、案内・地図・タブまで
     // まとめて 1 つのスクロール領域にする（地図もスクロールで隠れる）。
     // 選択中は、地図とその下の詳細パネルという固定レイアウトのまま。
     <div
-      data-session-scroll={`${stateKey}:mobile:${activeTab}:${terrainTab}:${showTerrainDetail}`}
+      data-session-scroll={`${stateKey}:mobile:${activeTab}`}
       className={
         mobileFeatureDetail
           ? "flex h-full min-h-0 flex-col"
@@ -951,8 +927,9 @@ export const SkiResortDetailView = ({
         activeTab === "ゲレンデ" &&
         hasTrailMap &&
         mapAreaView === "ゲレンデマップ" ? (
-          // 静止画なので、タブとは重ならない専用の帯を上に置く
-          <div className="flex h-[clamp(200px,41dvh,396px)] shrink-0 flex-col">
+          // 静止画なので、タブとは重ならない専用の帯を上に置く。
+          // 高さは画像に合わせる（max-h まで）と、画像が小さいとき余白にならない
+          <div className="flex max-h-[396px] shrink-0 flex-col">
             <div className="flex shrink-0 justify-start border-b border-slate-200 bg-white px-2 py-1.5">
               <MapAreaTabs
                 tabs={MAP_AREA_TABS}
@@ -1033,7 +1010,9 @@ export const SkiResortDetailView = ({
                 mapResorts={mapResorts}
                 selectedFinalizedFeature={selectedFinalizedFeature}
                 selectedElevationProfilePoint={selectedElevationProfilePoint}
-                onSelectedFinalizedFeatureChange={selectFeatureFromMap}
+                onSelectedFinalizedFeatureChange={
+                  onSelectedFinalizedFeatureChange
+                }
                 onSelectedElevationProfilePointChange={
                   onSelectedElevationProfilePointChange
                 }
@@ -1057,11 +1036,7 @@ export const SkiResortDetailView = ({
     </div>
   );
 
-  // 全画面地図では一覧が見えていないので、「一覧へ」の導線は出さない
-  const desktopFeatureDetail =
-    renderFeatureDetail({
-      withOpenList: !isDesktopMapExpanded,
-    }) ?? postDetail;
+  const desktopFeatureDetail = renderFeatureDetail() ?? postDetail;
   // 全画面地図では、選択中のコースだけを右に重ねる。
   // 何も選んでいなければパネルごと畳んで地図を邪魔しない。
   const shouldRenderDesktopPanel =
@@ -1102,13 +1077,16 @@ export const SkiResortDetailView = ({
       </Portal>
     );
 
+  // 投稿作成は右メニュー（詳細パネル）そのものを置き換える。
+  // 地図は隠れるが、composer 内の←（投稿の種類に戻る）と×（下書き保存して閉じる）で
+  // 遷移を遡れる。詳細パネル（タブ）は composer 閉じるまで非表示になる。
   if (composer && isSidePanel)
     return (
       <Portal>
         <div
           className={cn(
             "fixed inset-0 z-[420] flex justify-end pointer-events-none",
-            isSidePanel && isDesktopMapExpanded && "p-3",
+            isDesktopMapExpanded && "p-3",
           )}
         >
           <AnimatedPanel
@@ -1116,9 +1094,7 @@ export const SkiResortDetailView = ({
             rootClassName="h-full w-full md:w-auto"
             contentClassName={cn(
               "@container/resort-detail relative flex h-full min-h-0 w-full flex-col overflow-hidden border border-gray-200 bg-white pointer-events-auto shadow-2xl md:w-[var(--desktop-detail-panel-width)]",
-              isSidePanel &&
-                isDesktopMapExpanded &&
-                "md:w-[min(400px,40vw)] rounded-xl",
+              isDesktopMapExpanded && "md:w-[min(400px,40vw)] rounded-xl",
             )}
           >
             {composer}
@@ -1141,6 +1117,14 @@ export const SkiResortDetailView = ({
               className="absolute inset-0 bg-transparent pointer-events-none"
               aria-hidden="true"
             />
+            {/* リサイズグリップはパネル左端に中央配置し、半分をマップ側にはみ出させる。
+                パネルの overflow-hidden 外（兄弟要素）に置くことでクリップされない。 */}
+            {!isDesktopMapExpanded && (
+              <PanelResizeHandle
+                onResize={handlePanelResize}
+                className="pointer-events-auto right-[var(--desktop-detail-panel-width)] translate-x-1/2"
+              />
+            )}
             <AnimatedPanel
               data-ski-resort-detail-panel="true"
               visible={isSidePanel}

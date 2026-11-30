@@ -3,7 +3,8 @@
 import { Pencil, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -11,7 +12,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { getCommunityFeed } from "@/features/community/actions";
 import type {
   FeedInput,
   PublicPost,
@@ -23,17 +23,21 @@ import {
 } from "@/features/corrections/correctionEvents";
 import type { SelectedMapFeature } from "@/features/map/types";
 import { cn } from "@/lib/utils";
+import { getCommunityFeed } from "@/shared/queries/community";
 import {
   communityComposerUrl,
   highlightCommunityPost,
   requestCommunityComposer,
 } from "./composerEvents";
+import { useFeedModal } from "./feedModalContext";
 import {
   type CommunityPeriod,
   getPeriodStart,
   todayInJapan,
 } from "./mapOverlay";
 import { PostReactions } from "./PostReactions";
+import { usePhotosModal } from "./photosModalContext";
+import { useProfileModal } from "./profileModalContext";
 import { ReportSections } from "./ReportSections";
 
 const PERIODS: Record<CommunityPeriod, string> = {
@@ -110,6 +114,7 @@ function mapHighlight(entry: PublicReportEntry | undefined) {
   return feature || point ? { feature, point, kind: entry.kind } : null;
 }
 
+/** 初期一覧があれば表示し，利用者の条件変更後に投稿を取得し直す． */
 export function CommunityFeed({
   resortId,
   resortIds,
@@ -119,6 +124,7 @@ export function CommunityFeed({
   hideHeading = false,
   highlightOnMap = false,
   correctable = false,
+  initialFeed,
 }: {
   resortId: string;
   /** 「〇〇も同時に表示」中に、一緒に並べる組のスキー場 */
@@ -132,15 +138,24 @@ export function CommunityFeed({
   highlightOnMap?: boolean;
   /** 「＋投稿」の右に、スキー場の情報を直す「情報を修正」を出す */
   correctable?: boolean;
+  initialFeed?: Awaited<ReturnType<typeof getCommunityFeed>>;
 }) {
   const router = useRouter();
-  const [posts, setPosts] = useState<PublicPost[]>([]);
+  const openProfile = useProfileModal();
+  const openFeed = useFeedModal();
+  const openPhotos = usePhotosModal();
+  const [posts, setPosts] = useState<PublicPost[]>(
+    initialFeed?.ok ? initialFeed.data.posts : [],
+  );
   const [sort, setSort] = useState<"observed" | "created">("observed");
   const [kind, setKind] = useState<keyof typeof KINDS>("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [busy, setBusy] = useState(true);
+  const [nextCursor, setNextCursor] = useState<string | null>(
+    initialFeed?.ok ? initialFeed.data.nextCursor : null,
+  );
+  const [busy, setBusy] = useState(!initialFeed);
+  const [failed, setFailed] = useState(initialFeed?.ok === false);
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
   const period = matchingPeriod(from, to);
   const query: FeedInput = {
@@ -154,21 +169,46 @@ export function CommunityFeed({
     sort,
   };
   const queryKey = JSON.stringify(query);
+  const serverQueryKey = JSON.stringify({ resortId, sort: "observed" });
+  const changedConditions = useRef(false);
+  const pageRequest = useRef({ pending: false });
   useEffect(() => {
+    // 条件が変わったら，元の一覧の追加ページは採用しない．
+    const activePageRequest = { pending: false };
+    pageRequest.current = activePageRequest;
+    if (queryKey !== serverQueryKey) changedConditions.current = true;
+    if (initialFeed && !changedConditions.current) {
+      setPosts(initialFeed.ok ? initialFeed.data.posts : []);
+      setNextCursor(initialFeed.ok ? initialFeed.data.nextCursor : null);
+      setFailed(!initialFeed.ok);
+      setBusy(false);
+      return;
+    }
     let active = true;
     setBusy(true);
-    void getCommunityFeed(JSON.parse(queryKey) as FeedInput).then(result => {
-      if (!active) return;
-      if (result.ok) {
-        setPosts(result.data.posts);
-        setNextCursor(result.data.nextCursor);
-      }
-      setBusy(false);
-    });
+    setFailed(false);
+    void getCommunityFeed(JSON.parse(queryKey) as FeedInput)
+      .then(result => {
+        if (!active) return;
+        if (result.ok) {
+          setPosts(result.data.posts);
+          setNextCursor(result.data.nextCursor);
+        } else {
+          setFailed(true);
+        }
+        setBusy(false);
+      })
+      .catch(() => {
+        // 圏外などで取得できないときは「読み込み中…」で止まらせない。
+        if (active) {
+          setFailed(true);
+          setBusy(false);
+        }
+      });
     return () => {
       active = false;
     };
-  }, [queryKey]);
+  }, [initialFeed, queryKey, serverQueryKey]);
   useEffect(() => {
     if (!highlightOnMap) return;
     const post = posts.find(item => item.id === selectedPostId);
@@ -182,13 +222,22 @@ export function CommunityFeed({
     [highlightOnMap, resortId],
   );
   const loadMore = () => {
-    if (!nextCursor) return;
-    void getCommunityFeed({ ...query, cursor: nextCursor }).then(result => {
-      if (result.ok) {
-        setPosts(all => [...all, ...result.data.posts]);
-        setNextCursor(result.data.nextCursor);
-      }
-    });
+    const request = pageRequest.current;
+    if (!nextCursor || busy || request.pending) return;
+    request.pending = true;
+    void getCommunityFeed({ ...query, cursor: nextCursor })
+      .then(result => {
+        if (pageRequest.current === request && result.ok) {
+          setPosts(all => [...all, ...result.data.posts]);
+          setNextCursor(result.data.nextCursor);
+        }
+      })
+      .catch(() => {
+        /* 失敗しても「もっと見る」は残るので、再クリックで再試行できる。 */
+      })
+      .finally(() => {
+        request.pending = false;
+      });
   };
   const target = courseId
     ? { kind: "COURSE" as const, id: courseId }
@@ -198,8 +247,8 @@ export function CommunityFeed({
   const postLink = (
     <Link
       className={cn(
-        "inline-flex h-8 shrink-0 items-center gap-0.5 rounded-md bg-blue-600 px-2 text-xs font-bold whitespace-nowrap text-white shadow-sm hover:bg-blue-700",
-        compact && "h-7",
+        buttonVariants({ variant: "default", size: "sm" }),
+        "shrink-0 gap-1",
       )}
       href={communityComposerUrl({ resortId, target })}
       onClick={event => {
@@ -228,19 +277,23 @@ export function CommunityFeed({
           {!hideHeading && <h3 className="font-semibold">みんなの投稿</h3>}
           <div className="flex items-center gap-2 text-xs">
             {courseId && (
-              <Link
-                className="rounded-md border px-2 py-1.5 font-medium whitespace-nowrap"
-                href={`/community/${encodeURIComponent(resortId)}/photos?courseId=${encodeURIComponent(courseId)}`}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => openPhotos({ resortId, courseId })}
               >
                 コースの写真
-              </Link>
+              </Button>
             )}
-            <Link
-              className="rounded-md border px-2 py-1.5 font-medium whitespace-nowrap"
-              href={`/community/${encodeURIComponent(resortId)}`}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => openFeed(resortId)}
             >
               すべて見る
-            </Link>
+            </Button>
             {postLink}
           </div>
         </div>
@@ -278,9 +331,11 @@ export function CommunityFeed({
             {!correctable && sortSelect}
             {postLink}
             {correctable && (
-              <button
+              <Button
                 type="button"
-                className="inline-flex h-8 shrink-0 items-center gap-0.5 rounded-md border border-slate-300 bg-white px-1.5 text-xs font-semibold whitespace-nowrap text-slate-700 shadow-sm hover:bg-slate-50"
+                variant="outline"
+                size="sm"
+                className="shrink-0"
                 onClick={() => {
                   if (!requestCorrection({ resortId }))
                     router.push(correctionUrl({ resortId }));
@@ -288,7 +343,7 @@ export function CommunityFeed({
               >
                 <Pencil className="size-3.5" aria-hidden="true" />
                 情報を修正
-              </button>
+              </Button>
             )}
           </div>
           <div className="flex items-center gap-1 text-xs text-gray-600">
@@ -318,6 +373,8 @@ export function CommunityFeed({
       )}
       {busy ? (
         <p className="text-xs text-gray-500">読み込み中…</p>
+      ) : failed ? (
+        <p className="text-sm text-gray-500">投稿を読み込めませんでした。</p>
       ) : posts.length === 0 ? (
         <p className="text-sm text-gray-500">まだ投稿はありません。</p>
       ) : (
@@ -328,6 +385,7 @@ export function CommunityFeed({
               post={post}
               showResort={Boolean(resortIds?.length)}
               selected={highlightOnMap && post.id === selectedPostId}
+              onAuthorClick={openProfile}
               onSelect={
                 highlightOnMap
                   ? () =>
@@ -341,13 +399,14 @@ export function CommunityFeed({
         </div>
       )}
       {!compact && nextCursor && (
-        <button
+        <Button
           type="button"
-          className="w-full rounded border py-2 text-sm"
+          variant="outline"
+          className="w-full"
           onClick={loadMore}
         >
           もっと見る
-        </button>
+        </Button>
       )}
     </section>
   );
@@ -358,6 +417,7 @@ export function PostCard({
   showResort = true,
   selected = false,
   onSelect,
+  onAuthorClick,
 }: {
   post: PublicPost;
   /** スキー場の中の一覧ではスキー場名を出さない */
@@ -365,6 +425,8 @@ export function PostCard({
   selected?: boolean;
   /** 押すと地図に対象を出す。リンクや写真を押したときは呼ばない */
   onSelect?: () => void;
+  /** 著者名を押したときの処理。渡すとページ遷移せずこの関数を呼ぶ */
+  onAuthorClick?: (authorId: string) => void;
 }) {
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: キーボードでは下の「地図に表示」ボタンで同じ操作ができる
@@ -394,12 +456,22 @@ export function PostCard({
         </div>
       )}
       <div className="flex items-baseline justify-between gap-2">
-        <Link
-          className="min-w-0 truncate text-sm font-bold text-gray-900 hover:underline md:text-base"
-          href={`/profile/${encodeURIComponent(post.author.id)}`}
-        >
-          {post.author.publicName}
-        </Link>
+        {onAuthorClick ? (
+          <button
+            type="button"
+            className="min-w-0 truncate text-sm font-bold text-gray-900 hover:underline md:text-base"
+            onClick={() => onAuthorClick(post.author.id)}
+          >
+            {post.author.publicName}
+          </button>
+        ) : (
+          <Link
+            className="min-w-0 truncate text-sm font-bold text-gray-900 hover:underline md:text-base"
+            href={`/profile/${encodeURIComponent(post.author.id)}`}
+          >
+            {post.author.publicName}
+          </Link>
+        )}
         <time className="shrink-0 text-xs text-gray-500 tabular-nums">
           <span className="mr-1 text-gray-400">滑走日時</span>
           {post.observedOn} {post.observedTime}

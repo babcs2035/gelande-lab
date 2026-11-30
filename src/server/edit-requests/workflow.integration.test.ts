@@ -4,6 +4,8 @@ import path from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
+import { testArtifactPath } from "../../../scripts/testArtifacts";
+import { readTestDatabaseUrl } from "../../../scripts/testDatabase";
 import { verifyRemoteWorkflow } from "./remoteIntegration";
 
 // This suite never reads DATABASE_URL. It is opt-in and restricted to the
@@ -12,21 +14,14 @@ type MutationResult = { ok: boolean; error?: string };
 type RequestView = Awaited<
   ReturnType<typeof import("./repository").getEditRequest>
 >;
-const testDatabase = process.env.EDITOR_WORKFLOW_TEST_DATABASE_URL;
+const testDatabase = readTestDatabaseUrl();
 test("editor requests: real PostgreSQL authorization, corrections, atomicity and concurrency", {
   skip: !testDatabase,
 }, async t => {
-  const url = new URL(testDatabase ?? "");
-  assert.equal(url.hostname, "127.0.0.1");
-  assert.equal(url.port, "55489");
-  assert.equal(url.pathname, "/postgres");
   process.env.DATABASE_URL = testDatabase;
-  process.env.DATA_API_BASE_URL = "";
+  process.env.API_BASE_URL = "";
   process.env.ALLOW_BUNDLED_DATA_FIXTURES = "false";
-  const root = path.join(
-    process.cwd(),
-    "src/private/data/resorts-temporary/tmp/editor-workflow",
-  );
+  const root = testArtifactPath("editor-workflow");
   await fs.mkdir(root, { recursive: true });
   const file = path.join(root, "integration-bundle.mjs");
   await build({
@@ -36,9 +31,11 @@ test("editor requests: real PostgreSQL authorization, corrections, atomicity and
       export { prisma, disconnectPrisma } from '@/lib/prisma';
       export * from '@/features/edit-requests/actions';
       export * from '@/server/edit-requests/repository';
+      export * from '@/server/edit-requests/editorQueries';
       export * from '@/lib/requireAdmin';
       export * from '@/lib/requireEditor';
       export * from '@/app/admin/actions';
+      export { readAdminUsers } from '@/server/admin-users/service';
       export * from '@/features/links/actions';
       export * from '@/features/lift/actions';
       export * from '@/features/slope/actions';
@@ -53,7 +50,8 @@ test("editor requests: real PostgreSQL authorization, corrections, atomicity and
       export { hashDataDocumentContent } from '@/server/data-documents/repositoryCore';
       export { adminSkiResortUpdateSchema } from '@/server/ski-resorts/adminContract';
       export { REVIEW_CATEGORY_IDS } from '@/features/reviews/types';
-      export { POST as internalEditRequestPOST } from '@/app/api/internal/v1/edit-requests/route';
+      export { POST as internalEditRequestPOST } from '@/app/api/admin/edit-requests/route';
+      export { POST as editorQuery } from '@/app/api/admin/editor/queries/route';
     `,
       resolveDir: process.cwd(),
       sourcefile: "editor-integration.ts",
@@ -71,7 +69,7 @@ test("editor requests: real PostgreSQL authorization, corrections, atomicity and
           builder.onResolve(
             {
               filter:
-                /^(server-only|editor-test-auth|next\/cache|next\/server|next\/navigation|@\/auth)$/,
+                /^(server-only|editor-test-auth|next\/headers|next\/cache|next\/server|next\/navigation|@\/auth)$/,
             },
             args => ({ path: args.path, namespace: "editor-test" }),
           );
@@ -83,11 +81,13 @@ test("editor requests: real PostgreSQL authorization, corrections, atomicity and
                   ? "import { AsyncLocalStorage } from 'node:async_hooks'; export const actors = new AsyncLocalStorage();"
                   : args.path === "@/auth"
                     ? "import { actors } from 'editor-test-auth'; export async function auth() { const id = actors.getStore(); return id ? { user: { id, role: 'admin' } } : null; }"
-                    : args.path === "next/cache"
-                      ? "export function revalidatePath() {}"
-                      : args.path === "next/navigation"
-                        ? "export function redirect(path) { throw new Error('REDIRECT:' + path); }"
-                        : "export function after() {}",
+                    : args.path === "next/headers"
+                      ? "export async function headers() { return new Headers(); } export async function cookies() { const values = new Map(); return { get: key => values.get(key), set: (key, value) => values.set(key, value) }; }"
+                      : args.path === "next/cache"
+                        ? "export function revalidatePath() {}"
+                        : args.path === "next/navigation"
+                          ? "export function redirect(path) { throw new Error('REDIRECT:' + path); }"
+                          : "export function after() {}",
             loader: "js",
           }));
         },
@@ -180,6 +180,44 @@ test("editor requests: real PostgreSQL authorization, corrections, atomicity and
   let requestId: string;
   try {
     await t.test(
+      "editor query requires the current DB role and never accepts actor from JSON",
+      async () => {
+        const query = (body: object) =>
+          api.editorQuery(
+            new Request("http://localhost/rusutsu/api/admin/editor/queries", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(body),
+            }),
+          ) as Promise<Response>;
+        const filtered = { operation: "lift", resortId: testId };
+        assert.equal((await actor(null, () => query(filtered))).status, 401);
+        assert.equal(
+          (
+            await actor("integration-viewer", () =>
+              query({
+                ...filtered,
+                actor: "integration-admin",
+              }),
+            )
+          ).status,
+          403,
+        );
+        const response = await actor("integration-editor", () =>
+          query(filtered),
+        );
+        assert.equal(response.status, 200);
+        assert.equal(
+          response.headers.get("Cache-Control"),
+          "private, no-store",
+        );
+        assert.deepEqual(
+          await response.json(),
+          await api.loadLiftSourceData(testId),
+        );
+      },
+    );
+    await t.test(
       "editor submission does not mutate canonical data or expose users / another editor's request",
       async () => {
         const result = (await actor("integration-editor", () =>
@@ -194,7 +232,7 @@ test("editor requests: real PostgreSQL authorization, corrections, atomicity and
           "PENDING",
         );
         await assert.rejects(
-          actor("integration-editor", () => api.getAdminDashboardData()),
+          actor("integration-editor", () => api.readAdminUsers()),
         );
         await assert.rejects(
           actor("integration-editor", () =>

@@ -6,21 +6,17 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { build } from "esbuild";
+import { testArtifactPath } from "../../../scripts/testArtifacts";
+import { readTestDatabaseUrl } from "../../../scripts/testDatabase";
 
-const databaseUrl = process.env.MAP_CANONICAL_TEST_DATABASE_URL;
+const databaseUrl = readTestDatabaseUrl();
 test("canonical maps: document-free edits, crawler adoption, summaries and concurrency", {
   skip: !databaseUrl,
 }, async t => {
-  const url = new URL(databaseUrl ?? "");
-  assert.equal(url.hostname, "127.0.0.1");
-  assert.equal(url.port, "55491");
-  assert.equal(url.pathname, "/postgres");
   process.env.DATABASE_URL = databaseUrl;
-  process.env.DATA_API_BASE_URL = "";
+  process.env.API_BASE_URL = "";
   process.env.DATA_DOCUMENT_ALLOW_BUNDLED_FIXTURES = "false";
-  const root = path.resolve(
-    "src/private/data/resorts-temporary/tmp/canonical-maps",
-  );
+  const root = testArtifactPath("canonical-maps");
   await fs.mkdir(root, { recursive: true });
   const file = path.join(root, "integration.mjs");
   await build({
@@ -263,6 +259,8 @@ test("canonical maps: document-free edits, crawler adoption, summaries and concu
     await t.test(
       "adoption counts mapped groups and ignores unmapped courses",
       async () => {
+        const previousVersion =
+          await api.readCanonicalResortMapRevisionDirect("sample");
         const input = crawl("2026-10-18T01:00:00Z", [
           { name: "A", status: "○", update: "08:00", note: "上部のみ" },
           { name: "B", status: "×", update: null, note: null },
@@ -276,6 +274,14 @@ test("canonical maps: document-free edits, crawler adoption, summaries and concu
           blocksPromotion: false,
         }));
         const saved = await api.persistCrawlLatestRun(input, "first");
+        const revised =
+          await api.readCanonicalResortMapRevisionDirect("sample");
+        assert.equal(revised.enabled, true);
+        assert.notEqual(revised.revision, previousVersion.revision);
+        assert.equal(
+          (await api.readCanonicalResortMapDirect("sample")).revision,
+          revised.revision,
+        );
         const categories = await db.crawlLatestCategorySnapshot.findMany({
           where: { runId: saved.runId, kind: { in: ["COURSES", "LIFTS"] } },
         });
@@ -295,7 +301,8 @@ test("canonical maps: document-free edits, crawler adoption, summaries and concu
         assert.equal(summary.courseTotal, 2);
         assert.equal(summary.courseActive, 1);
         assert.equal(summary.liftTotal, 2);
-        assert.equal(summary.liftActive, 1);
+        // リフトの △ は営業中の件数に含めない．
+        assert.equal(summary.liftActive, 0);
         assert.equal(summary.calculationVersion, api.OPERATION_SUMMARY_VERSION);
         // 旧版の保存値も読み取り時に再集計し、次のクロールまで誤った総数を残さない。
         await db.skiResortOperationSummary.update({
@@ -332,6 +339,8 @@ test("canonical maps: document-free edits, crawler adoption, summaries and concu
     await t.test(
       "map sections share one course and unknown remains unknown",
       async () => {
+        const previousVersion =
+          await api.readCanonicalResortMapRevisionDirect("sample");
         const saved = await api.getDataDocumentDirect(mappingKey);
         const sections = JSON.parse(JSON.stringify(mapping));
         sections.courses.rows[0].crawledName = "A上部";
@@ -340,6 +349,9 @@ test("canonical maps: document-free edits, crawler adoption, summaries and concu
         await api.writeDataDocumentsDirect([
           write(mappingKey, sections, saved.hash),
         ]);
+        const revised =
+          await api.readCanonicalResortMapRevisionDirect("sample");
+        assert.notEqual(revised.revision, previousVersion.revision);
         await api.persistCrawlLatestRun(
           crawl("2026-10-18T01:10:00Z", [
             { name: "A上部", status: "○", update: null, note: null },
@@ -567,7 +579,7 @@ test("canonical maps: document-free edits, crawler adoption, summaries and concu
               env: {
                 ...process.env,
                 DATABASE_URL: databaseUrl,
-                DATA_API_BASE_URL: "",
+                API_BASE_URL: "",
               },
             },
           );
@@ -604,6 +616,7 @@ test("canonical maps: document-free edits, crawler adoption, summaries and concu
       async () => {
         const {
           id: _id,
+          urlCode: _urlCode,
           createdAt: _createdAt,
           updatedAt: _updatedAt,
           ...fields
@@ -728,6 +741,7 @@ test("canonical maps: document-free edits, crawler adoption, summaries and concu
         });
         const {
           id: _id,
+          urlCode: _urlCode,
           createdAt: _createdAt,
           updatedAt: _updatedAt,
           ...fields
@@ -998,6 +1012,7 @@ test("canonical maps: document-free edits, crawler adoption, summaries and concu
           data: {
             ...base,
             id: "copy-test",
+            urlCode: undefined,
             createdAt: undefined,
             updatedAt: undefined,
           },

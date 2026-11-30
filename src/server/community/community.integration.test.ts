@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import sharp from "sharp";
@@ -12,9 +13,13 @@ import type {
   ReportDraft,
   ReportEntryDraft,
 } from "@/features/community/contract";
+import { testArtifactPath } from "../../../scripts/testArtifacts";
+import { readTestDatabaseUrl } from "../../../scripts/testDatabase";
 import { verifyRemoteCommunity } from "./remoteIntegration";
 
 type TestApi = typeof import("@/features/community/actions") &
+  typeof import("@/server/community/reportMutations") &
+  typeof import("@/server/community/queries") &
   typeof import("@/server/community/moderation") &
   typeof import("@/server/community/admin") &
   typeof import("@/server/community/photos") &
@@ -25,26 +30,22 @@ type TestApi = typeof import("@/features/community/actions") &
       cookies: Map<string, string>;
     }>;
     photoGET: typeof import("@/app/api/community/photos/[photoId]/route").GET;
-    internalCommunityPOST: typeof import("@/app/api/internal/v1/community/route").POST;
+    internalCommunityPOST: typeof import("@/app/api/admin/community/route").POST;
   };
 
-const testDatabase = process.env.COMMUNITY_TEST_DATABASE_URL;
+const testDatabase = readTestDatabaseUrl();
 test("community reports: atomic daily report lifecycle and privacy", {
   skip: !testDatabase,
 }, async () => {
-  const url = new URL(testDatabase ?? "");
-  assert.equal(url.hostname, "127.0.0.1");
-  assert.equal(url.port, "55501");
-  assert.equal(url.pathname, "/postgres");
   process.env.DATABASE_URL = testDatabase;
-  process.env.DATA_API_BASE_URL = "";
+  process.env.API_BASE_URL = "";
   delete process.env.OPENAI_API_KEY;
-  const root = path.resolve("src/private/data/resorts-temporary/tmp/community");
+  const root = testArtifactPath("community");
   await fs.mkdir(root, { recursive: true });
   const outfile = path.join(root, "integration.mjs");
   await build({
     stdin: {
-      contents: `export {revalidations} from 'next/cache'; export {runtime} from 'community-test-runtime'; export {prisma,disconnectPrisma} from '@/lib/prisma'; export * from '@/features/community/actions'; export * from '@/server/community/moderation'; export {normalizePhoto} from '@/server/community/photos'; export {GET as photoGET} from '@/app/api/community/photos/[photoId]/route'; export {POST as internalCommunityPOST} from '@/app/api/internal/v1/community/route'; export * from '@/server/community/admin';`,
+      contents: `export {revalidations} from 'next/cache'; export {runtime} from 'community-test-runtime'; export {prisma,disconnectPrisma} from '@/lib/prisma'; export * from '@/features/community/actions'; export * from '@/server/community/reportMutations'; export * from '@/server/community/queries'; export * from '@/server/community/moderation'; export {normalizePhoto} from '@/server/community/photos'; export {GET as photoGET} from '@/app/api/community/photos/[photoId]/route'; export {POST as internalCommunityPOST} from '@/app/api/admin/community/route'; export * from '@/server/community/admin';`,
       resolveDir: process.cwd(),
       loader: "ts",
     },
@@ -420,6 +421,10 @@ test("community reports: atomic daily report lifecycle and privacy", {
         }),
       );
       assert.equal(response.status, 200);
+      assert.equal(
+        response.headers.get("cache-control"),
+        "private, no-store, max-age=0",
+      );
       const bytes = Buffer.from(await response.arrayBuffer());
       assert.deepEqual(
         bytes,
@@ -428,6 +433,18 @@ test("community reports: atomic daily report lifecycle and privacy", {
       const preview = await sharp(bytes).metadata();
       assert.ok((preview.width ?? Infinity) <= (size === "map" ? 160 : 320));
       assert.equal(preview.exif, undefined);
+    }
+    for (const hiddenId of ["invalid", randomUUID().replaceAll("-", "")]) {
+      const response = await run(g, () =>
+        api.photoGET(new Request("http://localhost"), {
+          params: Promise.resolve({ photoId: hiddenId }),
+        }),
+      );
+      assert.equal(response.status, 404);
+      assert.equal(
+        response.headers.get("cache-control"),
+        "private, no-store, max-age=0",
+      );
     }
     // 変更前の写真も最初の配信時に派生画像を保存する。
     await db.contributionPhoto.update({
@@ -710,16 +727,22 @@ test("community reports: atomic daily report lifecycle and privacy", {
     );
     assertFailure(await run(g, () => api.getPostDetail(flaggedResult.id)));
     assert.ok(moderationRequest.includes("キッカーあり"));
-    assert.equal(
-      (
-        await run(g, () =>
-          api.photoGET(new Request("http://localhost"), {
-            params: Promise.resolve({ photoId: flaggedPhotoId }),
-          }),
-        )
-      ).status,
-      404,
+    const hiddenPhoto = await run(g, () =>
+      api.photoGET(new Request("http://localhost"), {
+        params: Promise.resolve({ photoId: flaggedPhotoId }),
+      }),
     );
+    assert.equal(hiddenPhoto.status, 404);
+    assert.equal(
+      hiddenPhoto.headers.get("cache-control"),
+      "private, no-store, max-age=0",
+    );
+    assert.equal(hiddenPhoto.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(
+      hiddenPhoto.headers.get("cross-origin-resource-policy"),
+      "same-origin",
+    );
+    assert.equal(await hiddenPhoto.text(), "");
 
     const hideForm = new FormData();
     for (const [k, v] of Object.entries({
@@ -729,6 +752,43 @@ test("community reports: atomic daily report lifecycle and privacy", {
       decision: "HIDE",
     }))
       hideForm.set(k, v);
+    const demotionReady = Promise.withResolvers<number>();
+    const finishDemotion = Promise.withResolvers<void>();
+    const demotion = db.$transaction(async tx => {
+      await tx.user.update({ where: { id: admin }, data: { role: "viewer" } });
+      const [connection] = await tx.$queryRaw<
+        { pid: number }[]
+      >`SELECT pg_backend_pid() AS pid`;
+      demotionReady.resolve(connection.pid);
+      await finishDemotion.promise;
+    });
+    const pid = await demotionReady.promise;
+    const review = assert.rejects(
+      run(m, () => api.reviewCommunityContent(hideForm)),
+      /管理者権限が必要です/u,
+    );
+    try {
+      let blocked = false;
+      for (let attempt = 0; attempt < 100 && !blocked; attempt++) {
+        const [row] = await db.$queryRaw<{ blocked: boolean }[]>`
+          SELECT EXISTS (
+            SELECT 1 FROM pg_stat_activity WHERE ${pid}::int = ANY(pg_blocking_pids(pid))
+          ) AS blocked
+        `;
+        blocked = row.blocked;
+        if (!blocked) await delay(10);
+      }
+      assert.equal(
+        blocked,
+        true,
+        "review must wait for the concurrent role change",
+      );
+    } finally {
+      finishDemotion.resolve();
+      await demotion;
+      await review;
+    }
+    await db.user.update({ where: { id: admin }, data: { role: "admin" } });
     await run(m, () => api.reviewCommunityContent(hideForm));
     assertFailure(await run(g, () => api.getPostDetail(created.id)));
     await assert.rejects(run(b, () => api.reviewCommunityContent(hideForm)));

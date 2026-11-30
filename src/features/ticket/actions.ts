@@ -1,44 +1,17 @@
 "use server";
 
-import { requireEditor } from "@/lib/requireEditor";
+import * as editor from "./server/editorMutations";
 
-import { assertBoundedPayload } from "@/server/edit-requests/contract";
-import { runEdit } from "@/server/edit-requests/workflow";
-
-import {
-  readTicketForEdit,
-  validateTicketDocument,
-  writeTicketFile,
-} from "./server/ticketFiles";
-import type {
-  SaveTicketRequest,
-  TicketActionResult,
-  TicketDocument,
-  TicketEditData,
-  ValidationReport,
-} from "./types";
-
-export async function loadTicketForEdit(
-  resortId: string,
-  seasonId: string,
-): Promise<TicketEditData> {
-  await requireEditor();
-  return readTicketForEdit(resortId, seasonId);
-}
-
+/** ブラウザーから saveTicketFile の認可済み処理を呼び出す． */
 export async function saveTicketFile(
-  request: SaveTicketRequest,
-): Promise<TicketActionResult> {
-  return runEdit("ticket", request.resortId, request, async () => {
-    return writeTicketFile(request);
-  });
+  ...args: Parameters<typeof editor.saveTicketFile>
+): ReturnType<typeof editor.saveTicketFile> {
+  return editor.saveTicketFile(...args);
 }
 
-/** 保存せずに Skill の検証3本だけを実行する */
+/** ブラウザーから validateTicket の認可済み処理を呼び出す． */
 export async function validateTicket(
-  data: TicketDocument,
-): Promise<ValidationReport> {
-  await requireEditor();
-  assertBoundedPayload(data);
-  return validateTicketDocument(data);
+  ...args: Parameters<typeof editor.validateTicket>
+): ReturnType<typeof editor.validateTicket> {
+  return editor.validateTicket(...args);
 }

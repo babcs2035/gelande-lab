@@ -1,12 +1,17 @@
 "use client";
 
-import { ExternalLink, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
 import { cn } from "@/lib/utils";
 import type { EvChargerCandidate } from "@/server/ev-chargers/candidates";
+import { ExternalLinkComponent } from "@/shared/components/ExternalLink";
 import {
   type EvCharger,
   formatEvChargerOutput,
@@ -206,33 +211,37 @@ export function EvChargersAdminClient({
               onChange={event => setQuery(event.target.value)}
             />
             <div className="grid grid-cols-2 gap-2">
-              <select
+              <NativeSelect
+                className="w-full"
                 aria-label="状態"
-                className="h-8 rounded-md border bg-white px-2 text-sm"
                 value={filter}
                 onChange={event =>
                   setFilter(event.target.value as StatusFilter)
                 }
               >
-                <option value="unknownWithCandidates">未確認・候補あり</option>
-                <option value="unknown">未確認</option>
-                <option value="rows">あり</option>
-                <option value="none">なし</option>
-                <option value="all">すべて</option>
-              </select>
-              <select
+                <NativeSelectOption value="unknownWithCandidates">
+                  未確認・候補あり
+                </NativeSelectOption>
+                <NativeSelectOption value="unknown">未確認</NativeSelectOption>
+                <NativeSelectOption value="rows">あり</NativeSelectOption>
+                <NativeSelectOption value="none">なし</NativeSelectOption>
+                <NativeSelectOption value="all">すべて</NativeSelectOption>
+              </NativeSelect>
+              <NativeSelect
+                className="w-full"
                 aria-label="都道府県"
-                className="h-8 rounded-md border bg-white px-2 text-sm"
                 value={prefecture}
                 onChange={event => setPrefecture(event.target.value)}
               >
-                <option value="">全都道府県</option>
+                <NativeSelectOption value="">全都道府県</NativeSelectOption>
                 {[...new Set(initialResorts.map(resort => resort.prefecture))]
                   .filter(Boolean)
                   .map(value => (
-                    <option key={value}>{value}</option>
+                    <NativeSelectOption key={value} value={value}>
+                      {value}
+                    </NativeSelectOption>
                   ))}
-              </select>
+              </NativeSelect>
             </div>
             <p className="text-xs text-gray-500">{filtered.length}件</p>
           </div>
@@ -396,26 +405,25 @@ function ResortEditor({
   return (
     <div className="mx-auto max-w-4xl space-y-4 p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <button
+        <Button
           type="button"
-          className="text-sm text-blue-700 underline md:hidden"
+          variant="link"
+          size="sm"
+          className="md:hidden"
           onClick={onBack}
         >
           一覧へ
-        </button>
+        </Button>
         <h2 className="text-lg font-bold">{resort.name}</h2>
         <span className="text-sm text-gray-500">
           {resort.prefecture}・{resort.id}
         </span>
-        <a
+        <ExternalLinkComponent
           href={`https://www.google.com/maps/search/${encodeURIComponent(`${resort.name} EV充電`)}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="ml-auto inline-flex items-center gap-1 text-sm text-blue-700 underline"
+          className="ml-auto inline-flex items-center gap-1 text-sm underline"
         >
           Googleマップで探す
-          <ExternalLink className="size-3.5" aria-hidden="true" />
-        </a>
+        </ExternalLinkComponent>
       </div>
 
       <section className="space-y-3 rounded-xl border bg-white p-4">
@@ -474,17 +482,17 @@ function ResortEditor({
                   key={row.key}
                   className="grid grid-cols-[88px_76px_64px_minmax(0,1fr)_32px] gap-2 rounded-lg border p-2 md:grid-cols-[88px_76px_64px_1fr_1fr_1fr_32px] md:border-0 md:p-0"
                 >
-                  <select
+                  <NativeSelect
+                    className="w-full"
                     aria-label={`${index + 1}行目の種類`}
-                    className="h-8 rounded-md border bg-white px-1 text-sm"
                     value={row.kind}
                     onChange={event =>
                       change({ kind: event.target.value as Row["kind"] })
                     }
                   >
-                    <option value="quick">急速</option>
-                    <option value="normal">普通</option>
-                  </select>
+                    <NativeSelectOption value="quick">急速</NativeSelectOption>
+                    <NativeSelectOption value="normal">普通</NativeSelectOption>
+                  </NativeSelect>
                   <Input
                     aria-label={`${index + 1}行目の出力kW`}
                     inputMode="decimal"
@@ -607,7 +615,7 @@ function CandidateList({
     );
   return (
     <section className="rounded-xl border bg-white">
-      <h3 className="border-b px-4 py-2 text-sm font-bold">
+      <h3 className="border-b px-4 py-2 text-sm font-semibold font-heading">
         近くの充電器の候補（{candidates.length}件・近い順）
         <span className="ml-2 font-normal text-gray-500">
           スキー場の登録地点からの直線距離。同じ施設が両方のサイトに載っていることがあります
@@ -638,7 +646,7 @@ function CandidateList({
                 <p className="text-sm">
                   <span
                     className={cn(
-                      "mr-1.5 rounded px-1.5 py-0.5 text-[0.6875rem] font-semibold",
+                      "mr-1.5 rounded px-1.5 py-0.5 text-xs font-semibold",
                       candidate.source === "GoGoEV"
                         ? "bg-orange-100 text-orange-800"
                         : "bg-sky-100 text-sky-800",
@@ -652,15 +660,11 @@ function CandidateList({
                       / {candidate.company}
                     </span>
                   )}
-                  <a
+                  <ExternalLinkComponent
                     href={candidate.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
                     aria-label="元のページを開く"
-                    className="ml-1 inline-flex align-middle text-blue-700"
-                  >
-                    <ExternalLink className="size-3.5" />
-                  </a>
+                    className="ml-1 inline-flex align-middle"
+                  ></ExternalLinkComponent>
                 </p>
                 {candidate.notes && (
                   <p className="text-xs text-gray-500">{candidate.notes}</p>

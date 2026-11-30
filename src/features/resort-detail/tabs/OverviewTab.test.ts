@@ -18,12 +18,10 @@ test("SNSアカウントを持つ旧データでも、営業状況だけを描�
     const html = renderToStaticMarkup(
       createElement(OverviewTab, {
         resort,
-        showTerrainDetail: false,
-        terrainTab: "コース",
-        onShowTerrainDetail: () => {},
-        onCloseTerrainDetail: () => {},
         selectedFinalizedFeature: null,
         onSelectedFinalizedFeatureChange: () => {},
+        collapsibleOpen: { course: false, lift: false },
+        onCollapsibleToggle: () => {},
       }),
     );
     assert.match(html, /営業・気象情報/);

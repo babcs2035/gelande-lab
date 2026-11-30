@@ -286,7 +286,7 @@ export const CollectionSection = ({
             {/* 狭い幅では絞り込み欄を次の行へ回し、見出しが縦に割れないようにする */}
             <div className="flex-1 min-w-60 md:min-w-[260px]">
               <div className="flex items-baseline gap-2 flex-wrap">
-                <h2 className="text-base font-bold font-[var(--font-heading)]">
+                <h2 className="text-base font-semibold font-heading">
                   {title}
                 </h2>
                 <span className="text-gray-500 text-xs font-mono">
@@ -391,7 +391,7 @@ export const CollectionSection = ({
                         <span className="text-sm font-bold">
                           {titleOf(item, index)}
                         </span>
-                        <span className="text-gray-500 text-[0.6875rem] font-mono">
+                        <span className="text-gray-500 text-xs font-mono">
                           {missingId ? "IDが未入力" : id}
                         </span>
                       </div>
@@ -399,7 +399,7 @@ export const CollectionSection = ({
                         {badgesOf(collectionKey, item, idIndex).map(badge => (
                           <span
                             key={badge}
-                            className="px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-700 text-[0.6875rem] font-bold"
+                            className="px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-700 text-xs font-bold"
                           >
                             {badge}
                           </span>

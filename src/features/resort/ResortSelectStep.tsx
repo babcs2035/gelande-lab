@@ -6,6 +6,7 @@ import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { useScreenState } from "@/features/map/session/useScreenState";
 import { getResortLabelName } from "@/lib/resortAliases";
 import { cn } from "@/lib/utils";
@@ -112,9 +113,7 @@ export function ResortSelectStep({
         />
       </div>
       <div className="flex min-h-0 min-w-0 flex-col gap-2 overflow-hidden max-md:overflow-y-auto max-md:[&>*]:shrink-0 border-t border-gray-200 bg-white p-3 max-md:h-[60%] md:w-[min(460px,60vw)] md:border-t-0 md:border-l lg:w-[460px] lg:min-w-[460px]">
-        <h2 className="text-lg font-bold font-[var(--font-heading)]">
-          スキー場を選ぶ
-        </h2>
+        <h2 className="text-lg font-bold font-heading">スキー場を選ぶ</h2>
         <p className="text-sm text-gray-600">
           地図や検索一覧からスキー場を選び、詳細設定を開いて基本情報や公開状態を編集します。
         </p>
@@ -133,9 +132,9 @@ export function ResortSelectStep({
               ["公開停止中", showInactive, setShowInactive],
             ] as const
           ).map(([label, checked, onChange]) => (
-            <label
+            <Label
               key={label}
-              className="flex cursor-pointer items-center gap-1.5 font-medium text-gray-700"
+              className="cursor-pointer gap-1.5 font-medium text-gray-700"
             >
               <input
                 type="checkbox"
@@ -144,7 +143,7 @@ export function ResortSelectStep({
                 onChange={event => onChange(event.target.checked)}
               />
               {label}
-            </label>
+            </Label>
           ))}
           <p className="ml-auto text-gray-500" role="status">
             {filteredResorts.length} 件 / 全 {resorts.length} 件
@@ -154,7 +153,7 @@ export function ResortSelectStep({
           <Card className="shrink-0 rounded-md border-2 border-blue-600 bg-blue-50">
             <CardContent className="space-y-2 p-3">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="font-bold font-[var(--font-heading)]">
+                <p className="font-bold font-heading">
                   {selectedResort.nameJa}
                 </p>
                 <PublicationBadge isActive={selectedResort.isActive} />

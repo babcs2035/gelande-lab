@@ -2,7 +2,6 @@ import "server-only";
 
 import {
   fetchInternalDataApi,
-  InternalDataApiError,
   usesRemoteDataApi,
 } from "@/lib/internalDataApiClient";
 import type {
@@ -12,6 +11,7 @@ import type {
 import {
   findAvailableCrawlLatestStatusDirect,
   listAvailableCrawlLatestResortIdsDirect,
+  readAvailableMappingHistory,
 } from "@/server/crawl-latest/availableStatus";
 
 const parseObjectEnvelope = async <T>(
@@ -38,7 +38,7 @@ export async function readCurrentCrawlLatestStatus(
   }
   const search = new URLSearchParams({ resortId, kind, view: "status" });
   const response = await fetchInternalDataApi(
-    `/api/internal/v1/crawl-latest-current?${search.toString()}`,
+    `/api/admin/crawl/current?${search.toString()}`,
   );
   return parseObjectEnvelope<LatestSuccessfulStatus | null>(response, "status");
 }
@@ -51,7 +51,7 @@ export async function listCurrentCrawlLatestResortIds(
   }
   const search = new URLSearchParams({ kind, view: "resortIds" });
   const response = await fetchInternalDataApi(
-    `/api/internal/v1/crawl-latest-current?${search.toString()}`,
+    `/api/admin/crawl/current?${search.toString()}`,
   );
   return parseObjectEnvelope<string[]>(response, "resortIds");
 }
@@ -71,7 +71,7 @@ export async function readMappingCrawlLatestStatus(
     );
   const search = new URLSearchParams({ resortId, kind, view: "mappingStatus" });
   const response = await fetchInternalDataApi(
-    `/api/internal/v1/crawl-latest-current?${search}`,
+    `/api/admin/crawl/current?${search}`,
   );
   return parseObjectEnvelope(response, "status");
 }
@@ -88,7 +88,7 @@ export async function listMappingCrawlLatestResortIds(
     );
   const search = new URLSearchParams({ kind, view: "mappingResortIds" });
   const response = await fetchInternalDataApi(
-    `/api/internal/v1/crawl-latest-current?${search}`,
+    `/api/admin/crawl/current?${search}`,
   );
   return parseObjectEnvelope(response, "resortIds");
 }
@@ -109,21 +109,10 @@ export async function readCurrentResortConditions(
     kind: "courses",
     view: "conditions",
   });
-  try {
-    const response = await fetchInternalDataApi(
-      `/api/internal/v1/crawl-latest-current?${search}`,
-    );
-    return parseObjectEnvelope(response, "conditions");
-  } catch (error) {
-    // Allow the web app and data API to be deployed separately. Without the
-    // API endpoint there is no current value to show.
-    if (
-      !(error instanceof InternalDataApiError) ||
-      ![400, 404].includes(error.status ?? 0)
-    )
-      throw error;
-    return { weather: null, comment: null, news: null };
-  }
+  const response = await fetchInternalDataApi(
+    `/api/admin/crawl/current?${search}`,
+  );
+  return parseObjectEnvelope(response, "conditions");
 }
 
 /** 名称対応用の全パターン。公開の現在値とは独立した読み取り。 */
@@ -131,90 +120,11 @@ export async function readMappingStatusHistory(
   resortId: string,
   kind: LatestStatusKind,
 ): Promise<LatestSuccessfulStatus[]> {
-  const { loadStatusHistory } = await import("./latestStatusFiles");
-  const { default: path } = await import("node:path");
-  const bundled = await loadStatusHistory(
-    path.join(process.cwd(), "src/private/data/resorts-temporary"),
-    resortId,
-    kind,
-  );
   if (!usesRemoteDataApi()) {
-    const { listMappingStatusHistoryDirect } = await import(
-      "@/server/crawl-latest/current"
-    );
-    return [
-      ...(await listMappingStatusHistoryDirect(resortId, kind)),
-      ...bundled,
-    ];
+    return readAvailableMappingHistory(resortId, kind);
   }
-  try {
-    const response = await fetchInternalDataApi(
-      `/api/internal/v1/crawl-latest-current?${new URLSearchParams({ resortId, kind, view: "mappingHistory" })}`,
-    );
-    return [
-      ...(await parseObjectEnvelope<LatestSuccessfulStatus[]>(
-        response,
-        "history",
-      )),
-      ...bundled,
-    ];
-  } catch (error) {
-    if (
-      !(error instanceof InternalDataApiError) ||
-      ![400, 404].includes(error.status ?? 0)
-    )
-      throw error;
-    // APIの先行デプロイがなくても既存の診断APIで履歴を読める。
-    const response = await fetchInternalDataApi(
-      `/api/internal/v1/crawl-latest-runs?${new URLSearchParams({ resortId, limit: "100" })}`,
-      {},
-      { scope: "diagnostics-read" },
-    );
-    const runs = await parseObjectEnvelope<Array<{ id: string }>>(
-      response,
-      "runs",
-    );
-    const captures: LatestSuccessfulStatus[] = [];
-    // 接続数を抑えながら履歴を取得する。
-    for (let offset = 0; offset < runs.length; offset += 5) {
-      const batch = await Promise.all(
-        runs.slice(offset, offset + 5).map(async ({ id }) => {
-          const detail = await fetchInternalDataApi(
-            `/api/internal/v1/crawl-latest-runs?${new URLSearchParams({ runId: id, include: "categoryData" })}`,
-            {},
-            { scope: "diagnostics-read" },
-          );
-          const run = await parseObjectEnvelope<{
-            observedAt: string;
-            archiveTimestamp: string | null;
-            categories: Array<{
-              id: string;
-              kind: string;
-              state: string;
-              data: unknown;
-              sourceUrls: string[];
-            }>;
-          }>(detail, "run");
-          const category = run.categories.find(
-            item => item.kind === (kind === "courses" ? "COURSES" : "LIFTS"),
-          );
-          if (category?.state !== "SUCCESS" || !Array.isArray(category.data))
-            return null;
-          return {
-            fileName: `history-${category.id}.json`,
-            time: run.observedAt,
-            archiveTimestamp: run.archiveTimestamp,
-            items: category.data as Record<string, unknown>[],
-            sourceUrls: category.sourceUrls,
-          };
-        }),
-      );
-      captures.push(
-        ...batch.filter(
-          (item): item is NonNullable<typeof item> => item !== null,
-        ),
-      );
-    }
-    return [...captures, ...bundled];
-  }
+  const response = await fetchInternalDataApi(
+    `/api/admin/crawl/current?${new URLSearchParams({ resortId, kind, view: "mappingHistory" })}`,
+  );
+  return parseObjectEnvelope(response, "history");
 }
