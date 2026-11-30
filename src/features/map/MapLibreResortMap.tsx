@@ -1483,9 +1483,12 @@ function MapLibreResortMapContent({
           compact={embedded || compactControls}
           onUserMapInteraction={onUserMapInteraction}
           onUserMapZoomInteraction={onUserMapZoomInteraction}
-          // 縮尺・出典は +/- の下部へ。スマホは +/- が出ないため操作行に残す
+          // 縮尺・出典は +/- の下部へ（スキー場選択の有無で位置が変わらないようにする）。
+          // ツールバーが無い小さな地図（compact・embedded）は既存の右下配置のまま。
+          // スマホは +/- が出ないため、選択中は操作行・非選択中は右下に出す
           scaleAttribution={
-            showBottomToolbar && !isMobile ? (
+            (showBottomToolbar || (!compactControls && !embedded)) &&
+            !isMobile ? (
               <>
                 {/* 左カラムなので縮尺バーは左揃え（短いバーでも左に余白が出ない） */}
                 <MapScaleSlot map={isReady ? map : null} align="start" />
@@ -1533,6 +1536,20 @@ function MapLibreResortMapContent({
           <MapScaleSlot map={isReady ? map : null} />
         </div>
       )}
+      {isMobile &&
+        !isPreviewMap &&
+        !showBottomToolbar &&
+        !showBottomPreviewStatus &&
+        !compactControls &&
+        !embedded && (
+          // 非選択のスマホ地図には操作行が無いので、選択中と同じ右下に
+          // 縮尺・出典を出す。下端は固定の「リスト／地図」切替ボタン
+          // （h-11=44px + pb 12px = 56px）の上を 8px 空けて通す
+          <div className="pointer-events-none absolute right-2 bottom-[calc(env(safe-area-inset-bottom,0px)+4rem)] z-[750] flex flex-col items-end gap-0.5">
+            <MapScaleSlot map={isReady ? map : null} />
+            <MapAttributionSlot map={isReady ? map : null} />
+          </div>
+        )}
       {showBottomPreviewStatus && (
         // 拡大地図の下部パネルと同じ「営業中のみ・投稿・＋投稿」と出典の行。
         // 狭い幅では出典だけを1段上の右端へ逃がし、ボタンに重ねない。
