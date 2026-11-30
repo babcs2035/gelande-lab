@@ -1,6 +1,7 @@
 "use client";
 
-// 単独ページ（/rusutsu/account/...）用のアカウント設定 Dialog。
+// アカウント設定の Dialog。単独ページ（/rusutsu/account/...）と
+// ホームのアカウントボタン（FavoritesProvider）の両方で使う。
 // 中身は AccountCommunityBody。現地レポートはグローバルの
 // DayReportsModal で開くため、Dialog 側はラッパーのみ。
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -16,11 +17,20 @@ export function AccountCommunityDialog({
   initialPosts,
   initialSettings,
   onClose,
+  showSkiTracks = false,
+  user,
+  onLogout,
 }: {
   initialView: AccountCommunityView;
   initialPosts?: Parameters<typeof MyPostsView>[0]["initial"];
   initialSettings?: Parameters<typeof CommunitySettingsView>[0]["initial"];
   onClose: () => void;
+  /** ホームのアカウントメニュー版：SkiTracks タブを出す */
+  showSkiTracks?: boolean;
+  /** ホームのアカウントメニュー版：ユーザー情報ブロック（名前・メールアドレス） */
+  user?: { name: string | null; email: string | null } | null;
+  /** ホームのアカウントメニュー版：ログアウトボタン */
+  onLogout?: () => void;
 }) {
   return (
     <Dialog
@@ -40,6 +50,9 @@ export function AccountCommunityDialog({
           initialPosts={initialPosts}
           initialSettings={initialSettings}
           onClose={onClose}
+          showSkiTracks={showSkiTracks}
+          user={user}
+          onLogout={onLogout}
         />
       </DialogContent>
     </Dialog>

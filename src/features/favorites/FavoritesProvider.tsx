@@ -22,6 +22,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { AccountCommunityView } from "@/features/community/AccountCommunityBody";
+import { AccountCommunityDialog } from "@/features/community/AccountCommunityDialog";
 import { COMPOSER_RETURN_EVENT } from "@/features/community/composerEvents";
 import { getCommunityAccount } from "@/shared/queries/community";
 import { notifyIfStaleBuild } from "@/shared/utils/staleBuild";
@@ -53,11 +54,11 @@ type FavoritesContextValue = {
   reorder: (ids: string[]) => Promise<string[] | null>;
   login: (id?: string) => void;
   logout: () => void;
-  /** アカウントメニュー（右メニューのタブ付きビュー）が開いているか */
+  /** アカウント設定モーダル（タブ付き）が開いているか */
   accountOpen: boolean;
-  /** アカウントメニューを開くときに出すタブ */
+  /** アカウント設定モーダルを開くときに出すタブ */
   accountView: AccountCommunityView;
-  /** 右メニューのアカウントボタンから。view を渡すとそのタブで開く */
+  /** アカウントボタンから。view を渡すとそのタブで開く */
   openAccount: (view?: AccountCommunityView) => void;
   closeAccount: () => void;
 };
@@ -438,6 +439,23 @@ function FavoritesState({
       }}
     >
       {children}
+      {/*
+        アカウント設定モーダル。ホームのアカウントボタンから開き、
+        公開名が未設定なら「公開名」タブで自動開く。
+        中身は単独ページと同じ AccountCommunityBody。
+      */}
+      {accountOpen && session?.user && (
+        <AccountCommunityDialog
+          initialView={accountView}
+          showSkiTracks
+          user={{
+            name: session.user.name ?? null,
+            email: session.user.email ?? null,
+          }}
+          onLogout={logout}
+          onClose={closeAccount}
+        />
+      )}
       <Toaster position="bottom-center" style={{ zIndex: 1000 }} />
       <Dialog
         open={!!dialog}

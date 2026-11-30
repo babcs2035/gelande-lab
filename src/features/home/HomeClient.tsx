@@ -1,7 +1,6 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useSession } from "next-auth/react";
 import type {
   ChangeEvent as ReactChangeEvent,
   FormEvent as ReactFormEvent,
@@ -17,7 +16,6 @@ import {
   useTransition,
 } from "react";
 import { flushSync } from "react-dom";
-import { AccountCommunityBody } from "@/features/community/AccountCommunityBody";
 import {
   COMPOSER_RETURN_EVENT,
   type ComposeRequest,
@@ -185,8 +183,6 @@ function HomeClientContent({
   session,
 }: Props & { session: HomeSession | null }) {
   const favorites = useFavorites();
-  // プロパティの session（ホーム状態）と区別するため authSession とする
-  const { data: authSession } = useSession();
   const compareLists = useCompareLists();
   const resortLabelNames = useResortAliases(initialResorts);
   const compareUrl = useMemo(
@@ -1445,27 +1441,6 @@ function HomeClientContent({
               onUserMapInteraction={handleUserMapInteraction}
               onUserMapZoomInteraction={handleUserMapZoomInteraction}
             />
-            {/*
-              スマホには右メニューがないため、アカウントメニューは全画面の
-              ビューとして出す。デスクトップ（右メニュー内）と JS で排他にし、
-              両方のビューが同時にマウントされて二重取得するのを防ぐ。
-            */}
-            {!isSidePanelLayout &&
-              favorites?.accountOpen &&
-              authSession?.user && (
-                <div className="fixed inset-0 z-[1000] flex flex-col bg-white md:hidden">
-                  <AccountCommunityBody
-                    initialView={favorites.accountView}
-                    onClose={favorites.closeAccount}
-                    showSkiTracks
-                    user={{
-                      name: authSession.user.name ?? null,
-                      email: authSession.user.email ?? null,
-                    }}
-                    onLogout={favorites.logout}
-                  />
-                </div>
-              )}
             <ConfirmDialog
               open={clearCompareDialogOpen}
               onOpenChange={setClearCompareDialogOpen}
