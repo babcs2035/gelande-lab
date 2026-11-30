@@ -1,6 +1,7 @@
 // コース・リフトの分布（難易度・斜度・種別）をドーナツ図で出す。
 // セグメントは区分ごとに固定色、中央に合計、右に凡例（値・割合）を添える。
 // 色は呼び出し側が一覧表・地図と同じ色を渡す（本コンポーネントは色を決めない）。
+import { cn } from "@/lib/utils";
 import { formatKm } from "./DistributionChart";
 
 export type DonutSegment = {
@@ -54,6 +55,7 @@ export function DonutChart({
   centerLabel,
   centerSublabel,
   formatValue = value => `${formatKm(value)}km`,
+  frameless = false,
 }: {
   title: string;
   segments: DonutSegment[];
@@ -66,6 +68,11 @@ export function DonutChart({
   centerSublabel?: string;
   /** 凡例の値の表示（距離なら km 化、本数なら「本」付けなど） */
   formatValue?: (value: number) => string;
+  /**
+   * 外枠（border・角丸・背景）を描かない。外側に枠付きのカードがある
+   * 比較モーダルで使う（枠が二重になるのを防ぐ）。
+   */
+  frameless?: boolean;
 }) {
   const total = segments.reduce((sum, s) => sum + s.value, 0);
   if (total <= 0) {
@@ -100,8 +107,13 @@ export function DonutChart({
     .join("・");
   return (
     <section className="space-y-1">
-      {/* 外枠・角丸・背景は一覧表（共通 Table の rounded-lg）と揃える */}
-      <div className="rounded-lg border border-border bg-card p-3">
+      {/* 外枠・角丸・背景は一覧表（共通 Table の rounded-lg）と揃える。
+          frameless 時は外側のカードが枠を担うので枠を描かない */}
+      <div
+        className={cn(
+          !frameless && "rounded-lg border border-border bg-card p-3",
+        )}
+      >
         <h2 className="text-sm font-semibold text-slate-900 font-heading">
           {title}
         </h2>

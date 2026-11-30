@@ -124,6 +124,7 @@ export function CompareDataTab({
           emptyText="難易度データなし"
           centerLabel={formatKm(sumOf(item.levelSegments))}
           centerSublabel={item.filtered ? "営業中" : "km"}
+          frameless
         />
       ),
     },
@@ -142,6 +143,7 @@ export function CompareDataTab({
           emptyText="標高付きのコースデータがないため集計できません。"
           centerLabel={formatKm(sumOf(item.slopeSegments))}
           centerSublabel={item.filtered ? "営業中" : "km"}
+          frameless
         />
       ),
     },
@@ -164,6 +166,7 @@ export function CompareDataTab({
               ? value => `${formatKm(value)}km`
               : value => `${value}本`
           }
+          frameless
         />
       ),
     },

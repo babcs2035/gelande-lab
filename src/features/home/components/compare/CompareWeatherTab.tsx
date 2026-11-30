@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Card, CardContent } from "@/components/ui/card";
 import {
   getSnowForecastLinks,
   useWeatherLinks,
@@ -101,13 +100,12 @@ const ResortWeatherPanel = ({
               onElevationChange={setSnowForecastElevation}
             />
           ) : (
-            <Card>
-              <CardContent className="flex min-h-[50px] items-center justify-center">
-                <p className="text-sm font-semibold text-gray-500">
-                  Snow Forecast の予報リンクが見つかりませんでした。
-                </p>
-              </CardContent>
-            </Card>
+            // 空状態も他の内箱と同じ border（shadcn Card の ring は使わない）
+            <div className="flex min-h-[50px] items-center justify-center rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
+              <p className="text-sm font-semibold text-gray-500">
+                Snow Forecast の予報リンクが見つかりませんでした。
+              </p>
+            </div>
           )}
         </div>
       </div>

@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo } from "react";
-import { Card, CardContent } from "@/components/ui/card";
 import { TicketPlanCard } from "@/features/lift-ticket/components/TicketPlanCard";
 import { useTicketPlans } from "@/features/lift-ticket/components/useTicketPlans";
 import type { LiftTicketSearchInput } from "@/features/lift-ticket/types";
@@ -35,31 +34,35 @@ export const CompareLiftTicketTab = ({
       <div className={COMPARE_CARD_GRID_CLASS}>
         {resorts.map((resort, index) => {
           return (
-            <Card key={resort.id}>
-              <CardContent className="p-4">
-                <div className="mb-3 flex min-w-0 items-center gap-2">
-                  <p className="min-w-0 text-sm leading-tight font-bold break-words text-gray-900 font-heading">
-                    {getResortLabelName(
-                      resort.id,
-                      resort.nameJa,
-                      resort.shortName,
-                    )}
-                  </p>
-                  {onSelectResort && (
-                    <CompareResortDetailButton
-                      resortId={resort.id}
-                      onSelectResort={onSelectResort}
-                      className="ml-auto"
-                    />
+            // 他の比較タブと同じカード枠（ring ではなく border + shadow-sm）
+            <div
+              key={resort.id}
+              className="min-w-0 rounded-xl border border-gray-200 bg-white p-2.5 shadow-sm"
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                <p className="min-w-0 text-sm leading-tight font-bold break-words text-gray-900 font-heading">
+                  {getResortLabelName(
+                    resort.id,
+                    resort.nameJa,
+                    resort.shortName,
                   )}
-                </div>
+                </p>
+                {onSelectResort && (
+                  <CompareResortDetailButton
+                    resortId={resort.id}
+                    onSelectResort={onSelectResort}
+                    className="ml-auto"
+                  />
+                )}
+              </div>
+              <div className="mt-2">
                 {plans === null ? (
                   <LoadingSpinner text="料金を計算中…" className="h-20" />
                 ) : (
                   <TicketPlanCard tiers={plans[index]?.tiers ?? []} />
                 )}
-              </CardContent>
-            </Card>
+              </div>
+            </div>
           );
         })}
       </div>
