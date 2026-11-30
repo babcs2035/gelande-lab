@@ -260,16 +260,20 @@ sup {
 }
 
 /* 下線やボタンの形を呼び出し元に任せ，外部リンクの文字色とフォーカスを揃える．
-   :where で特定度を 0 にし，呼び出し元が意図した色 (塗りつぶしボタンの白文字など) が上書きできる． */
-:where(a[data-external-link]),
-html body :is(.leaflet-control-attribution, .maplibregl-ctrl-attrib) a[href^="http"] {
-  color: var(--primary);
-}
+   base レイヤーに入れることで，呼び出し元のユーティリティ (塗りつぶしボタンの
+   text-white など) が上書きできる．レイヤー外の規則は特定度に関係なく
+   utilities より優先されるため，:where だけでは上書きできない． */
+@layer base {
+  :where(a[data-external-link]),
+  html body :is(.leaflet-control-attribution, .maplibregl-ctrl-attrib) a[href^="http"] {
+    color: var(--primary);
+  }
 
-a[data-external-link]:focus-visible,
-html body :is(.leaflet-control-attribution, .maplibregl-ctrl-attrib) a[href^="http"]:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
+  a[data-external-link]:focus-visible,
+  html body :is(.leaflet-control-attribution, .maplibregl-ctrl-attrib) a[href^="http"]:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
 }
 
 /* 地図ライブラリが生成する著作権リンクにも共通の ExternalLink アイコンを添える． */
