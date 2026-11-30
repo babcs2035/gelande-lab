@@ -78,9 +78,7 @@ export function DonutChart({
   if (total <= 0) {
     return (
       <section className="space-y-1">
-        <h2 className="text-sm font-semibold text-slate-900 font-heading">
-          {title}
-        </h2>
+        <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
         <p className="text-sm text-slate-700">{emptyText}</p>
       </section>
     );
@@ -114,9 +112,7 @@ export function DonutChart({
           !frameless && "rounded-lg border border-border bg-card p-3",
         )}
       >
-        <h2 className="text-sm font-semibold text-slate-900 font-heading">
-          {title}
-        </h2>
+        <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
         <div className="mt-2 flex items-center gap-3">
           <div className="relative size-24 shrink-0">
             <svg

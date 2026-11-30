@@ -421,9 +421,7 @@ export const CoursesTab = ({
       />
       <section className="@container/course-list">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-slate-900 font-heading">
-            コース一覧
-          </h2>
+          <h2 className="text-sm font-semibold text-slate-900">コース一覧</h2>
           <NativeSelect
             aria-label="コースを絞り込み"
             value={filter}
