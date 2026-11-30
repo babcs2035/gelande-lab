@@ -41,6 +41,7 @@ export const ExternalLinkComponent = ({
       rel="noopener noreferrer"
       data-external-link="true"
       className={cn("inline-flex items-center gap-1", className)}
+      href={href}
       {...props}
     >
       {children}
