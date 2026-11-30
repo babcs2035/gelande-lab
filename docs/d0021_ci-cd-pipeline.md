@@ -1,0 +1,88 @@
+<!-- CI/CD パイプライン（.github/workflows/ci-cd.yml）の構成，各ジョブの役割，ロールバックと手動トリガーを説明する． -->
+# CI/CD パイプライン
+
+ワークフローは `.github/workflows/ci-cd.yml` 単体である．トリガーは次の 3 通り．
+
+- `push` to `main`：全ジョブ（検査 → ビルド → 配備）
+- `pull_request` to `main`：`Code Quality Checks` のみ（ビルド・配備はしない）
+- `workflow_dispatch`（手動）：入力 `initialize_data`（初回正規文書・shortName の import 実行）と `rollback_image_sha`（過去に成功したイメージ SHA へのロールバック）を受け取る
+
+## ジョブ構成と依存
+
+```
+Code Quality Checks ──┬──> Build and Push Image ──┐
+                      │                            └──> Deploy Image to VPS
+                      └─────────────────────────────┘     (needs: 両方)
+```
+
+- `Code Quality Checks`（`ci-checks`）：全トリガーで実行．
+- `Build and Push Image`（`build-and-push`）：`main` への push，または `rollback_image_sha` を指定しない workflow_dispatch のみ．
+- `Deploy Image to VPS`（`deploy`）：`main` かつ `ci-checks` 成功，かつ（`build-and-push` 成功，または rollback 指定で `build-and-push` が skipped）．
+
+配備の直後に `docker image prune -a -f` を実行し，実行中コンテナが参照しない全イメージを削除する．rollback は `deploy.sh` が毎回 `docker pull <SHA>` で GHCR から再取得するため，ローカルの旧リリースイメージを削除しても rollback に影響しない．
+
+## Code Quality Checks
+
+`ubuntu-latest` と使い捨ての PostgreSQL 16（`rusutsu_test_1`）を service として起動し，次の順に実行する．
+
+| # | ステップ | 内容 |
+| - | -------- | ---- |
+| 1 | Checkout | `submodules: recursive`，`SUBMODULES_TOKEN` で private submodule を取得 |
+| 2 | Setup mise | ツールチェーンの復元 |
+| 3 | 環境変数の準備 | `cp .env.example .env` |
+| 4 | 依存のインストール | `pnpm install --frozen-lockfile` |
+| 5 | Prisma Client 生成 | `mise run db:generate` |
+| 6 | 整形・lint・型 | `mise run check`（読み取り専用） |
+| 7 | Playwright browser | `playwright install --with-deps chromium` |
+| 8 | 単体・契約テスト | `mise run test -- --unit` |
+| 9 | DB 統合テスト | `mise run test -- --db`（service の使い捨て DB） |
+| 10 | 料金データ検証 | `LIFT_TICKET_DATA_ROOT=... mise run test -- --unit src/features/lift-ticket/utils/uiContract.test.ts` |
+| 11 | migration 欠如の拒否 | `prisma migrate diff --from-config-datasource --to-schema ... --exit-code` |
+| 12 | 配備スクリプト検証 | `bash -n scripts/ops/*.sh`，`py_compile verify-deployment-migration.py`，`docker compose config --quiet`，`git diff --check` |
+| 13 | ブラウザ試験 | fixture 投入 → `mise run build` → standalone サーバー（:3001，`.next-qa`）起動 → `xvfb-run -a mise run test -- --browser` |
+
+テストの分類（`--unit` / `--db` / `--browser`）と使い捨て DB の安全条件は [d0020_testing.md](./d0020_testing.md) を参照する．
+
+- ステップ 11 は，`prisma/schema.prisma` の変更に対してマイグレーションが追加されていないと失敗し，スキーマとマイグレーションの不一致を配備前に止める．
+- ステップ 13 は本番と同じ standalone ビルドを隔離環境（CSP enforce，crawler スケジューラ・編集ジョブ・モデレーションを無効化）で起動し，ブラウザ試験を実行する．
+
+### キャッシュ
+
+各ステップは `actions/cache` で使い回しし，lockfile 変更で無効化する．
+
+| ステップ | キャッシュ対象 | キー |
+| -------- | -------------- | ---- |
+| `pnpm install` | pnpm ストア（`pnpm store path` で取得） | `pnpm-<os>-<lockfile hash>` |
+| `playwright install` | `~/.cache/ms-playwright` | `playwright-<os>-chromium-<lockfile hash>` |
+| Docker イメージ（`build-and-push`） | Buildx の GHA キャッシュ（`--cache-from=type=gha`） | Buildx が管理 |
+
+pnpm ストアのパスは実行時に `pnpm store path` で取得し，mise 管理の pnpm でも正しい場所を指すようにする．
+
+## Build and Push Image
+
+`main` のみで実行され，`linux/arm64` のリリースイメージを GHCR に push する．
+
+1. Checkout（submodules）・mise setup・QEMU・Buildx setup・GHCR login（`GITHUB_TOKEN`）．
+2. `docker buildx build` で `latest` と `${{ github.sha }}` の 2 タグを付与してビルド（GHA キャッシュ使用，`RUSUTSU_CSP_ENFORCE` はリポジトリ変数から）．
+3. `scripts/ops/verify-deployment-migration.py` で，ビルドしたイメージのマイグレーションを使い捨て DB に対して検証する．
+4. 検証通过后に `latest` と SHA タグを push する（検証失敗時は push しない）．
+
+Dockerfile の runner ステージは `check-runtime-files.ts`，`importCanonicalDataDocuments.ts --dry-run`，`importSkiResortShortNames.ts --dry-run` を直接実行し，`projection.ts`／`crawlTourLinks.ts`／`crawlPassPrograms.ts` を import してロードを検証する．これらの import は `main()` を走らせない（CLI スクリプトは直接実行時のみ `main()` を実行するガードを持つ）．
+
+## Deploy Image to VPS
+
+`main` かつ検査・ビルド成功時に実行される．配備先は Tailscale 経由の VPS．
+
+1. Checkout（submodules）・Tailscale setup・mise setup．
+2. `scripts/ops/production-settings.ts` で GitHub の secrets/vars から本番設定を生成（既存の設定を上書きしない値は保持）．
+3. SCP で `docker-compose.production.yml`，`scripts/ops`，`public/map-sw.js` を転送．
+4. SSH で `scripts/ops/deploy.sh` を実行（`DEPLOY_IMAGE_TAG`，`ROLLBACK_IMAGE_SHA`，`INITIALIZE_CANONICAL_DATA`，`ENABLE_CRAWL_LATEST_SCHEDULER` 等を渡す）．
+5. `docker image prune -a -f` で実行中コンテナが参照しない全イメージを削除する．
+
+## ロールバック
+
+`workflow_dispatch` の `rollback_image_sha` に過去に成功したイメージ SHA を渡すと，`build-and-push` は skipped になり，`deploy` は指定 SHA（`DEPLOY_IMAGE_TAG`）で既存イメージを再配備する．新規ビルドを伴わないため，本番コードを変更せずに直前の既知良好イメージへ戻す用途である．
+
+## 本番監査との関係
+
+配備が成功した後は，本番環境 `https://ktak.dev/rusutsu` を敵対的に総点検する（公開機能の遷移・地図・タブ・コース／リフト畳み込み・比較モーダル・コンソール／失敗リクエストの監視，PC 1440 px とスマホ 375 px）．この監査は CI に含まれず，配備後に手動で行う．

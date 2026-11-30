@@ -57,6 +57,18 @@ jobs:
       - name: Prepare environment variables
         run: cp .env.example .env
 
+      - name: Determine pnpm store path
+        id: pnpm-store
+        run: echo "path=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            pnpm-${{ runner.os }}-
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -65,6 +77,14 @@ jobs:
 
       - name: Check formatting, lint, and types
         run: mise run check
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-chromium-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-chromium-
 
       - name: Install Playwright browser for DOM and browser tests
         run: pnpm exec playwright install --with-deps chromium
@@ -186,8 +206,6 @@ jobs:
       ((inputs.rollback_image_sha == '' && needs.build-and-push.result == 'success') ||
       (inputs.rollback_image_sha != '' && needs.build-and-push.result == 'skipped')) &&
       github.ref == 'refs/heads/main'
-    outputs:
-      image-cleanup-outcome: ${{ steps.image-cleanup.outcome }}
     env:
       DEPLOY_IMAGE_TAG: ${{ inputs.rollback_image_sha || github.sha }}
       ROLLBACK_IMAGE_SHA: ${{ inputs.rollback_image_sha }}
@@ -272,9 +290,7 @@ jobs:
             unset GHCR_DEPLOY_TOKEN
             bash scripts/ops/deploy.sh
 
-      - name: Prune dangling Docker images
-        id: image-cleanup
-        continue-on-error: true
+      - name: Prune Docker images
         uses: appleboy/ssh-action@c4f70287fc37c43b14b30b407224bbbc8e8c6327 # master
         with:
           host: ${{ secrets.DEPLOY_HOST }}
@@ -283,23 +299,4 @@ jobs:
           port: ${{ secrets.DEPLOY_PORT }}
           script: |
             set -eu
-            docker image prune --force
-
-      - name: Report image cleanup failure
-        if: steps.image-cleanup.outcome == 'failure'
-        run: echo '::warning title=Image cleanup failed::Deployment succeeded; obsolete image cleanup needs attention.'
-
-  image-cleanup-notification:
-    name: Report Image Cleanup Failure
-    runs-on: ubuntu-latest
-    needs: deploy
-    if: needs.deploy.outputs.image-cleanup-outcome == 'failure'
-    # このジョブは通知のためだけに失敗するだけで、GITHUB_TOKEN を使わない。
-    # トークンの権限を空に限定し、missing-workflow-permissions を防ぐ。
-    permissions: {}
-    steps:
-      - name: Fail this notification job so GitHub sends the standard failure notification
-        run: |
-          echo 'Deployment succeeded, but Docker image prune failed.'
-          echo 'Review the Deploy Image to VPS logs before retrying cleanup.'
-          exit 1
+            docker image prune -a -f
