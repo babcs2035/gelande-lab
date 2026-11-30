@@ -35,6 +35,9 @@ export const ExternalLinkComponent = ({
   // 全外部リンクを shadcn Tooltip に統一する。補足説明がなければリンク先 URL。
   // ネイティブ title は shadcn Tooltip と二重表示になるため付与しない。
   const tooltipContent = tooltip ?? title ?? href;
+  // URL フォールバックは非常に長くなるため省略記号で切る。
+  // 補足説明（表示先・注記）は意味のある本文なので折り返して全文出す。
+  const isUrlFallback = tooltip == null && title == null;
   const anchor = (
     <a
       target="_blank"
@@ -53,8 +56,16 @@ export const ExternalLinkComponent = ({
     <TooltipProvider delay={0}>
       <Tooltip>
         <TooltipTrigger render={anchor} />
-        <TooltipContent className="break-words">
-          {tooltipContent}
+        <TooltipContent>
+          {/* Popup は inline-flex で素のテキストは匿名 flex item になるため、
+              コンテナの max-width で幅が制約されずはみ出る。span で制約する。 */}
+          {isUrlFallback ? (
+            <span className="block max-w-full truncate">{tooltipContent}</span>
+          ) : (
+            <span className="block min-w-0 max-w-full break-words">
+              {tooltipContent}
+            </span>
+          )}
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>
