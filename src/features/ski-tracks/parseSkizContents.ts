@@ -43,13 +43,15 @@ function decodeText(buffer: Uint8Array): string {
 
 function xmlAttribute(xml: string, name: string): string {
   const match = new RegExp(`\\b${name}="([^"]*)"`, "i").exec(xml);
+  // &amp; を最後に解く。先に解くと &amp;lt; が &lt; になり、
+  // 続く &lt; 置換で二重に解かれて < になる
   return (
     match?.[1]
-      .replace(/&amp;/g, "&")
       .replace(/&quot;/g, '"')
       .replace(/&lt;/g, "<")
       .replace(/&gt;/g, ">")
-      .replace(/&apos;/g, "'") ?? ""
+      .replace(/&apos;/g, "'")
+      .replace(/&amp;/g, "&") ?? ""
   );
 }
 
