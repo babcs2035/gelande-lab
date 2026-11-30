@@ -1,6 +1,6 @@
 "use client";
 
-import { Home, Layers } from "lucide-react";
+import { Home } from "lucide-react";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -30,8 +30,9 @@ const COMPACT_DIAL_SIZE = 28;
  * 方位ダイヤルは出さず、ドラッグ回転が気づかれにくい PC だけ +/- の隣に置く。
  *
  * スキー場未選択（ホーム）の地図では、ホームボタンを左上に、
- * 地図種別と設定ボタン（settingsControl）を右下に置く。選択中（詳細）や
- * コンパクトな地図では従来通り左下にまとめる。
+ * 設定ボタン（settingsControl）を右下に置く。標準/航空写真の切替は設定
+ * ダイアログに集約するため、ホーム地図には地図種別のボタンを出さない。
+ * 選択中（詳細）やコンパクトな地図では従来通り左下にまとめる。
  */
 export const MapLibreControls = ({
   map,
@@ -100,9 +101,8 @@ export const MapLibreControls = ({
     </Card>
   );
 
-  // 未選択のホーム地図。ホームボタンは左上、地図種別・設定は右下へ置く
+  // 未選択のホーム地図。ホームボタンは左上、設定ボタンは右下へ置く
   const isHomeMode = showHomeButton && !compact;
-  const isPhoto = mapTileVariant === "photo";
 
   return (
     <>
@@ -238,53 +238,12 @@ export const MapLibreControls = ({
           </div>
         )}
       </div>
-      {isHomeMode && showTileVariantControl && (
-        // 右下の地図種別と設定ボタン。スマホは下端の「リスト/地図」切替
-        // （56px）の上を 8px 空けて 4rem に、PC は左下クラスタと揃えて 8px
-        <div className="pointer-events-none absolute right-2 bottom-[calc(env(safe-area-inset-bottom,0px)+4rem)] z-[750] flex items-end gap-1 md:bottom-2">
-          {/* PC: 標準|航空写真 の切替 */}
-          <Card className="pointer-events-auto hidden gap-0 overflow-hidden p-1 md:block">
-            <CardContent className="flex gap-1 p-0">
-              {Object.entries(GSI_TILE_LAYERS).map(([variant, layer]) => {
-                const tileVariant = variant as MapTileVariant;
-                const isActive = mapTileVariant === tileVariant;
-
-                return (
-                  <Button
-                    key={variant}
-                    onClick={() => onMapTileVariantChange(tileVariant)}
-                    aria-label={`${layer.label}に切り替え`}
-                    aria-pressed={isActive}
-                    variant={isActive ? "default" : "ghost"}
-                    className={cn(
-                      "h-8 min-w-16 rounded-md px-3 text-xs font-semibold",
-                      !isActive &&
-                        "text-gray-700 hover:bg-gray-100 hover:text-gray-900",
-                    )}
-                  >
-                    {layer.label}
-                  </Button>
-                );
-              })}
-            </CardContent>
-          </Card>
-          {/* スマホ: 1 つのボタンで標準⇄航空写真 */}
-          <button
-            type="button"
-            aria-label={`${isPhoto ? "標準" : "航空写真"}に切り替え`}
-            aria-pressed={isPhoto}
-            className={cn(
-              MOBILE_SIDE_BUTTON_CLASS,
-              "md:hidden",
-              isPhoto && "border-blue-600 bg-blue-600 text-white",
-            )}
-            onClick={() => onMapTileVariantChange(isPhoto ? "pale" : "photo")}
-          >
-            <Layers size={20} />
-          </button>
-          {settingsControl && (
-            <div className="pointer-events-auto">{settingsControl}</div>
-          )}
+      {isHomeMode && settingsControl && (
+        // 右下の設定ボタン。標準/航空写真・白黒/カラーの切替は設定ダイアログに
+        // 集約するため、ここではボタンだけを出す。スマホは下端の「リスト/地図」
+        // 切替（56px）の上を 8px 空けて 4rem に、PC は左下クラスタと揃えて 8px
+        <div className="pointer-events-none absolute right-2 bottom-[calc(env(safe-area-inset-bottom,0px)+4rem)] z-[750] md:bottom-2">
+          <div className="pointer-events-auto">{settingsControl}</div>
         </div>
       )}
     </>

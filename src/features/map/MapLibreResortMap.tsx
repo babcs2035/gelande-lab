@@ -1592,9 +1592,9 @@ function MapLibreResortMapContent({
         !embedded && (
           // 非選択のスマホ地図には操作行が無いので、選択中と同じ右下に
           // 縮尺・出典を出す。下端の「リスト／地図」切替（56px）の上 8px の
-          // 4rem に地図種別・設定の行（h-11=44px）が来るため、その上 4px の
-          // 7rem に縮尺・出典を置く
-          <div className="pointer-events-none absolute right-2 bottom-[calc(env(safe-area-inset-bottom,0px)+7rem)] z-[750] flex flex-col items-end gap-0.5">
+          // 4rem に設定ボタン（h-6=24px）が来るため、その上 4px の 5.75rem
+          // に縮尺・出典を置く
+          <div className="pointer-events-none absolute right-2 bottom-[calc(env(safe-area-inset-bottom,0px)+5.75rem)] z-[750] flex flex-col items-end gap-0.5">
             <MapScaleSlot map={isReady ? map : null} />
             <MapAttributionSlot map={isReady ? map : null} />
           </div>
