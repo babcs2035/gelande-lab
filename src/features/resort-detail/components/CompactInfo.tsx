@@ -65,7 +65,7 @@ export function SourceLine({
                     ? `公式サイトの「${highlights.join("」「")}」の箇所を開く`
                     : url
                 }
-                className="inline-flex shrink-0 items-center gap-0.5 font-medium underline underline-offset-2"
+                className="inline-flex shrink-0 items-center gap-0.5 font-medium"
                 aria-label={`${label}の出典を開く${links.length > 1 ? `（${index + 1}）` : ""}`}
               >
                 出典{links.length > 1 ? index + 1 : ""}

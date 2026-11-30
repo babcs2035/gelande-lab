@@ -62,11 +62,7 @@ export function ResortComment({
         const key = offset;
         offset += part.text.length;
         return part.href ? (
-          <ExternalLinkComponent
-            key={key}
-            href={part.href}
-            className="inline underline underline-offset-2"
-          >
+          <ExternalLinkComponent key={key} href={part.href} className="inline">
             {part.text}
           </ExternalLinkComponent>
         ) : (

@@ -217,7 +217,7 @@ export const PurchaseSummary = ({
             <ExternalLinkComponent
               key={url}
               href={url}
-              className="inline-flex items-center gap-0.5 font-semibold underline underline-offset-2"
+              className="inline-flex items-center gap-0.5 font-semibold"
             >
               WEBで購入
             </ExternalLinkComponent>

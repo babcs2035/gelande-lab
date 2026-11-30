@@ -588,10 +588,7 @@ export const CoursesTab = ({
                             </span>
                           )}
                           {label === "動画" ? (
-                            <ExternalLinkComponent
-                              href={String(entry.value)}
-                              className="underline"
-                            >
+                            <ExternalLinkComponent href={String(entry.value)}>
                               動画
                             </ExternalLinkComponent>
                           ) : (

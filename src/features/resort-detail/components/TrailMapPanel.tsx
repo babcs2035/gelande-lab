@@ -59,20 +59,14 @@ export function TrailMapPanel({
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-slate-200 bg-white px-3 py-2 text-sm">
         {links.mapUrls[0] && (
-          <ExternalLinkComponent
-            href={links.mapUrls[0].url}
-            className="underline underline-offset-2"
-          >
+          <ExternalLinkComponent href={links.mapUrls[0].url}>
             {isPdf(links.mapUrls[0].url)
               ? "マップPDFを開く"
               : "マップ画像を開く"}
           </ExternalLinkComponent>
         )}
         {links.mapPageUrls[0] && (
-          <ExternalLinkComponent
-            href={links.mapPageUrls[0].url}
-            className="underline underline-offset-2"
-          >
+          <ExternalLinkComponent href={links.mapPageUrls[0].url}>
             掲載元を見る
           </ExternalLinkComponent>
         )}
