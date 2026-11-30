@@ -25,6 +25,8 @@ jobs:
   ci-checks:
     name: Code Quality Checks
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     services:
       postgres:
@@ -200,6 +202,8 @@ jobs:
   deploy:
     name: Deploy Image to VPS
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     needs: [ci-checks, build-and-push]
     if: >-
       !cancelled() && needs.ci-checks.result == 'success' &&
