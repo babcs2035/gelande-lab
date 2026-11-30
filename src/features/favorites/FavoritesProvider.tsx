@@ -21,19 +21,8 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import {
-  AccountCommunityDialog,
-  type AccountCommunityView,
-} from "@/features/community/AccountCommunityDialog";
-import { saveCommunityProfile } from "@/features/community/actions";
-import { CommunitySettingsSections } from "@/features/community/CommunitySettingsSections";
-import {
-  COMPOSER_RETURN_EVENT,
-  openResortComposer,
-} from "@/features/community/composerEvents";
-import { SkiTracksHistory } from "@/features/ski-tracks/SkiTracksHistory";
-import { PanelHeader } from "@/shared/components/PanelHeader";
+import type { AccountCommunityView } from "@/features/community/AccountCommunityBody";
+import { COMPOSER_RETURN_EVENT } from "@/features/community/composerEvents";
 import { getCommunityAccount } from "@/shared/queries/community";
 import { notifyIfStaleBuild } from "@/shared/utils/staleBuild";
 import {
@@ -64,7 +53,13 @@ type FavoritesContextValue = {
   reorder: (ids: string[]) => Promise<string[] | null>;
   login: (id?: string) => void;
   logout: () => void;
-  openAccount: () => void;
+  /** アカウントメニュー（右メニューのタブ付きビュー）が開いているか */
+  accountOpen: boolean;
+  /** アカウントメニューを開くときに出すタブ */
+  accountView: AccountCommunityView;
+  /** 右メニューのアカウントボタンから。view を渡すとそのタブで開く */
+  openAccount: (view?: AccountCommunityView) => void;
+  closeAccount: () => void;
 };
 const FavoritesContext = createContext<FavoritesContextValue | null>(null);
 export const useFavorites = () => useContext(FavoritesContext);
@@ -111,35 +106,23 @@ function FavoritesState({
     step: "choice" | "browser";
   } | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
-  const [communityView, setCommunityView] =
-    useState<AccountCommunityView | null>(null);
-  // 開くたびに作り直す（編集中に隠したまま残っている一覧を使い回さない）
-  const [communityKey, setCommunityKey] = useState(0);
-  // 自分の投稿一覧から編集を開いている間は一覧を隠し、閉じたら戻す
-  const [editingPost, setEditingPost] = useState<{
-    id: string;
-    token: number;
-  } | null>(null);
-  const [communitySuspended, setCommunitySuspended] = useState(false);
+  // 開くタブ。投稿編集から戻るときは「自分の投稿」へ戻す
+  const [accountView, setAccountView] = useState<AccountCommunityView>("posts");
+  const openAccount = useCallback((view?: AccountCommunityView) => {
+    if (view) setAccountView(view);
+    setAccountOpen(true);
+  }, []);
+  const closeAccount = useCallback(() => setAccountOpen(false), []);
   useEffect(() => {
     const back = (event: Event) => {
       const detail = (event as CustomEvent<{ returnTo?: string }>).detail;
       if (detail?.returnTo !== "account-posts") return;
-      setCommunitySuspended(false);
-      setEditingPost(current =>
-        current ? { ...current, token: current.token + 1 } : current,
-      );
+      // 投稿編集から戻ったら、自分の投稿タブでアカウントメニューを再開する
+      openAccount("posts");
     };
     window.addEventListener(COMPOSER_RETURN_EVENT, back);
     return () => window.removeEventListener(COMPOSER_RETURN_EVENT, back);
-  }, []);
-  const [skiTracksOpen, setSkiTracksOpen] = useState(false);
-  const [needsCommunityName, setNeedsCommunityName] = useState(false);
-  const [communityNameMode, setCommunityNameMode] = useState<
-    "GOOGLE" | "NICKNAME" | "ANONYMOUS"
-  >("ANONYMOUS");
-  const [communityNickname, setCommunityNickname] = useState("");
-  const [communitySetupError, setCommunitySetupError] = useState("");
+  }, [openAccount]);
   const checkedCommunityUser = useRef<string | null>(null);
   const [expired, setExpired] = useState(false);
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
@@ -166,7 +149,8 @@ function FavoritesState({
   useEffect(() => {
     if (!userId) {
       checkedCommunityUser.current = null;
-      setNeedsCommunityName(false);
+      // ログアウト（セッション消失）で開いたアカウントメニューを閉じる
+      setAccountOpen(false);
       return;
     }
     if (checkedCommunityUser.current === userId) return;
@@ -174,15 +158,13 @@ function FavoritesState({
     void getCommunityAccount()
       .then(result => {
         if (!result.ok || result.data?.publicName) return;
-        setNeedsCommunityName(true);
-        setCommunityNameMode(result.data?.nameMode ?? "ANONYMOUS");
-        setCommunityNickname(result.data?.publicName ?? "");
-        setAccountOpen(true);
+        // 公開名が未設定なら「公開名」タブでアカウントメニューを開く
+        openAccount("profile");
       })
       .catch(() => {
-        /* 取得できないときは表示名設定のDialogを開かないだけ。 */
+        /* 取得できないときは表示名設定の画面を開かないだけ。 */
       });
-  }, [userId]);
+  }, [openAccount, userId]);
   const refresh = useCallback(() => {
     if (status === "loading" || busy.current.size) return;
     const request = ++generation.current;
@@ -416,7 +398,10 @@ function FavoritesState({
         ready,
         login,
         logout,
-        openAccount: () => setAccountOpen(true),
+        accountOpen,
+        accountView,
+        openAccount,
+        closeAccount,
         add: ids => {
           const added = ids.filter(id => !snapshot.ids.includes(id));
           return edit(
@@ -453,183 +438,6 @@ function FavoritesState({
       }}
     >
       {children}
-      <Dialog
-        open={accountOpen && !!session?.user}
-        onOpenChange={setAccountOpen}
-      >
-        <DialogContent
-          showCloseButton={false}
-          className="z-[1000] gap-0 overflow-hidden p-0 text-sm font-sans"
-          overlayClassName="z-[999]"
-        >
-          <DialogTitle className="sr-only">アカウント</DialogTitle>
-          <PanelHeader
-            title="アカウント"
-            onClose={() => setAccountOpen(false)}
-          />
-          <div className="grid max-h-[calc(100dvh-7rem)] gap-4 overflow-y-auto p-4">
-            <DialogDescription className="break-words text-sm font-semibold md:text-sm">
-              {session?.user?.name}
-              <br />
-              <span className="text-xs font-normal text-gray-500">
-                {session?.user?.email}
-              </span>
-            </DialogDescription>
-            {needsCommunityName && (
-              <section className="space-y-2 rounded-lg border border-sky-200 bg-sky-50 p-3">
-                <h3 className="font-semibold">
-                  投稿に使う公開名を選んでください
-                </h3>
-                <p className="text-xs text-gray-700">
-                  Googleの名前は「Googleアカウント名」を選んだ場合だけ公開されます。
-                </p>
-                {(
-                  [
-                    ["GOOGLE", "Googleアカウント名"],
-                    ["NICKNAME", "ニックネーム"],
-                    ["ANONYMOUS", "匿名"],
-                  ] as const
-                ).map(([mode, label]) => (
-                  <Label key={mode} className="text-sm">
-                    <input
-                      type="radio"
-                      checked={communityNameMode === mode}
-                      onChange={() => setCommunityNameMode(mode)}
-                    />
-                    {label}
-                  </Label>
-                ))}
-                {communityNameMode === "NICKNAME" && (
-                  <input
-                    className="h-9 w-full rounded border bg-white px-2 text-sm"
-                    value={communityNickname}
-                    onChange={event => setCommunityNickname(event.target.value)}
-                    maxLength={40}
-                    placeholder="ニックネーム"
-                  />
-                )}
-                <Button
-                  size="sm"
-                  disabled={
-                    communityNameMode === "NICKNAME" &&
-                    !communityNickname.trim()
-                  }
-                  onClick={() =>
-                    startTransition(async () => {
-                      const result = await saveCommunityProfile(
-                        communityNameMode,
-                        communityNickname,
-                      );
-                      if (result.ok) setNeedsCommunityName(false);
-                      else setCommunitySetupError(result.error);
-                    })
-                  }
-                >
-                  公開名を保存
-                </Button>
-                {communitySetupError && (
-                  <p className="text-xs text-red-700">{communitySetupError}</p>
-                )}
-              </section>
-            )}
-            <section className="space-y-3">
-              <h3 className="text-xs font-semibold tracking-wide text-gray-500">
-                設定
-              </h3>
-              <CommunitySettingsSections />
-              <Button
-                variant="outline"
-                className="h-12 w-full text-sm font-semibold text-gray-800"
-                onClick={() => {
-                  setAccountOpen(false);
-                  setCommunitySuspended(false);
-                  setEditingPost(null);
-                  setCommunityKey(key => key + 1);
-                  setCommunityView("posts");
-                }}
-              >
-                自分の投稿
-              </Button>
-            </section>
-            <section className="space-y-2">
-              <h3 className="text-xs font-semibold tracking-wide text-gray-500">
-                その他
-              </h3>
-              <Button
-                variant="outline"
-                className="h-12 w-full text-sm font-semibold text-gray-800"
-                onClick={() => {
-                  setAccountOpen(false);
-                  setSkiTracksOpen(true);
-                }}
-              >
-                SkiTracksの滑走履歴をアップロード
-              </Button>
-            </section>
-            <section className="border-t border-gray-200 pt-3">
-              <Button
-                variant="outline"
-                className="h-12 w-full text-sm font-semibold text-red-700"
-                onClick={() => {
-                  setAccountOpen(false);
-                  logout();
-                }}
-              >
-                ログアウト
-              </Button>
-            </section>
-          </div>
-        </DialogContent>
-      </Dialog>
-      {communityView && session?.user && (
-        <AccountCommunityDialog
-          key={communityKey}
-          initialView={communityView}
-          suspended={communitySuspended}
-          editedPost={editingPost}
-          onEdit={post => {
-            setCommunitySuspended(true);
-            setEditingPost({ id: post.id, token: 0 });
-            openResortComposer({
-              resortId: post.resortId,
-              postId: post.id,
-              returnTo: "account-posts",
-            });
-          }}
-          onClose={() => {
-            setCommunityView(null);
-            setAccountOpen(true);
-          }}
-        />
-      )}
-      <Dialog
-        open={skiTracksOpen && !!userId}
-        onOpenChange={open => {
-          setSkiTracksOpen(open);
-          if (!open) setAccountOpen(true);
-        }}
-      >
-        <DialogContent
-          showCloseButton={false}
-          className="z-[1000] flex h-dvh max-h-dvh max-w-full flex-col gap-0 overflow-hidden rounded-none border-0 p-0 text-sm font-sans sm:max-w-full md:h-[min(48rem,calc(100dvh-2rem))] md:max-w-lg md:rounded-lg md:border"
-          overlayClassName="z-[999]"
-        >
-          <DialogTitle className="sr-only">SkiTracksの滑走履歴</DialogTitle>
-          <PanelHeader
-            title="SkiTracksの滑走履歴"
-            onClose={() => {
-              setSkiTracksOpen(false);
-              setAccountOpen(true);
-            }}
-          />
-          <DialogDescription className="sr-only">
-            滑走履歴のアップロードとコース利用傾向
-          </DialogDescription>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 md:p-4">
-            {skiTracksOpen && userId && <SkiTracksHistory key={userId} />}
-          </div>
-        </DialogContent>
-      </Dialog>
       <Toaster position="bottom-center" style={{ zIndex: 1000 }} />
       <Dialog
         open={!!dialog}

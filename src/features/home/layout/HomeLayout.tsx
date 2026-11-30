@@ -767,6 +767,7 @@ export const HomeLayout = ({
         */}
         {!selectedResortId && (
           <DesktopSearchPanel
+            isDesktopLayout={isSidePanelLayout}
             showAccount={!isCompareOpen}
             filters={filters}
             resorts={initialResorts}

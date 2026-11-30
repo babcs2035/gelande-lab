@@ -1,10 +1,13 @@
 "use client";
 
 import { Search, X } from "lucide-react";
+import { useSession } from "next-auth/react";
 import { type ReactNode, useCallback, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { AccountCommunityBody } from "@/features/community/AccountCommunityBody";
 import { AccountButton } from "@/features/favorites/AccountButton";
+import { useFavorites } from "@/features/favorites/FavoritesProvider";
 import type { Filters } from "@/features/filters/types";
 import { DEFAULT_LIFT_TICKET_SEARCH_INPUT } from "@/features/lift-ticket/utils/calculateLiftTicket";
 import { cn } from "@/lib/utils";
@@ -21,6 +24,8 @@ import { SkiResortList } from "./SkiResortList";
 const SEARCH_PANEL_WIDTH_KEY = "rusutsu.searchPanelWidth.v1";
 
 type Props = {
+  /** デスクトップのサイドパネルレイアウト（md 以上）。スマホでは全画面ビュー側が担当するため */
+  isDesktopLayout: boolean;
   showAccount?: boolean;
   filters: Filters;
   resorts: MapSkiResort[];
@@ -42,6 +47,7 @@ type Props = {
 };
 
 export const DesktopSearchPanel = ({
+  isDesktopLayout,
   showAccount = true,
   filters,
   resorts,
@@ -61,6 +67,14 @@ export const DesktopSearchPanel = ({
   onHoverResortChange,
 }: Props) => {
   const inputRef = useRef<HTMLInputElement>(null);
+  const favorites = useFavorites();
+  const { data: session } = useSession();
+  // アカウントメニュー（タブ付きビュー）が開いていて、ログイン中のときだけ出す。
+  // スマホでは全画面ビュー側が担当するため、デスクトップレイアウトのときだけマウントする。
+  // ログアウトでセッションが消えても、provider 側で accountOpen が閉じる。
+  const showAccountView = Boolean(
+    isDesktopLayout && favorites?.accountOpen && session?.user,
+  );
 
   // 右メニュー（検索パネル）の幅をドラッグで変えたとき、CSS 変数を更新し
   // localStorage に保存する。詳細パネルと同じ機構（リサイズはデスクトップのみ）。
@@ -107,92 +121,113 @@ export const DesktopSearchPanel = ({
         className="pointer-events-auto left-0 -translate-x-1/2"
       />
       <div className="flex h-full flex-col overflow-hidden">
-        {/* 名前の入力はその場で一覧と地図に反映する。Enter で地図を結果に寄せる */}
-        <form
-          className="flex shrink-0 items-center gap-2 px-4 pt-2.5 pb-2"
-          onSubmit={event => {
-            event.preventDefault();
-            inputRef.current?.blur();
-            onSearch();
-          }}
-        >
-          <div className="relative h-10 min-w-0 flex-1 overflow-hidden rounded-full border border-gray-200 bg-white shadow-sm focus-within:border-blue-600">
-            <Search
-              size={17}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-500"
-            />
-            <Input
-              ref={inputRef}
-              aria-label="スキー場を検索"
-              type="text"
-              name="keyword"
-              autoComplete="off"
-              placeholder="スキー場を検索"
-              value={filters.keyword}
-              className={cn(
-                "h-10 w-full rounded-full border-0 bg-transparent pl-9 text-sm font-medium text-gray-800 shadow-none focus-visible:ring-0 md:text-sm",
-                filters.keyword ? "pr-9" : "pr-3",
-              )}
-              onChange={event =>
-                onFilterChange({ ...filters, keyword: event.target.value })
-              }
-              onFocus={onKeyboardInputFocus}
-              onBlur={onKeyboardInputBlur}
-            />
-            {filters.keyword && (
-              <Button
-                type="button"
-                variant="ghost"
-                aria-label="検索キーワードをクリア"
-                className="absolute inset-y-0 right-1.5 my-auto h-7 w-7 min-w-7 rounded-full p-0 text-gray-600 shadow-none hover:bg-gray-50"
-                onClick={() => {
-                  onFilterChange({ ...filters, keyword: "" });
-                  inputRef.current?.focus();
-                }}
-              >
-                <X size={15} strokeWidth={2.5} />
-              </Button>
-            )}
-          </div>
-          <SavedCompareButton onCompareFavorites={onCompareFavorites} />
-          {showAccount && <AccountButton />}
-        </form>
-        <SearchConditionBar
-          // 一覧の固定見出し（地方・都道府県）より前に出す
-          className="z-40 shrink-0 px-4 pb-2"
-          filters={filters}
-          resorts={resorts}
-          resultCount={filteredResorts.length}
-          onFilterChange={onFilterChange}
-          onCommit={onSearch}
-        />
-        <div
-          data-ski-resort-list-scroll-container="true"
-          className="flex-grow min-h-0"
-        >
-          <SkiResortList
-            resorts={filteredResorts}
-            sortControls={sortControls}
-            liftTicketInput={
-              filters.liftTicket ?? DEFAULT_LIFT_TICKET_SEARCH_INPUT
+        {showAccountView && favorites ? (
+          // 検索・一覧の代わりにアカウントメニューを出す（状態は親が保持するため
+          // 閉じても検索条件・リストはそのまま）
+          <AccountCommunityBody
+            initialView={favorites.accountView}
+            onClose={favorites.closeAccount}
+            showSkiTracks
+            user={
+              session?.user
+                ? {
+                    name: session.user.name ?? null,
+                    email: session.user.email ?? null,
+                  }
+                : null
             }
-            onSelectResort={onSelectResort}
-            selectedCompareIdSet={selectedCompareIdSet}
-            onToggleCompare={onToggleCompare}
-            onHoverResortChange={onHoverResortChange}
-            showHeader={false}
-            onLiftTicketInputChange={liftTicket =>
-              onFilterChange({ ...filters, liftTicket })
-            }
-            liftTicketResults={liftTicketResults}
-            priceLabel={priceLabel}
-            featureLines={{
-              yukiMagi: filters.yukiMagi,
-              evCharger: filters.evCharger,
-            }}
+            onLogout={favorites.logout}
           />
-        </div>
-        {floatingActions}
+        ) : (
+          <>
+            {/* 名前の入力はその場で一覧と地図に反映する。Enter で地図を結果に寄せる */}
+            <form
+              className="flex shrink-0 items-center gap-2 px-4 pt-2.5 pb-2"
+              onSubmit={event => {
+                event.preventDefault();
+                inputRef.current?.blur();
+                onSearch();
+              }}
+            >
+              <div className="relative h-10 min-w-0 flex-1 overflow-hidden rounded-full border border-gray-200 bg-white shadow-sm focus-within:border-blue-600">
+                <Search
+                  size={17}
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-500"
+                />
+                <Input
+                  ref={inputRef}
+                  aria-label="スキー場を検索"
+                  type="text"
+                  name="keyword"
+                  autoComplete="off"
+                  placeholder="スキー場を検索"
+                  value={filters.keyword}
+                  className={cn(
+                    "h-10 w-full rounded-full border-0 bg-transparent pl-9 text-sm font-medium text-gray-800 shadow-none focus-visible:ring-0 md:text-sm",
+                    filters.keyword ? "pr-9" : "pr-3",
+                  )}
+                  onChange={event =>
+                    onFilterChange({ ...filters, keyword: event.target.value })
+                  }
+                  onFocus={onKeyboardInputFocus}
+                  onBlur={onKeyboardInputBlur}
+                />
+                {filters.keyword && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    aria-label="検索キーワードをクリア"
+                    className="absolute inset-y-0 right-1.5 my-auto h-7 w-7 min-w-7 rounded-full p-0 text-gray-600 shadow-none hover:bg-gray-50"
+                    onClick={() => {
+                      onFilterChange({ ...filters, keyword: "" });
+                      inputRef.current?.focus();
+                    }}
+                  >
+                    <X size={15} strokeWidth={2.5} />
+                  </Button>
+                )}
+              </div>
+              <SavedCompareButton onCompareFavorites={onCompareFavorites} />
+              {showAccount && <AccountButton />}
+            </form>
+            <SearchConditionBar
+              // 一覧の固定見出し（地方・都道府県）より前に出す
+              className="z-40 shrink-0 px-4 pb-2"
+              filters={filters}
+              resorts={resorts}
+              resultCount={filteredResorts.length}
+              onFilterChange={onFilterChange}
+              onCommit={onSearch}
+            />
+            <div
+              data-ski-resort-list-scroll-container="true"
+              className="flex-grow min-h-0"
+            >
+              <SkiResortList
+                resorts={filteredResorts}
+                sortControls={sortControls}
+                liftTicketInput={
+                  filters.liftTicket ?? DEFAULT_LIFT_TICKET_SEARCH_INPUT
+                }
+                onSelectResort={onSelectResort}
+                selectedCompareIdSet={selectedCompareIdSet}
+                onToggleCompare={onToggleCompare}
+                onHoverResortChange={onHoverResortChange}
+                showHeader={false}
+                onLiftTicketInputChange={liftTicket =>
+                  onFilterChange({ ...filters, liftTicket })
+                }
+                liftTicketResults={liftTicketResults}
+                priceLabel={priceLabel}
+                featureLines={{
+                  yukiMagi: filters.yukiMagi,
+                  evCharger: filters.evCharger,
+                }}
+              />
+            </div>
+            {floatingActions}
+          </>
+        )}
       </div>
     </div>
   );
