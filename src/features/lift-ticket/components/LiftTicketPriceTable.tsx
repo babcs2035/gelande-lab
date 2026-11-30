@@ -224,7 +224,7 @@ export const PriceGrid = ({
       <TableRow>
         <TableHead
           scope="col"
-          className="sticky left-0 z-10 bg-muted/70 px-2.5 py-2 text-left @min-[28rem]/price-table:px-3"
+          className="sticky left-0 z-10 bg-muted px-2.5 py-2 text-left @min-[28rem]/price-table:px-3"
         >
           {firstColumnLabel}
         </TableHead>
