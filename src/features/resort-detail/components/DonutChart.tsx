@@ -71,7 +71,7 @@ export function DonutChart({
   if (total <= 0) {
     return (
       <section className="space-y-1">
-        <h2 className="text-sm font-bold text-slate-900 font-heading">
+        <h2 className="text-sm font-semibold text-slate-900 font-heading">
           {title}
         </h2>
         <p className="text-sm text-slate-700">{emptyText}</p>
@@ -102,7 +102,7 @@ export function DonutChart({
     <section className="space-y-1">
       {/* 外枠・角丸・背景は一覧表（共通 Table の rounded-lg）と揃える */}
       <div className="rounded-lg border border-border bg-card p-3">
-        <h2 className="text-sm font-bold text-slate-900 font-heading">
+        <h2 className="text-sm font-semibold text-slate-900 font-heading">
           {title}
         </h2>
         <div className="mt-2 flex items-center gap-3">

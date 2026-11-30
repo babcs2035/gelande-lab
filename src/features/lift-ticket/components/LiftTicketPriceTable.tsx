@@ -224,7 +224,7 @@ export const PriceGrid = ({
       <TableRow>
         <TableHead
           scope="col"
-          className="sticky left-0 z-10 bg-muted/70 px-2.5 py-2 text-left font-semibold text-foreground @min-[28rem]/price-table:px-3"
+          className="sticky left-0 z-10 bg-muted/70 px-2.5 py-2 text-left @min-[28rem]/price-table:px-3"
         >
           {firstColumnLabel}
         </TableHead>
@@ -232,7 +232,7 @@ export const PriceGrid = ({
           <TableHead
             key={audience.id}
             scope="col"
-            className="px-1.5 py-2 text-right align-bottom text-foreground font-semibold whitespace-nowrap @min-[28rem]/price-table:px-3"
+            className="px-1.5 py-2 text-right align-bottom whitespace-nowrap @min-[28rem]/price-table:px-3"
           >
             {audience.label}
             {audience.ageLabel && (

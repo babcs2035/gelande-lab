@@ -170,7 +170,9 @@ export function OverviewTab({
       <CurrentOverview resort={resort} />
       {/* 営業状況見出しはコース・リフト畳み込みの直前に置く（CurrentOverview から移動） */}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <h2 className="text-base font-semibold text-slate-900">営業状況</h2>
+        <h2 className="text-base font-semibold text-slate-900 font-heading">
+          営業状況
+        </h2>
         {operationEntries.length > 0 ? (
           <div className="min-w-0">
             <ObservationTimes align="left" entries={operationEntries} />

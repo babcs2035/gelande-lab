@@ -746,7 +746,9 @@ export const SkiResortDetailView = ({
   // 高さ上限を設けず中身の大きさにフィットさせ、縦スクロールを生じない。
   const desktopTrailMapSection = hasTrailMap ? (
     <section aria-label="ゲレンデマップ" className="mb-4 space-y-1.5">
-      <h2 className="text-base font-semibold text-slate-900">ゲレンデマップ</h2>
+      <h2 className="text-base font-semibold text-slate-900 font-heading">
+        ゲレンデマップ
+      </h2>
       <div className="overflow-hidden rounded-xl border border-slate-200">
         <TrailMapPanel links={trailMapLinks} />
       </div>
