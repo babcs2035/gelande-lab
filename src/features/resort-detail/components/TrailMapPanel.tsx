@@ -51,7 +51,7 @@ export function TrailMapPanel({
   className?: string;
 }) {
   return (
-    <div className={`flex flex-col overflow-y-auto ${className ?? ""}`}>
+    <div className={`flex flex-col ${className ?? ""}`}>
       <div className="bg-slate-100">
         {links.mapUrls.map(link => (
           <TrailMapItem key={link.url} url={link.url} />

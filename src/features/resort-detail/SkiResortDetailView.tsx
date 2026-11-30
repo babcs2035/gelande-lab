@@ -931,8 +931,8 @@ export const SkiResortDetailView = ({
         hasTrailMap &&
         mapAreaView === "ゲレンデマップ" ? (
           // 静止画なので、タブとは重ならない専用の帯を上に置く。
-          // 高さは画像に合わせる（max-h まで）と、画像が小さいとき余白にならない
-          <div className="flex max-h-[396px] shrink-0 flex-col">
+          // 高さ上限を設けず画像にフィットさせる（内部スクロールを出さない）
+          <div className="flex shrink-0 flex-col">
             <div className="flex shrink-0 justify-start border-b border-slate-200 bg-white px-2 py-1.5">
               <MapAreaTabs
                 tabs={MAP_AREA_TABS}
@@ -940,9 +940,7 @@ export const SkiResortDetailView = ({
                 onTabChange={setMapAreaView}
               />
             </div>
-            <div className="min-h-0 flex-1">
-              <TrailMapPanel links={trailMapLinks} className="h-full" />
-            </div>
+            <TrailMapPanel links={trailMapLinks} />
           </div>
         ) : (
           // 地図（航空写真）はボタンの下まで敷いたまま、コース・リフトだけが
