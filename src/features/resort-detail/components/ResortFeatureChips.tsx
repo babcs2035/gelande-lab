@@ -1,12 +1,10 @@
 "use client";
 
-import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { ChevronRight, Zap } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import {
   Dialog,
-  DialogOverlay,
-  DialogPortal,
+  DialogContent,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
@@ -49,7 +47,7 @@ const CHIP_TONE = {
 
 /**
  * 「雪マジ」「EV充電」チップ（詳細ヘッダーと、比較の概要）。押すとモーダルで中身を出す。
- * PCの詳細では詳細パネルの範囲の中だけに出し、地図の上には重ねない。
+ * モーダルは全モーダル共通の形式（全画面オーバーレイ＋中央配置）。
  */
 export function ResortFeatureChips({
   hasYukiMagi,
@@ -118,34 +116,8 @@ function FeatureDialog({
   title: string;
   children: ReactNode;
 }) {
-  // PCでは詳細パネルの範囲を開いたときに測り、その中だけに出す（地図の上には重ねない）
-  const [area, setArea] = useState<DOMRect | null>(null);
-  const areaStyle = area
-    ? {
-        left: area.left,
-        top: area.top,
-        width: area.width,
-        height: area.height,
-      }
-    : undefined;
   return (
-    <Dialog
-      onOpenChange={(open, details) => {
-        if (!open) return;
-        const trigger =
-          details.event?.target instanceof Element
-            ? details.event.target
-            : null;
-        const panel = trigger?.closest<HTMLElement>(
-          '[data-ski-resort-detail-panel="true"]',
-        );
-        setArea(
-          panel && window.matchMedia("(min-width: 768px)").matches
-            ? panel.getBoundingClientRect()
-            : null,
-        );
-      }}
-    >
+    <Dialog>
       <DialogTrigger
         disabled={disabled}
         aria-label={`${label}の詳細`}
@@ -159,22 +131,14 @@ function FeatureDialog({
         {label}
         <ChevronRight className="size-3" aria-hidden="true" />
       </DialogTrigger>
-      <DialogPortal>
-        <DialogOverlay className="z-[900]" style={areaStyle} />
-        <div
-          className={cn(
-            "pointer-events-none fixed z-[901] flex items-center justify-center p-4",
-            !area && "inset-0",
-          )}
-          style={areaStyle}
-        >
-          <DialogPrimitive.Popup className="pointer-events-auto relative flex max-h-[85dvh] w-full max-w-sm flex-col overflow-hidden rounded-xl border border-slate-200 bg-white p-0 text-slate-700 shadow-xl outline-none">
-            <DialogTitle className="sr-only">{title}</DialogTitle>
-            <ModalHeader title={title} />
-            <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
-          </DialogPrimitive.Popup>
-        </div>
-      </DialogPortal>
+      <DialogContent
+        showCloseButton={false}
+        className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-sm"
+      >
+        <DialogTitle className="sr-only">{title}</DialogTitle>
+        <ModalHeader title={title} />
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
+      </DialogContent>
     </Dialog>
   );
 }
