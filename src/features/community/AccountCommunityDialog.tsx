@@ -27,8 +27,12 @@ export function AccountCommunityDialog({
   onClose: () => void;
   /** ホームのアカウントメニュー版：SkiTracks タブを出す */
   showSkiTracks?: boolean;
-  /** ホームのアカウントメニュー版：ユーザー情報ブロック（名前・メールアドレス） */
-  user?: { name: string | null; email: string | null } | null;
+  /** ホームのアカウントメニュー版：ユーザー情報ブロック（名前・メールアドレス・アバター） */
+  user?: {
+    name: string | null;
+    email: string | null;
+    image: string | null;
+  } | null;
   /** ホームのアカウントメニュー版：ログアウトボタン */
   onLogout?: () => void;
 }) {
@@ -44,7 +48,7 @@ export function AccountCommunityDialog({
         overlayClassName="z-[999]"
         className="z-[1000] flex h-[min(48rem,calc(100dvh-2rem))] max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden rounded-lg border border-gray-200 bg-white p-0 text-sm font-sans sm:max-w-2xl"
       >
-        <DialogTitle className="sr-only">アカウント</DialogTitle>
+        <DialogTitle className="sr-only">アカウント設定</DialogTitle>
         <AccountCommunityBody
           initialView={initialView}
           initialPosts={initialPosts}

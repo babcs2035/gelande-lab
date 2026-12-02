@@ -108,8 +108,9 @@ function FavoritesState({
     step: "choice" | "browser";
   } | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
-  // 開くタブ。投稿編集から戻るときは「自分の投稿」へ戻す
-  const [accountView, setAccountView] = useState<AccountCommunityView>("posts");
+  // 開くタブ。既定は「アカウント」。投稿編集から戻るときは「自分の投稿」へ戻す
+  const [accountView, setAccountView] =
+    useState<AccountCommunityView>("profile");
   const openAccount = useCallback((view?: AccountCommunityView) => {
     if (view) setAccountView(view);
     setAccountOpen(true);
@@ -160,7 +161,7 @@ function FavoritesState({
     void getCommunityAccount()
       .then(result => {
         if (!result.ok || result.data?.publicName) return;
-        // 公開名が未設定なら「公開名」タブでアカウントメニューを開く
+        // 公開名が未設定なら「アカウント」タブでアカウントメニューを開く
         openAccount("profile");
       })
       .catch(() => {
@@ -442,7 +443,7 @@ function FavoritesState({
       {children}
       {/*
         アカウント設定モーダル。ホームのアカウントボタンから開き、
-        公開名が未設定なら「公開名」タブで自動開く。
+        公開名が未設定なら「アカウント」タブで自動開く。
         中身は単独ページと同じ AccountCommunityBody。
       */}
       {accountOpen && session?.user && (
@@ -452,6 +453,7 @@ function FavoritesState({
           user={{
             name: session.user.name ?? null,
             email: session.user.email ?? null,
+            image: session.user.image ?? null,
           }}
           onLogout={logout}
           onClose={closeAccount}

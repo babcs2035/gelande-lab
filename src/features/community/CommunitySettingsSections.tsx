@@ -15,12 +15,10 @@ import {
   startCommunityLogin,
 } from "@/features/community/actions";
 import {
-  type CommunityAccount,
   type CommunityNotificationDto,
   REACTION_LABELS,
   type ReactionKind,
 } from "@/features/community/contract";
-import { cn } from "@/lib/utils";
 import { LoadingSpinner } from "@/shared/components/LoadingSpinner";
 import {
   getCommunityAccount,
@@ -41,8 +39,8 @@ export type CommunitySettingsInitial = [
   Awaited<ReturnType<typeof getNotifications>>,
 ];
 
-/** 設定タブの項目。アカウント dialog のタブと 1 対 1 で対応する */
-export type CommunitySettingsSection = "profile" | "notifications" | "danger";
+/** 設定タブの項目。アカウント dialog のタブと 1 対 1 で対応する（profile は公開名とアカウント削除を含む） */
+export type CommunitySettingsSection = "profile" | "notifications";
 
 export function CommunitySettingsSections({
   initial,
@@ -54,9 +52,6 @@ export function CommunitySettingsSections({
 }) {
   const initialAccount = initial?.[0].ok ? initial[0].data : null;
   const initialNotifications = initial?.[1].ok ? initial[1].data : null;
-  const [account, setAccount] = useState<CommunityAccount | null>(
-    initialAccount,
-  );
   const [mode, setMode] = useState<"GOOGLE" | "NICKNAME" | "ANONYMOUS">(
     initialAccount?.nameMode ?? "ANONYMOUS",
   );
@@ -88,7 +83,6 @@ export function CommunitySettingsSections({
         void startCommunityLogin(`${BASE_PATH}/account/community`);
         return;
       }
-      setAccount(accountResult.data);
       setMode(accountResult.data.nameMode ?? "ANONYMOUS");
       setNickname(accountResult.data.publicName ?? "");
       setNotes(notificationResult.data.notifications);
@@ -131,10 +125,10 @@ export function CommunitySettingsSections({
     );
   }
 
-  // section を省略したアカウントメニューでは全項目を出す
+  // section を省略したアカウントメニューでは全項目を出す。
+  // アカウント削除は公開名（アカウントタブ）に統合済み。
   const showProfile = !section || section === "profile";
   const showNotifications = !section || section === "notifications";
-  const showDanger = !section || section === "danger";
 
   return (
     <div className="space-y-3">
@@ -181,7 +175,6 @@ export function CommunitySettingsSections({
                 try {
                   const result = await saveCommunityProfile(mode, nickname);
                   if (result.ok) {
-                    setAccount(result.data);
                     setError("");
                   } else setError(result.error);
                 } catch (cause) {
@@ -196,11 +189,6 @@ export function CommunitySettingsSections({
           >
             公開名を保存
           </Button>
-          {account?.googleName && (
-            <p className="text-xs text-gray-500">
-              Googleアカウント名: {account.googleName}（自分だけに表示）
-            </p>
-          )}
         </section>
       )}
       {showNotifications && (
@@ -253,14 +241,8 @@ export function CommunitySettingsSections({
           ))}
         </section>
       )}
-      {showDanger && (
-        <section
-          className={cn(
-            "space-y-2",
-            // 全項目表示（アカウントメニュー）では上の項目と区切る
-            !section && "border-t border-gray-200 pt-4",
-          )}
-        >
+      {showProfile && (
+        <section className="space-y-2 border-t border-gray-200 pt-4">
           <h2 className="font-semibold text-red-800">アカウント削除</h2>
           <p className="text-xs text-gray-600">
             投稿・写真・リアクションなど、コミュニティのデータを削除します。

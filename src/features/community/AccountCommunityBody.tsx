@@ -5,6 +5,7 @@
 // （AccountCommunityDialog）の両方で同じ中身を使う。
 // 現地レポートはグローバルの DayReportsModal で開き、投稿編集は詳細の
 // 投稿画面へ移す（戻ってきたら COMPOSER_RETURN_EVENT でこのビューを再開する）。
+import { UserRound } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SkiTracksHistory } from "@/features/ski-tracks/SkiTracksHistory";
@@ -20,19 +21,17 @@ export type AccountCommunityView =
   | "posts"
   | "profile"
   | "notifications"
-  | "danger"
   | "skiTracks";
 
 /**
- * タブ表示順。削除（アカウント削除）は一番最後に置く。
+ * タブ表示順。アカウントタブは公開名とアカウント削除を含む。
  * SkiTracks はホームのアカウントメニュー版のみ出す。
  */
 const ACCOUNT_TABS: Array<{ label: string; view: AccountCommunityView }> = [
-  { label: "公開名", view: "profile" },
+  { label: "アカウント", view: "profile" },
   { label: "自分の投稿", view: "posts" },
   { label: "通知", view: "notifications" },
   { label: "SkiTracks", view: "skiTracks" },
-  { label: "削除", view: "danger" },
 ];
 
 export function AccountCommunityBody({
@@ -50,8 +49,12 @@ export function AccountCommunityBody({
   onClose: () => void;
   /** 右メニュー版：SkiTracks タブを出す */
   showSkiTracks?: boolean;
-  /** 右メニュー版：ユーザー情報ブロック（名前・メールアドレス） */
-  user?: { name: string | null; email: string | null } | null;
+  /** 右メニュー版：ユーザー情報ブロック（名前・メールアドレス・アバター） */
+  user?: {
+    name: string | null;
+    email: string | null;
+    image: string | null;
+  } | null;
   /** 右メニュー版：ログアウトボタン */
   onLogout?: () => void;
 }) {
@@ -66,13 +69,28 @@ export function AccountCommunityBody({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <PanelHeader title="アカウント" onClose={onClose} />
+      <PanelHeader title="アカウント設定" onClose={onClose} />
       {user && (
-        <div className="shrink-0 px-4 pt-2.5 pb-1">
-          <p className="text-sm font-semibold break-words">{user.name}</p>
-          {user.email && (
-            <p className="text-xs break-words text-gray-500">{user.email}</p>
+        <div className="flex shrink-0 items-center gap-2.5 px-4 pt-2.5 pb-1">
+          {user.image ? (
+            // biome-ignore lint/performance/noImgElement: authenticated external avatar
+            <img
+              src={user.image}
+              alt=""
+              referrerPolicy="no-referrer"
+              className="size-8 shrink-0 rounded-full"
+            />
+          ) : (
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-500">
+              <UserRound size={18} />
+            </span>
           )}
+          <div className="min-w-0">
+            <p className="text-sm font-semibold break-words">{user.name}</p>
+            {user.email && (
+              <p className="text-xs break-words text-gray-500">{user.email}</p>
+            )}
+          </div>
         </div>
       )}
       <UnderlineTabs

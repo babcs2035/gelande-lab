@@ -32,26 +32,22 @@ const initial = [
   { ok: true, data: { notifications: [], unreadCount: 0 } },
 ] as unknown as CommunitySettingsInitial;
 
-const render = (section?: "profile" | "notifications" | "danger"): string =>
+const render = (section?: "profile" | "notifications"): string =>
   renderToStaticMarkup(
     createElement(CommunitySettingsSections, { initial, section }),
   );
 
 test("section を指定するとその項目だけを描画する（アカウント dialog のタブ用）", () => {
+  // アカウントタブ（profile）は公開名とアカウント削除を含む
   const profile = render("profile");
   assert.match(profile, /公開名を保存/);
+  assert.match(profile, /コミュニティのデータを削除します/);
   assert.doesNotMatch(profile, /すべて既読/);
-  assert.doesNotMatch(profile, /コミュニティのデータを削除します/);
 
   const notifications = render("notifications");
   assert.match(notifications, /すべて既読/);
   assert.doesNotMatch(notifications, /公開名を保存/);
   assert.doesNotMatch(notifications, /コミュニティのデータを削除します/);
-
-  const danger = render("danger");
-  assert.match(danger, /コミュニティのデータを削除します/);
-  assert.doesNotMatch(danger, /公開名を保存/);
-  assert.doesNotMatch(danger, /すべて既読/);
 });
 
 test("section を省略すると全項目を描画する（アカウントメニュー用）", () => {
