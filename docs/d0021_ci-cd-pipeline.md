@@ -63,7 +63,7 @@ pnpm ストアのパスは実行時に `pnpm store path` で取得し，mise 管
 `main` のみで実行され，`linux/arm64` のリリースイメージを GHCR に push する．
 
 1. Checkout（submodules）・mise setup・QEMU・Buildx setup・GHCR login（`GITHUB_TOKEN`）．
-2. `docker buildx build` で `latest` と `${{ github.sha }}` の 2 タグを付与してビルド（GHA キャッシュ使用，`RUSUTSU_CSP_ENFORCE` はリポジトリ変数から）．
+2. `docker buildx build` で `latest` と `${{ github.sha }}` の 2 タグを付与してビルド（GHA キャッシュ使用，`RUSUTSU_CSP_ENFORCE` はリポジトリ変数から）．`NEXT_PUBLIC_BASE_PATH` と `NEXT_PUBLIC_APP_ORIGIN` も build arg として渡し，未設定なら既定の `/rusutsu` と `https://ktak.dev` を使う（リポジトリ変数で上書き可能）．
 3. `scripts/ops/verify-deployment-migration.py` で，ビルドしたイメージのマイグレーションを使い捨て DB に対して検証する．
 4. 検証通过后に `latest` と SHA タグを push する（検証失敗時は push しない）．
 
