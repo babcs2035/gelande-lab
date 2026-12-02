@@ -388,6 +388,7 @@ function FavoritesState({
         // Also broadcast the session change to other tabs through Auth.js.
         await signOut({ redirect: false });
         await update();
+        toast.success("ログアウトしました。");
       } catch {
         toast.error("ログアウトできませんでした。");
         void update();

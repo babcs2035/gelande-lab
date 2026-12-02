@@ -4,6 +4,7 @@ import { Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { deletePost, startCommunityLogin } from "@/features/community/actions";
@@ -68,7 +69,6 @@ export function MyPostsView({
   const [redirecting, setRedirecting] = useState(false);
   const [error, setError] = useState("");
   const [deleting, setDeleting] = useState<OwnPost | null>(null);
-  const [deleteErrors, setDeleteErrors] = useState<Record<string, string>>({});
 
   const load = useCallback(
     async (cursor?: string, prefetched?: typeof initial) => {
@@ -143,15 +143,14 @@ export function MyPostsView({
   const remove = async (post: OwnPost) => {
     try {
       const result = await deletePost(post.id, post.version);
-      if (result.ok) setPosts(current => current.filter(p => p.id !== post.id));
-      else
-        setDeleteErrors(current => ({ ...current, [post.id]: result.error }));
+      if (result.ok) {
+        setPosts(current => current.filter(p => p.id !== post.id));
+        toast.success("投稿を削除しました。");
+      } else toast.error(result.error);
     } catch (cause) {
-      setDeleteErrors(current => ({
-        ...current,
-        [post.id]:
-          cause instanceof Error ? cause.message : "削除できませんでした。",
-      }));
+      toast.error(
+        cause instanceof Error ? cause.message : "削除できませんでした。",
+      );
     }
   };
 
@@ -266,11 +265,6 @@ export function MyPostsView({
                         </div>
                         <ReportSections entries={post.entries} bare />
                         <PostReactions post={post} />
-                        {deleteErrors[post.id] && (
-                          <p role="alert" className="mt-1 text-xs text-red-700">
-                            {deleteErrors[post.id]}
-                          </p>
-                        )}
                       </article>
                     ))}
                   </section>

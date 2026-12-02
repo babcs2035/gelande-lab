@@ -5,6 +5,7 @@
 // 単独ページの設定ビューの両方で同じ中身を使える。
 import Link from "next/link";
 import { useCallback, useEffect, useState, useTransition } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -61,7 +62,6 @@ export function CommunitySettingsSections({
   );
   const [count, setCount] = useState(initialNotifications?.unreadCount ?? 0);
   const [loadError, setLoadError] = useState("");
-  const [error, setError] = useState("");
   const [loading, setLoading] = useState(
     !initialAccount || !initialNotifications,
   );
@@ -71,7 +71,6 @@ export function CommunitySettingsSections({
   const refresh = useCallback(async (prefetched?: CommunitySettingsInitial) => {
     setLoading(true);
     setLoadError("");
-    setError("");
     try {
       const [accountResult, notificationResult] =
         prefetched ??
@@ -98,11 +97,6 @@ export function CommunitySettingsSections({
   useEffect(() => {
     if (!initialAccount || !initialNotifications) void refresh(initial);
   }, [initial, initialAccount, initialNotifications, refresh]);
-  // 項目（タブ）を切り替えたとき，前の項目で出たエラーを次の項目に残さない
-  // biome-ignore lint/correctness/useExhaustiveDependencies: section はトリガー依存（本体では読まない）
-  useEffect(() => {
-    setError("");
-  }, [section]);
 
   if (loading || redirecting) {
     return <LoadingSpinner className="h-48" />;
@@ -175,10 +169,10 @@ export function CommunitySettingsSections({
                 try {
                   const result = await saveCommunityProfile(mode, nickname);
                   if (result.ok) {
-                    setError("");
-                  } else setError(result.error);
+                    toast.success("公開名を保存しました。");
+                  } else toast.error(result.error);
                 } catch (cause) {
-                  setError(
+                  toast.error(
                     cause instanceof Error
                       ? cause.message
                       : "保存できませんでした。",
@@ -208,12 +202,13 @@ export function CommunitySettingsSections({
                   try {
                     const result = await markNotificationsRead();
                     if (!result.ok) {
-                      setError(result.error);
+                      toast.error(result.error);
                       return;
                     }
+                    toast.success("通知をすべて既読にしました。");
                     await refresh();
                   } catch (cause) {
-                    setError(
+                    toast.error(
                       cause instanceof Error
                         ? cause.message
                         : "通知を更新できませんでした。",
@@ -259,9 +254,9 @@ export function CommunitySettingsSections({
                 try {
                   const result = await deleteCommunityAccount("削除");
                   if (result.ok) location.href = BASE_PATH || "/";
-                  else setError(result.error);
+                  else toast.error(result.error);
                 } catch (cause) {
-                  setError(
+                  toast.error(
                     cause instanceof Error
                       ? cause.message
                       : "削除できませんでした。",
@@ -273,11 +268,6 @@ export function CommunitySettingsSections({
             アカウントを削除
           </Button>
         </section>
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
       )}
     </div>
   );
