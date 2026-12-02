@@ -32,7 +32,7 @@ import { getResortLabelName } from "@/lib/resortAliases";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
 import { LoadingSpinner } from "@/shared/components/LoadingSpinner";
-import { PanelCloseButton } from "@/shared/components/PanelCloseButton";
+import { ModalHeader } from "@/shared/components/ModalHeader";
 import { moveItem, useSortableList } from "@/shared/hooks/useSortableList";
 import type { MapSkiResort } from "@/types/skiResorts";
 
@@ -190,41 +190,44 @@ export function ResortListEditButton({
         }}
       >
         <DialogContent
+          showCloseButton={false}
           className={cn(
-            "z-[1000] flex max-h-[calc(100dvh-2rem)] flex-col gap-3 overflow-hidden sm:max-w-md",
+            "z-[1000] flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-md",
             view === "add" &&
               "h-[calc(100dvh-2rem)] md:h-[min(44rem,calc(100dvh-4rem))]",
           )}
           overlayClassName="z-[999]"
-          showCloseButton={false}
         >
           {view === "edit" ? (
             <>
-              <div className="flex shrink-0 items-center gap-2">
-                <DialogTitle className="pr-0">{listLabel}を編集</DialogTitle>
-                <div className="ml-auto">
-                  <PanelCloseButton
-                    disabled={saving}
-                    onClose={() => setOpen(false)}
-                  />
-                </div>
-              </div>
+              <DialogTitle className="sr-only">{listLabel}を編集</DialogTitle>
+              <ModalHeader
+                title={`${listLabel}を編集`}
+                closeLabel="閉じる"
+                closeDisabled={saving}
+              />
               <DialogDescription className="sr-only">
                 スキー場の追加・削除・並び替えができます。変更はすぐに保存されます。
               </DialogDescription>
               {!ready ? (
-                <LoadingSpinner text={`${listLabel}を読み込み中...`} />
+                <div className="min-h-0 flex-1 overflow-y-auto p-4">
+                  <LoadingSpinner text={`${listLabel}を読み込み中...`} />
+                </div>
               ) : missing ? (
-                <p className="py-4 text-sm text-gray-500">
-                  {listLabel}を読み込めませんでした。開き直してください。
-                </p>
+                <div className="min-h-0 flex-1 overflow-y-auto p-4">
+                  <p className="py-4 text-sm text-gray-500">
+                    {listLabel}を読み込めませんでした。開き直してください。
+                  </p>
+                </div>
               ) : (
                 <>
-                  {renderHeader?.({
-                    disabled: saving && !headerBusy,
-                    setBusy: setHeaderBusy,
-                  })}
-                  <div className="flex shrink-0 items-center gap-3">
+                  <div className="shrink-0 px-4 pt-4">
+                    {renderHeader?.({
+                      disabled: saving && !headerBusy,
+                      setBusy: setHeaderBusy,
+                    })}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-3 px-4 py-3">
                     <span className="shrink-0 text-base font-bold text-gray-900">
                       一覧
                       <span className="ml-1 text-sm font-normal tabular-nums text-gray-500">
@@ -254,10 +257,10 @@ export function ResortListEditButton({
                   </div>
                   <div
                     ref={sortable.containerRef}
-                    className="relative -mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain"
+                    className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4"
                   >
                     {members.length === 0 ? (
-                      <p className="px-1 py-4 text-sm text-gray-500">
+                      <p className="py-4 text-sm text-gray-500">
                         スキー場がありません。「追加」から選んでください。
                       </p>
                     ) : (
@@ -323,20 +326,16 @@ export function ResortListEditButton({
             </>
           ) : (
             <>
-              <div className="flex shrink-0 items-center gap-2">
-                <DialogTitle className="pr-0">スキー場を追加</DialogTitle>
-                <div className="ml-auto">
-                  <PanelCloseButton
-                    label="編集に戻る"
-                    disabled={adding}
-                    onClose={() => setView("edit")}
-                  />
-                </div>
-              </div>
+              <DialogTitle className="sr-only">スキー場を追加</DialogTitle>
+              <ModalHeader
+                title="スキー場を追加"
+                closeLabel="編集に戻る"
+                closeDisabled={adding}
+              />
               <DialogDescription className="sr-only">
                 「{targetName}」に追加するスキー場を選んでください。
               </DialogDescription>
-              <div className="relative shrink-0">
+              <div className="relative shrink-0 px-4 pt-4">
                 <Input
                   autoFocus
                   className={cn(
@@ -363,7 +362,7 @@ export function ResortListEditButton({
                   </Button>
                 )}
               </div>
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex shrink-0 items-center gap-2 px-4 pt-3">
                 <Button
                   type="button"
                   variant="outline"
@@ -386,7 +385,7 @@ export function ResortListEditButton({
                   {candidates.length.toLocaleString()}件
                 </Badge>
               </div>
-              <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-1">
+              <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 py-3">
                 {candidates.length === 0 ? (
                   <p className="py-4 text-sm text-gray-500">
                     条件に合う追加できるスキー場がありません。
@@ -431,7 +430,7 @@ export function ResortListEditButton({
                   </ul>
                 )}
               </div>
-              <div className="shrink-0">
+              <div className="shrink-0 px-4 pb-4">
                 <Button
                   className="h-10 w-full font-bold"
                   disabled={!ready || missing || !toAdd.length || adding}
@@ -447,45 +446,44 @@ export function ResortListEditButton({
               {conditionsOpen && (
                 <section
                   aria-label="検索条件"
-                  className="absolute inset-0 flex flex-col gap-3 rounded-lg bg-popover p-4 animate-in fade-in-0 slide-in-from-bottom-4 duration-150"
+                  className="absolute inset-0 flex flex-col rounded-lg bg-popover animate-in fade-in-0 slide-in-from-bottom-4 duration-150"
                 >
-                  <div className="flex shrink-0 items-center gap-2">
-                    <h2 className="text-base leading-snug font-semibold text-gray-900 md:text-lg">
-                      検索条件
-                    </h2>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="ml-auto h-8 gap-1.5 border-gray-200 text-xs font-medium text-gray-600 hover:bg-gray-50 hover:text-gray-700"
-                      disabled={!hasConditions}
-                      onClick={() =>
-                        setFilters({
-                          ...DEFAULT_FILTERS,
-                          keyword: filters.keyword,
-                        })
-                      }
-                    >
-                      <RotateCcw size={14} />
-                      条件をクリア
-                    </Button>
-                    <PanelCloseButton
-                      label="スキー場の選択に戻る"
-                      onClose={() => setConditionsOpen(false)}
-                    />
-                  </div>
-                  <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-1 pb-1">
+                  <ModalHeader
+                    title="検索条件"
+                    closeLabel="スキー場の選択に戻る"
+                    actions={
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-8 gap-1.5 border-gray-200 text-xs font-medium text-gray-600 hover:bg-gray-50 hover:text-gray-700"
+                        disabled={!hasConditions}
+                        onClick={() =>
+                          setFilters({
+                            ...DEFAULT_FILTERS,
+                            keyword: filters.keyword,
+                          })
+                        }
+                      >
+                        <RotateCcw size={14} />
+                        条件をクリア
+                      </Button>
+                    }
+                  />
+                  <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-4 pt-4">
                     <FilterConditionFields
                       filters={filters}
                       resorts={resorts}
                       onFilterChange={setFilters}
                     />
                   </div>
-                  <Button
-                    className="h-10 w-full shrink-0 font-bold"
-                    onClick={() => setConditionsOpen(false)}
-                  >
-                    {candidates.length.toLocaleString()}件を表示
-                  </Button>
+                  <div className="px-4 pb-4">
+                    <Button
+                      className="h-10 w-full font-bold"
+                      onClick={() => setConditionsOpen(false)}
+                    >
+                      {candidates.length.toLocaleString()}件を表示
+                    </Button>
+                  </div>
                 </section>
               )}
             </>

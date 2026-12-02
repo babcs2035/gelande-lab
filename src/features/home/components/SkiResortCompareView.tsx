@@ -378,7 +378,9 @@ export const SkiResortCompareView = ({
               title={source.name}
             >
               <List className="size-4 shrink-0 text-blue-700" />
-              <span className="truncate">{source.name}</span>
+              {/* flex item は min-width: auto で内容幅までしか縮まらず、
+                  min-w-0 を付けるとここで省略記号が出る */}
+              <span className="min-w-0 truncate">{source.name}</span>
             </span>
           )}
           {/* 読み込み中も件数が 0 にならないよう、取得済みの数ではなく比較対象の数を出す */}
