@@ -1,5 +1,4 @@
 import { AdminChrome } from "@/app/admin/AdminChrome";
-import { AdminToaster } from "@/app/admin/AdminToaster";
 import { AdminHeader } from "@/components/AdminHeader";
 import { getCurrentActor } from "@/lib/requireEditor";
 import { EditorAccess } from "./EditorAccess";
@@ -17,7 +16,6 @@ export default async function AdminLayout({
         <AdminChrome>
           <AdminHeader />
         </AdminChrome>
-        <AdminToaster />
         {children}
       </div>
     </EditorAccess>

@@ -1,5 +1,6 @@
 import { GoogleAnalytics } from "@next/third-parties/google";
 import type { Metadata, Viewport } from "next";
+import { Toaster } from "sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { DayReportsModalProvider } from "@/features/community/DayReportsModal";
 import { FeedModalProvider } from "@/features/community/FeedModal";
@@ -108,6 +109,8 @@ export default function RootLayout({
           </ProfileModalProvider>
         </TooltipProvider>
         <ExternalLinksInNewTab />
+        {/* ダイアログのオーバーレイ（z-999）より上に表示するため zIndex を上げる */}
+        <Toaster position="bottom-center" style={{ zIndex: 1000 }} />
         <GoogleAnalytics gaId="G-YMEM5C2F4C" />
       </body>
     </html>

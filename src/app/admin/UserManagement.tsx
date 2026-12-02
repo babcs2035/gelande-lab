@@ -4,7 +4,7 @@ import { Trash2 } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { adminToaster } from "@/app/admin/AdminToaster";
+import { toast } from "sonner";
 import { deleteUser, updateUserRole } from "@/app/admin/actions";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -42,13 +42,10 @@ export function UserManagement({ users }: { users: AdminUser[] }) {
   const handleRoleChange = async (userId: string, newRole: string) => {
     try {
       await updateUserRole(userId, newRole);
-      adminToaster.create({ title: "ロールを更新しました", type: "success" });
+      toast.success("ロールを更新しました");
       router.refresh();
     } catch {
-      adminToaster.create({
-        title: "ロールの更新に失敗しました",
-        type: "error",
-      });
+      toast.error("ロールの更新に失敗しました");
     }
   };
 
@@ -60,13 +57,10 @@ export function UserManagement({ users }: { users: AdminUser[] }) {
     }
     try {
       await deleteUser(user.id);
-      adminToaster.create({ title: "ユーザーを削除しました", type: "success" });
+      toast.success("ユーザーを削除しました");
       router.refresh();
     } catch {
-      adminToaster.create({
-        title: "ユーザーの削除に失敗しました",
-        type: "error",
-      });
+      toast.error("ユーザーの削除に失敗しました");
     } finally {
       setDeleteDialogOpen(false);
       setDeletingUser(null);

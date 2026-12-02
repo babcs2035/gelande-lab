@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { adminToaster } from "@/app/admin/AdminToaster";
+import { toast } from "sonner";
 import { useEditingRole } from "@/app/admin/EditorAccess";
 import { Button } from "@/components/ui/button";
 import type { AdminSkiResortRecord } from "@/server/ski-resorts/adminContract";
@@ -91,10 +91,7 @@ export function ResortAdminClient({
     setHasChanges(false);
     setIsSaving(false);
     setSavedResortId(saved.id);
-    adminToaster.create({
-      title: "スキー場情報を保存しました。",
-      type: "success",
-    });
+    toast.success("スキー場情報を保存しました。");
   }, []);
 
   return (
@@ -157,18 +154,14 @@ export function ResortAdminClient({
             setHasChanges(false);
             setIsMerging(false);
             setIsEditing(true);
-            adminToaster.create({
-              title: "スキー場を結合しました。詳細設定を確認してください。",
-              type: "success",
-            });
+            toast.success(
+              "スキー場を結合しました。詳細設定を確認してください。",
+            );
           }}
           onDisplayGrouped={() => {
             setHasChanges(false);
             setIsMerging(false);
-            adminToaster.create({
-              title: "同時表示の組を保存しました。",
-              type: "success",
-            });
+            toast.success("同時表示の組を保存しました。");
           }}
         />
       ) : isEditing && selectedResort ? (
@@ -179,7 +172,7 @@ export function ResortAdminClient({
               resorts={resorts}
               onUpdated={(updated, message) => {
                 replaceResorts(updated);
-                adminToaster.create({ title: message, type: "success" });
+                toast.success(message);
               }}
             />
           )}
@@ -188,9 +181,7 @@ export function ResortAdminClient({
               key={selectedResort.id}
               resort={selectedResort}
               resorts={resorts}
-              onMessage={message =>
-                adminToaster.create({ title: message, type: "success" })
-              }
+              onMessage={message => toast.success(message)}
             />
           )}
           <ResortEditForm

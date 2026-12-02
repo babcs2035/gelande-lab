@@ -13,7 +13,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Toaster, toast } from "sonner";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -457,7 +457,6 @@ function FavoritesState({
           onClose={closeAccount}
         />
       )}
-      <Toaster position="bottom-center" style={{ zIndex: 1000 }} />
       <Dialog
         open={!!dialog}
         onOpenChange={open => {
