@@ -9,7 +9,6 @@ import { cn } from "@/lib/utils";
 import { BASE_PATH } from "@/shared/utils/basePath";
 import type { PublicPhoto } from "./contract";
 
-type Rect = { top: number; left: number; width: number; height: number };
 export type LightboxPhoto = PublicPhoto & {
   src?: string;
   thumbnailSrc?: string;
@@ -20,7 +19,7 @@ const photoUrl = (id: string) =>
 
 /**
  * 投稿写真の拡大表示。後ろが透ける薄い背景の真ん中に写真を浮かべ、×は写真の右上に置く。
- * スマホは画面全体、PCはスキー場詳細のパネルの上に重ねる（地図は隠さない）。
+ * 画面全体に表示する（ダイアログ内で開いたときはダイアログに重ねる）。
  */
 export function PhotoLightbox({
   photos,
@@ -32,42 +31,21 @@ export function PhotoLightbox({
 }: {
   photos: LightboxPhoto[];
   index: number;
-  /** 写真を押した要素。PCではこれを含む詳細パネルの上に出す */
+  /** 写真を押した要素。ダイアログ内で開いたときはそのダイアログに重ねる */
   anchor: HTMLElement | null;
   alt: string;
   onIndexChange: (index: number) => void;
   onClose: () => void;
 }) {
-  const [rect, setRect] = useState<Rect | null>(null);
   // ダイアログ（自分の投稿など）の中で開いたときは、ダイアログの中に重ねる。
   // 外に出すとダイアログの下に隠れ、閉じる操作でダイアログまで閉じてしまう。
   const dialogHost =
     anchor?.closest<HTMLElement>('[data-slot="dialog-content"]') ?? null;
   const [hostHeight, setHostHeight] = useState<number | null>(null);
-  // 描画前に位置を決め、開いた瞬間に画面全体からパネルへ跳ねないようにする
+  // 描画前に高さを決め、開いた瞬間に写真のサイズが跳ねないようにする
   useLayoutEffect(() => {
-    const panel = anchor?.closest<HTMLElement>(
-      '[data-ski-resort-detail-panel="true"]',
-    );
-    const desktop = window.matchMedia("(min-width: 768px)");
-    const update = () => {
-      const box = desktop.matches ? panel?.getBoundingClientRect() : null;
-      setRect(
-        box
-          ? {
-              top: box.top,
-              left: box.left,
-              width: box.width,
-              height: box.height,
-            }
-          : null,
-      );
-    };
-    update();
     if (dialogHost) setHostHeight(dialogHost.clientHeight);
-    window.addEventListener("resize", update);
-    return () => window.removeEventListener("resize", update);
-  }, [anchor, dialogHost]);
+  }, [dialogHost]);
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -98,7 +76,6 @@ export function PhotoLightbox({
         "inset-0 flex cursor-pointer items-center justify-center bg-black/40 p-6",
         dialogHost ? "absolute z-[60]" : "fixed z-[950]",
       )}
-      style={dialogHost ? undefined : (rect ?? undefined)}
       onClick={event => {
         // ポータルでもクリックは親の投稿カードへ伝わるので、ここで止める
         event.stopPropagation();
