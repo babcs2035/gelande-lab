@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { Client } from "pg";
 import sharp from "sharp";
+import { BASE_PATH } from "@/shared/utils/basePath";
 import { readTestDatabaseUrl } from "../../../scripts/testDatabase";
 import { COMMUNITY_API_PATH } from "./remoteContract";
 
@@ -156,7 +157,7 @@ export async function verifyRemoteCommunity(
         reject(new Error(`Community test server exited: ${stderr}`));
       });
     });
-    const endpoint = `http://127.0.0.1:${port}/rusutsu${COMMUNITY_API_PATH}`;
+    const endpoint = `http://127.0.0.1:${port}${BASE_PATH}${COMMUNITY_API_PATH}`;
     const token = "community-test-api-token";
     const request = (
       command: unknown,
@@ -520,7 +521,7 @@ export async function verifyRemoteCommunity(
     assert.ok(notificationData.notifications.length >= 2);
     assert.ok(notificationData.unreadCount >= 2);
 
-    const remoteBase = `http://127.0.0.1:${port}/rusutsu`;
+    const remoteBase = `http://127.0.0.1:${port}${BASE_PATH}`;
     process.env.API_BASE_URL = remoteBase;
     process.env.API_BEARER_TOKEN = token;
     const actionAccount = (await api.runtime.run(
@@ -574,7 +575,7 @@ export async function verifyRemoteCommunity(
       await api.prisma.communityReaction.count({ where: { postId } }),
       0,
     );
-    process.env.API_BASE_URL = "http://127.0.0.1:1/rusutsu";
+    process.env.API_BASE_URL = `http://127.0.0.1:1${BASE_PATH}`;
     process.env.API_BEARER_TOKEN = token;
     const localPublishInput = {
       resortId: ids.resortId,

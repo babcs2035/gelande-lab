@@ -1,15 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { BASE_PATH, isSitePath } from "@/shared/utils/basePath";
 import { startCommunityLogin } from "./actions";
 
 // Googleのログインは別ウィンドウで行い、元の画面（地図・入力内容）を読み込み直さない。
 const CHANNEL = "rusutsu:login";
-const START_PATH = "/rusutsu/login/start";
-const DONE_PATH = "/rusutsu/login/done";
-
-const isSitePath = (value: string | null): value is string =>
-  !!value && /^\/rusutsu(\/|$)/.test(value) && !value.startsWith("//");
+const START_PATH = `${BASE_PATH}/login/start`;
+const DONE_PATH = `${BASE_PATH}/login/done`;
 
 /**
  * ログイン用の小さいウィンドウ（スマホでは新しいタブ）を開く。開けないときは false を返すので、
@@ -76,7 +74,7 @@ export function LoginWindowDone() {
       // 絶対 URL や javascript: 等のリダイレクト先にならないようにする
       const target = isSitePath(returnTo)
         ? new URL(returnTo, window.location.origin).toString()
-        : "/rusutsu";
+        : BASE_PATH || "/";
       window.location.replace(target);
     };
     if (typeof BroadcastChannel === "undefined") {

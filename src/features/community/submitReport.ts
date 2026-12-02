@@ -1,4 +1,5 @@
 import type { CommunityCommand } from "@/server/community/remoteContract";
+import { BASE_PATH } from "@/shared/utils/basePath";
 import type { ActionResult } from "./contract";
 
 export type ReportSubmission = Extract<
@@ -37,7 +38,7 @@ export async function submitReport(
   );
   try {
     const response = await (options.fetch ?? fetch)(
-      "/rusutsu/api/community/report",
+      `${BASE_PATH}/api/community/report`,
       {
         method: "POST",
         headers: { "X-Community-Request": "1" },

@@ -25,6 +25,7 @@ import {
   getMyPosts,
   getPostDetail,
 } from "@/shared/queries/community";
+import { BASE_PATH } from "@/shared/utils/basePath";
 
 /** 滑走日（新しい順）ごとにまとめる。入力が滑走日の新しい順なので順序を保つ。 */
 function groupByDay(posts: OwnPost[]) {
@@ -84,7 +85,7 @@ export function MyPostsView({
         const account = await getCommunityAccount();
         if (account.ok && !account.data) {
           setRedirecting(true);
-          void startCommunityLogin("/rusutsu/account/posts");
+          void startCommunityLogin(`${BASE_PATH}/account/posts`);
           return;
         }
         setError(result.error);

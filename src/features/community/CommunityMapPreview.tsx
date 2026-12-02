@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { DetailButton } from "@/shared/components/DetailButton";
 import { LoadingSpinner } from "@/shared/components/LoadingSpinner";
 import { PanelCloseButton } from "@/shared/components/PanelCloseButton";
+import { BASE_PATH } from "@/shared/utils/basePath";
 import {
   type ActionResult,
   ENTRY_KINDS,
@@ -59,7 +60,7 @@ export function CommunityMapPreview({
     setError(null);
     setLoading(true);
     void fetch(
-      `/rusutsu/api/community/map?postId=${encodeURIComponent(fetchKey.slice(0, fetchKey.lastIndexOf("#")))}`,
+      `${BASE_PATH}/api/community/map?postId=${encodeURIComponent(fetchKey.slice(0, fetchKey.lastIndexOf("#")))}`,
       { cache: "no-store" },
     )
       .then(response => {
@@ -161,7 +162,7 @@ export function CommunityMapPreview({
                 <Image
                   className="size-10 shrink-0 rounded border-[3px] object-cover"
                   style={{ borderColor: COMMUNITY_KIND_COLORS[entry.kind] }}
-                  src={`/rusutsu/api/community/photos/${encodeURIComponent(entry.photo.id)}?size=thumb`}
+                  src={`${BASE_PATH}/api/community/photos/${encodeURIComponent(entry.photo.id)}?size=thumb`}
                   alt=""
                   width={entry.photo.width}
                   height={entry.photo.height}

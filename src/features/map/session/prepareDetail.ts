@@ -1,3 +1,4 @@
+import { BASE_PATH } from "@/shared/utils/basePath";
 import type { SkiResortDetail } from "@/types/skiResorts";
 import { planResortTiles } from "./tilePlan";
 
@@ -53,7 +54,7 @@ export async function waitForDetailSaved(id: string, timeout = 20000) {
     return;
   // public/map-sw.js の META と detailURL に揃える。
   const key = new URL(
-    `/rusutsu/offline-detail/${encodeURIComponent(id)}`,
+    `${BASE_PATH}/offline-detail/${encodeURIComponent(id)}`,
     window.location.origin,
   ).href;
   const until = Date.now() + timeout;

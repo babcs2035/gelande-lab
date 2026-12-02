@@ -10,6 +10,7 @@ import {
   syncFavoritesForUser,
   updateFavoriteForUser,
 } from "@/server/favorites/repository";
+import { BASE_PATH } from "@/shared/utils/basePath";
 import { isPublicMapPathname } from "@/shared/utils/resortPath";
 import { favoriteIdsSchema } from "./storage";
 
@@ -19,7 +20,7 @@ const cookieOptions = {
   httpOnly: true,
   secure: process.env.AUTH_URL?.startsWith("https://") ?? false,
   sameSite: "lax" as const,
-  path: "/rusutsu",
+  path: BASE_PATH || "/",
 };
 
 export async function startPublicLogin(returnTo: string, resortId?: string) {

@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { SHARE_IMAGE_VERSION } from "@/features/share/mapCard";
+import { APP_ORIGIN } from "@/shared/utils/appOrigin";
+import { BASE_PATH } from "@/shared/utils/basePath";
 import { COMPARE_PARAM, encodeCompareCodes } from "@/shared/utils/comparePath";
 
-export const PUBLIC_ORIGIN = "https://ktak.dev";
+export const PUBLIC_ORIGIN = APP_ORIGIN;
 type Resort = { id: string; nameJa: string; urlCode: number };
 
 /** 絶対URLを返す。Hostヘッダーやクライアントの描画状態には依存しない。 */
@@ -18,11 +20,11 @@ export function createShareMetadata(
   const description = comparison
     ? `${resorts.length}件のスキー場のゲレンデ・料金・天気などを比較。航空写真に斜度を重ねたゲレンデマップで確認できます。`
     : `${names[0]}のゲレンデマップ・コースの斜度・リフト・料金・天気を確認できます。`;
-  const page = new URL("/rusutsu", PUBLIC_ORIGIN);
+  const page = new URL(BASE_PATH || "/", PUBLIC_ORIGIN);
   if (comparison)
     page.searchParams.set(COMPARE_PARAM, encodeCompareCodes(resorts));
   else page.pathname += `/${resorts[0].id}`;
-  const image = new URL("/rusutsu/api/share-image", PUBLIC_ORIGIN);
+  const image = new URL(`${BASE_PATH}/api/share-image`, PUBLIC_ORIGIN);
   image.searchParams.set(
     "ids",
     resorts

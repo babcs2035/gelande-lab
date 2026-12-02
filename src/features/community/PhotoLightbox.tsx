@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { BASE_PATH } from "@/shared/utils/basePath";
 import type { PublicPhoto } from "./contract";
 
 type Rect = { top: number; left: number; width: number; height: number };
@@ -15,7 +16,7 @@ export type LightboxPhoto = PublicPhoto & {
 };
 
 const photoUrl = (id: string) =>
-  `/rusutsu/api/community/photos/${encodeURIComponent(id)}`;
+  `${BASE_PATH}/api/community/photos/${encodeURIComponent(id)}`;
 
 /**
  * 投稿写真の拡大表示。後ろが透ける薄い背景の真ん中に写真を浮かべ、×は写真の右上に置く。

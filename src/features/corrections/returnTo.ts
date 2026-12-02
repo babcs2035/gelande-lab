@@ -1,3 +1,5 @@
+import { stripBasePath } from "@/shared/utils/basePath";
+
 export function safeCorrectionReturnTo(
   value: string | undefined,
   resortId: string,
@@ -11,7 +13,7 @@ export function safeCorrectionReturnTo(
       [...value].some(char => char.charCodeAt(0) < 32)
     )
       return `/${resortId}`;
-    const pathname = url.pathname.replace(/^\/rusutsu(?=\/|$)/, "") || "/";
+    const pathname = stripBasePath(url.pathname);
     if (
       pathname !== "/" &&
       pathname !== `/${resortId}` &&

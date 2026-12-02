@@ -2,7 +2,7 @@ import type L from "leaflet";
 import type { MapTileVariant } from "./types";
 
 /** next.config.ts の basePath。public/ 配下の実ファイルを指すのに使う */
-export const BASE_PATH = "/rusutsu";
+export { BASE_PATH } from "@/shared/utils/basePath";
 
 // 緯度は、最北のスキー場（稚内こまどり山スキー場, 約 45.39°N）と
 // 最南のスキー場（五ヶ瀬ハイランドスキー場, 約 32.58°N）の中間になるよう

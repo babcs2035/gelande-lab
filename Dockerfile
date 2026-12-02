@@ -25,7 +25,12 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 FROM base AS build-cache
 ARG DATABASE_URL="postgresql://dummy:dummy@localhost:5432/dummy"
 ARG RUSUTSU_CSP_ENFORCE="false"
+# NEXT_PUBLIC_* はビルド時にインライン化されるため，build stage で ENV にして pnpm build に渡す。
+ARG NEXT_PUBLIC_BASE_PATH="/rusutsu"
+ARG NEXT_PUBLIC_APP_ORIGIN="https://ktak.dev"
 ENV DATABASE_URL=${DATABASE_URL}
+ENV NEXT_PUBLIC_BASE_PATH=${NEXT_PUBLIC_BASE_PATH}
+ENV NEXT_PUBLIC_APP_ORIGIN=${NEXT_PUBLIC_APP_ORIGIN}
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 RUN node node_modules/playwright/cli.js install chromium

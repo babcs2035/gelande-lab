@@ -2,13 +2,14 @@
 
 import { useState } from "react";
 import { ExternalLinkComponent } from "@/shared/components/ExternalLink";
+import { BASE_PATH } from "@/shared/utils/basePath";
 import type { TrailMapLinks } from "../utils/trailMapLinks";
 
 const isPdf = (url: string) => /\.pdf($|\?)/i.test(url);
 
 // 公式サイトの埋め込み拒否（X-Frame-Options）や拡張子なしPDFを避けるため、同一オリジン経由で出す
 const proxiedUrl = (url: string) =>
-  `/rusutsu/api/trail-map?url=${encodeURIComponent(url)}`;
+  `${BASE_PATH}/api/trail-map?url=${encodeURIComponent(url)}`;
 
 function TrailMapItem({ url }: { url: string }) {
   // 直接の <img> が失敗したら（http の画像・外部表示の拒否など）中継の <img> で出し直し、

@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { LoadingSpinner } from "@/shared/components/LoadingSpinner";
 import { PanelCloseButton } from "@/shared/components/PanelCloseButton";
 import { SegmentedControl } from "@/shared/components/SegmentedControl";
+import { BASE_PATH } from "@/shared/utils/basePath";
 import type { MapSkiResort } from "@/types/skiResorts";
 import { communityComposerUrl } from "./composerEvents";
 import {
@@ -370,7 +371,7 @@ export function DayReportsView({
                   {!isSelected && entry.photos[0] && (
                     <Image
                       className="size-10 shrink-0 rounded object-cover"
-                      src={`/rusutsu/api/community/photos/${encodeURIComponent(entry.photos[0].id)}?size=thumb`}
+                      src={`${BASE_PATH}/api/community/photos/${encodeURIComponent(entry.photos[0].id)}?size=thumb`}
                       alt=""
                       width={entry.photos[0].width}
                       height={entry.photos[0].height}

@@ -8,23 +8,30 @@ const TILES = `${PREFIX}-tiles`;
 const VIEWED_TILES = `${PREFIX}-viewed-tiles`;
 const META = `${PREFIX}-meta`;
 const IMAGES = `${PREFIX}-images`;
-const ROOT = "/rusutsu/";
-const homeURL = new URL("/rusutsu", self.location.origin).href;
+// ワーカーは <basePath>/map-sw.js に置かれるため、自身の URL からベースパスを導出する。
+const BASE = self.location.pathname.replace(/\/map-sw\.js$/, "");
+const ROOT = BASE ? `${BASE}/` : "/";
+const homeURL = new URL(BASE || "/", self.location.origin).href;
 const MAX_ASSETS = 600;
 // 圏外で開き直すのに要るのは直近のスキー場だけ。直前の 1 件まで残す。
 const RETAINED_DETAILS = 2;
 // 電波が弱いゲレンデで待たせない。これを過ぎたら保存済みの画面を出す。
 const NAVIGATION_TIMEOUT = 3000;
+const escapedBase = BASE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const isAsset = url =>
   url.origin === self.location.origin &&
-  (url.pathname.startsWith("/rusutsu/_next/static/") ||
-    /^\/rusutsu\/social\/[\w.-]+\.(png|svg)$/.test(url.pathname) ||
-    /^\/rusutsu\/maplibre\/[\w.-]+\.mjs$/.test(url.pathname));
-const isHomePath = pathname => ["/rusutsu", ROOT].includes(pathname);
-// /rusutsu/{resortId} もホームと同じ画面。src/shared/utils/resortPath.ts と揃える。
+  (url.pathname.startsWith(`${BASE}/_next/static/`) ||
+    new RegExp(`^${escapedBase}/social/[\\w.-]+\\.(png|svg)$`).test(
+      url.pathname,
+    ) ||
+    new RegExp(`^${escapedBase}/maplibre/[\\w.-]+\\.mjs$`).test(url.pathname));
+const isHomePath = pathname => [BASE, ROOT].includes(pathname);
+// <basePath>/{resortId} もホームと同じ画面。src/shared/utils/resortPath.ts と揃える。
 const isMapPath = pathname => {
   if (isHomePath(pathname)) return true;
-  const match = /^\/rusutsu\/([a-z0-9-]{1,200})\/?$/.exec(pathname);
+  const match = new RegExp(`^${escapedBase}/([a-z0-9-]{1,200})/?$`).exec(
+    pathname,
+  );
   return (
     !!match && !["admin", "api", "login", "offline-tab"].includes(match[1])
   );
@@ -231,7 +238,7 @@ async function pool(values, action) {
 let preparation = Promise.resolve();
 const views = new Map();
 const detailURL = id =>
-  new URL(`/rusutsu/offline-detail/${encodeURIComponent(id)}`, homeURL).href;
+  new URL(`${BASE}/offline-detail/${encodeURIComponent(id)}`, homeURL).href;
 
 // 直近に開いた詳細だけ残す。残す詳細も使うタイル・画像は消さない。
 // saveDetail は preparation で直列化されるので、保存中の旧ジョブと競合しない。
@@ -241,7 +248,7 @@ async function pruneDetails(currentId) {
   const manifests = [];
   for (const key of await meta.keys()) {
     const url = typeof key === "string" ? key : key.url;
-    if (!new URL(url).pathname.startsWith("/rusutsu/offline-detail/")) continue;
+    if (!new URL(url).pathname.startsWith(`${BASE}/offline-detail/`)) continue;
     manifests.push({ url, entry: await (await meta.match(key)).json() });
   }
   manifests.sort((a, b) =>
@@ -418,7 +425,7 @@ self.addEventListener("activate", event => {
       caches.open(META).then(async meta => {
         for (const key of await meta.keys()) {
           const url = typeof key === "string" ? key : key.url;
-          if (new URL(url).pathname.startsWith("/rusutsu/offline-tab/"))
+          if (new URL(url).pathname.startsWith(`${BASE}/offline-tab/`))
             await meta.delete(key);
         }
       }),

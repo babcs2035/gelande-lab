@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { BASE_PATH } from "@/shared/utils/basePath";
 
 /** 開発中の HMR 資産は保存しない。本番の閲覧済み地図だけオフラインに備える。 */
 export function useOfflineMap() {
@@ -26,8 +27,8 @@ export function useOfflineMap() {
     navigator.serviceWorker.addEventListener("message", receive);
     navigator.serviceWorker.addEventListener("controllerchange", resume);
     void navigator.serviceWorker
-      .register("/rusutsu/map-sw.js", {
-        scope: "/rusutsu",
+      .register(`${BASE_PATH}/map-sw.js`, {
+        scope: BASE_PATH || "/",
         updateViaCache: "none",
       })
       .then(async () => {
@@ -35,7 +36,7 @@ export function useOfflineMap() {
         if (disposed) return;
         const assetUrls = new Set<string>();
         const prefixes = ["_next/static/", "maplibre/", "social/"].map(
-          path => `${location.origin}/rusutsu/${path}`,
+          path => `${location.origin}${BASE_PATH}/${path}`,
         );
         // Resource Timing の一覧が満杯になっても，後から読んだ JS を再通知できるようにする．
         const remember = (entries: PerformanceEntry[]): string[] => {

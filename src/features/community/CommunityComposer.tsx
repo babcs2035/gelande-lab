@@ -66,6 +66,7 @@ import { Chips, Field } from "@/shared/components/FormParts";
 import { LoadingSpinner } from "@/shared/components/LoadingSpinner";
 import { PanelHeader } from "@/shared/components/PanelHeader";
 import { getComposerSetup } from "@/shared/queries/community";
+import { BASE_PATH } from "@/shared/utils/basePath";
 import styles from "./CommunityComposer.module.css";
 import { rememberCommunityPost } from "./CommunityMapOverlay";
 import {
@@ -178,7 +179,7 @@ const blankReport = (): ComposerDraft => ({
 });
 const isPointKind = (kind: Kind) => kind === "MOGUL" || kind === "ITEM";
 const photoUrl = (id: string) =>
-  `/rusutsu/api/community/photos/${encodeURIComponent(id)}?size=thumb`;
+  `${BASE_PATH}/api/community/photos/${encodeURIComponent(id)}?size=thumb`;
 
 // 小数第1位までの数字だけを受け付ける（上下の矢印やホイールで値が変わらないよう text で扱う）
 const DECIMAL_1 = /^\d{0,3}(\.\d?)?$/;

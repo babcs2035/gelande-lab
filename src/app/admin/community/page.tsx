@@ -10,6 +10,7 @@ import {
   reviewCommunityContent,
   setCommunitySuspension,
 } from "@/server/community/admin";
+import { BASE_PATH } from "@/shared/utils/basePath";
 
 function ReviewButtons({
   id,
@@ -185,14 +186,14 @@ export default async function CommunityAdminPage({
               {post.photos.map(photo => (
                 <a
                   key={photo.id}
-                  href={`/rusutsu/api/community/photos/${photo.id}`}
+                  href={`${BASE_PATH}/api/community/photos/${photo.id}`}
                   target="_blank"
                   rel="noreferrer"
                 >
                   {/* biome-ignore lint/performance/noImgElement: private authenticated media */}
                   <img
                     alt="投稿写真"
-                    src={`/rusutsu/api/community/photos/${photo.id}`}
+                    src={`${BASE_PATH}/api/community/photos/${photo.id}`}
                     className="size-24 rounded object-cover"
                   />
                 </a>

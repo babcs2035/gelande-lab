@@ -25,6 +25,7 @@ import type { AccountCommunityView } from "@/features/community/AccountCommunity
 import { AccountCommunityDialog } from "@/features/community/AccountCommunityDialog";
 import { COMPOSER_RETURN_EVENT } from "@/features/community/composerEvents";
 import { getCommunityAccount } from "@/shared/queries/community";
+import { BASE_PATH } from "@/shared/utils/basePath";
 import { notifyIfStaleBuild } from "@/shared/utils/staleBuild";
 import {
   addFavorites,
@@ -74,7 +75,7 @@ export function FavoritesProvider({
 }) {
   return (
     <SessionProvider
-      basePath="/rusutsu/api/auth"
+      basePath={`${BASE_PATH}/api/auth`}
       refetchInterval={300}
       refetchOnWindowFocus
     >

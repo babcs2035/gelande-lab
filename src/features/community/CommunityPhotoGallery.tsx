@@ -2,6 +2,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { getCommunityFeed } from "@/server/community/queries";
+import { BASE_PATH } from "@/shared/utils/basePath";
 import type { PublicPost } from "./contract";
 
 /** コース指定を保ったまま，採用済みの投稿ページを順に取得する． */
@@ -59,7 +60,7 @@ export async function CommunityPhotoGallery({
               >
                 <Image
                   className="aspect-square w-full object-cover"
-                  src={`/rusutsu/api/community/photos/${encodeURIComponent(photo.id)}?size=thumb`}
+                  src={`${BASE_PATH}/api/community/photos/${encodeURIComponent(photo.id)}?size=thumb`}
                   alt={`${post.observedOn}の投稿写真`}
                   width={photo.width}
                   height={photo.height}

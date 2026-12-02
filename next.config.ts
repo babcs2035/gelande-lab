@@ -1,4 +1,9 @@
 import type { NextConfig } from "next";
+import { APP_ORIGIN } from "./src/shared/utils/appOrigin";
+import { BASE_PATH } from "./src/shared/utils/basePath";
+
+// 共有URL・サーバーアクションの許可オリジンに使うホスト名（例: ktak.dev）。
+const APP_ORIGIN_HOST = new URL(APP_ORIGIN).hostname;
 
 // Report-Only CSP: 地図タイル・天気 iframe・写真・OAuth・Google Fonts を許可し、
 // 違反を /api/csp-report に集めてから強制（enforce）へ切り替える。
@@ -19,7 +24,7 @@ const CSP = [
   "form-action 'self'",
   "frame-ancestors 'self'",
   "object-src 'none'",
-  "report-uri /rusutsu/api/csp-report",
+  `report-uri ${BASE_PATH}/api/csp-report`,
 ].join("; ");
 
 const distDir = process.env.RUSUTSU_DIST_DIR || ".next";
@@ -30,7 +35,8 @@ const nextConfig: NextConfig = {
     // next-env.d.ts is shared, so each check reads only its own route types.
     tsconfigPath: distDir === ".next-qa" ? "tsconfig.qa.json" : "tsconfig.json",
   },
-  basePath: "/rusutsu",
+  // 空（ルート）の場合は basePath を設定しない。
+  basePath: BASE_PATH || undefined,
   async headers() {
     return [
       {
@@ -68,7 +74,7 @@ const nextConfig: NextConfig = {
             key: "Cache-Control",
             value: "no-cache, no-store, must-revalidate",
           },
-          { key: "Service-Worker-Allowed", value: "/rusutsu" },
+          { key: "Service-Worker-Allowed", value: BASE_PATH || "/" },
         ],
       },
     ];
@@ -101,8 +107,8 @@ const nextConfig: NextConfig = {
       bodySizeLimit: "64mb",
       allowedOrigins:
         process.env.NODE_ENV === "development"
-          ? ["ktak.dev", "*.trycloudflare.com"]
-          : ["ktak.dev"],
+          ? [APP_ORIGIN_HOST, "*.trycloudflare.com"]
+          : [APP_ORIGIN_HOST],
     },
   },
   serverExternalPackages: [

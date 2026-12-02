@@ -1,6 +1,7 @@
-// スキー場ごとの公開URL（/rusutsu/{resortId}）と ID の相互変換。
+// スキー場ごとの公開URL（{BASE_PATH}/{resortId}）と ID の相互変換。
 // ルートの静的ページ（admin, login 等）と同名の ID は無いが、念のため除外する。
-const BASE_PATH = "/rusutsu";
+import { BASE_PATH, firstSegmentAfterBasePath } from "@/shared/utils/basePath";
+
 export const SITE_TITLE =
   "Rusutsu | 全国のスキー場情報・積雪予報・コース詳細を一元化";
 const RESERVED_SEGMENTS = new Set([
@@ -17,8 +18,8 @@ export const isResortIdSegment = (value: string) =>
 
 /** basePath 付きの pathname からスキー場 ID を取り出す。ホームなら null。 */
 export function resortIdFromPathname(pathname: string): string | null {
-  const match = /^\/rusutsu\/([^/]+)\/?$/.exec(pathname);
-  return match && isResortIdSegment(match[1]) ? match[1] : null;
+  const segment = firstSegmentAfterBasePath(pathname);
+  return segment && isResortIdSegment(segment) ? segment : null;
 }
 
 /** ホームまたはスキー場ページ（公開地図）の pathname か。 */
@@ -32,7 +33,7 @@ export const resortIdFromUrl = (url: URL) =>
   resortIdFromPathname(url.pathname) ?? url.searchParams.get("resort");
 
 export const resortPathname = (resortId: string | null) =>
-  resortId ? `${BASE_PATH}/${resortId}` : BASE_PATH;
+  resortId ? `${BASE_PATH}/${resortId}` : BASE_PATH || "/";
 
 /** layout の title.template と同じ形。履歴操作では metadata が更新されない。 */
 export const resortDocumentTitle = (resortName: string | null) =>

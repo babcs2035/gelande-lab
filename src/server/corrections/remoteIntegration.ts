@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { Client } from "pg";
 import sharp from "sharp";
+import { BASE_PATH } from "@/shared/utils/basePath";
 import { readTestDatabaseUrl } from "../../../scripts/testDatabase";
 
 type Runtime = {
@@ -138,7 +139,7 @@ export async function verifyRemoteCorrections(
       import {prisma, internalCommunityPOST, internalEditRequestPOST, runtime, disconnectPrisma} from './integration.mjs';
       const resort=JSON.parse(await fs.readFile(new URL('./corrections-resort-seed.json',import.meta.url),'utf8'));
       await prisma.skiResort.create({data:resort});
-      const server=http.createServer(async(req,res)=>{try{const chunks=[];for await(const c of req)chunks.push(c);const body=Buffer.concat(chunks);const request=new Request('http://127.0.0.1'+req.url,{method:req.method,headers:req.headers,...(req.method==='POST'?{body,duplex:'half'}:{})});const handler=req.url.startsWith('/rusutsu/api/admin/community')?internalCommunityPOST:internalEditRequestPOST;const response=await runtime.run({userId:null,actor:null,cookies:new Map()},()=>handler(request));res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));}catch(error){res.writeHead(500);res.end(String(error));}});
+      const server=http.createServer(async(req,res)=>{try{const chunks=[];for await(const c of req)chunks.push(c);const body=Buffer.concat(chunks);const request=new Request('http://127.0.0.1'+req.url,{method:req.method,headers:req.headers,...(req.method==='POST'?{body,duplex:'half'}:{})});const handler=req.url.startsWith('${BASE_PATH}/api/admin/community')?internalCommunityPOST:internalEditRequestPOST;const response=await runtime.run({userId:null,actor:null,cookies:new Map()},()=>handler(request));res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));}catch(error){res.writeHead(500);res.end(String(error));}});
       server.listen(0,'127.0.0.1',()=>process.send({port:server.address().port}));
       process.on('message',async value=>{if(value==='stop'){server.close();await disconnectPrisma();process.exit(0);}});
       `,
@@ -170,7 +171,7 @@ export async function verifyRemoteCorrections(
         reject(new Error(`Correction test server exited: ${stderr}`));
       });
     });
-    const base = `http://127.0.0.1:${port}/rusutsu`;
+    const base = `http://127.0.0.1:${port}${BASE_PATH}`;
     const token = "correction-test-api-token";
     process.env.API_BASE_URL = base;
     process.env.API_BEARER_TOKEN = token;
@@ -441,7 +442,7 @@ export async function verifyRemoteCorrections(
         ["public-correction", ids.resortId],
       )
     ).rows[0].count;
-    process.env.API_BASE_URL = "http://127.0.0.1:1/rusutsu";
+    process.env.API_BASE_URL = `http://127.0.0.1:1${BASE_PATH}`;
     const outageResult = await submitAsAnonymous(actor(null));
     assert.equal(outageResult.ok, false);
     assert.equal(

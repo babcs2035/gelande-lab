@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
+import { BASE_PATH } from "@/shared/utils/basePath";
 import { highlightCommunityPost } from "./composerEvents";
 import {
   type ActionResult,
@@ -63,7 +64,7 @@ async function readMap<T>(
       (pair): pair is [string, string] => pair[1] !== undefined,
     ),
   );
-  const response = await fetch(`/rusutsu/api/community/map?${params}`, {
+  const response = await fetch(`${BASE_PATH}/api/community/map?${params}`, {
     cache: "no-store",
   });
   if (!response.ok) throw new Error("投稿を読み込めませんでした。");

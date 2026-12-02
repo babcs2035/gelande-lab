@@ -6,6 +6,7 @@ import type { AnonymousProof } from "@/features/corrections/anonymousCheck";
 import { executeCommunityOperation as execute } from "@/server/community/dispatch";
 import * as direct from "@/server/community/operations";
 import { normalizePhoto } from "@/server/community/photos";
+import { isSitePath } from "@/shared/utils/basePath";
 import type { ActionResult } from "./contract";
 
 // Local image preparation only. No database writes and no third-party upload.
@@ -55,7 +56,7 @@ export async function startCommunityLogin(returnTo: string) {
   if (
     destination.origin !== "https://return.invalid" ||
     // サイト内の画面（スキー場の詳細など）にだけ戻す
-    !/^\/rusutsu(\/|$)/.test(destination.pathname)
+    !isSitePath(destination.pathname)
   )
     throw new Error("ログイン先を確認してください。");
   await signIn("google", {

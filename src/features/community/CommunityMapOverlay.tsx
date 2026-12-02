@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import type { FinalizedResortMapData } from "@/lib/finalizedResortGeojsonShared";
+import { BASE_PATH } from "@/shared/utils/basePath";
 import { CommunityMapPreview } from "./CommunityMapPreview";
 import {
   communityComposerUrl,
@@ -311,7 +312,7 @@ function setMarkerContent(
     "relative flex rounded-md bg-white shadow-md outline-offset-2 focus-visible:outline-2 focus-visible:outline-blue-600";
   button.style.border = `3px solid ${COMMUNITY_KIND_COLORS[entry.kind]}`;
   const image = document.createElement("img");
-  image.src = `/rusutsu/api/community/photos/${encodeURIComponent(entry.photo.id)}?size=map`;
+  image.src = `${BASE_PATH}/api/community/photos/${encodeURIComponent(entry.photo.id)}?size=map`;
   image.alt = "";
   image.width = 40;
   image.height = 40;

@@ -6,6 +6,7 @@ import {
   dayShareTitle,
 } from "@/features/community/dayShare";
 import { createShareMetadata, PUBLIC_ORIGIN } from "@/server/share/metadata";
+import { BASE_PATH } from "@/shared/utils/basePath";
 
 type Resort = { id: string; nameJa: string; urlCode: number };
 
@@ -20,7 +21,7 @@ export function createDayShareMetadata(
 ): Metadata {
   const title = dayShareTitle(data.posts, data.observedOn);
   const description = `${data.author.publicName}さんの現地レポート（${dayKindSummary(data.posts)}）。地図で場所を確かめながら読めます。`;
-  const page = `${PUBLIC_ORIGIN}/rusutsu${dayReportsPath(data.author.id, data.observedOn)}`;
+  const page = `${PUBLIC_ORIGIN}${BASE_PATH}${dayReportsPath(data.author.id, data.observedOn)}`;
   const base = primaryResort ? createShareMetadata([primaryResort]) : {};
   return {
     title,

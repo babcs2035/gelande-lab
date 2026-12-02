@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { BASE_PATH } from "@/shared/utils/basePath";
 import { ENTRY_KINDS, type PublicReportEntry } from "./contract";
 import { PhotoLightbox } from "./PhotoLightbox";
 
@@ -100,7 +101,7 @@ export function ReportSections({
                   >
                     <Image
                       className="aspect-square w-full object-cover"
-                      src={`/rusutsu/api/community/photos/${encodeURIComponent(photo.id)}?size=thumb`}
+                      src={`${BASE_PATH}/api/community/photos/${encodeURIComponent(photo.id)}?size=thumb`}
                       alt={`${reportEntryTitle(entry)}の写真`}
                       width={photo.width}
                       height={photo.height}

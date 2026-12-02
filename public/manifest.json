@@ -2,13 +2,13 @@
   "name": "Rusutsu | 全国のスキー場情報・積雪予報・コース詳細を一元化",
   "short_name": "Rusutsu",
   "description": "日本全国のスキー場情報を多元的なソースから集約・統合し，可視化するプラットフォーム．積雪・天気・コース情報を一目で見やすく．",
-  "start_url": "/rusutsu/",
+  "start_url": "./",
   "display": "standalone",
   "background_color": "#f9fafb",
   "theme_color": "#172554",
   "icons": [
     {
-      "src": "/rusutsu/favicon.png",
+      "src": "favicon.png",
       "sizes": "1024x1024",
       "type": "image/png"
     }

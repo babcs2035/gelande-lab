@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { ExternalLinkComponent } from "@/shared/components/ExternalLink";
+import { BASE_PATH } from "@/shared/utils/basePath";
 import { dayReportsPath, shareTargets } from "./dayShare";
 
 /**
@@ -36,7 +37,7 @@ export function ShareDayButton({
   const [url, setUrl] = useState("");
 
   const share = async () => {
-    const target = `${window.location.origin}/rusutsu${dayReportsPath(authorId, observedOn)}`;
+    const target = `${window.location.origin}${BASE_PATH}${dayReportsPath(authorId, observedOn)}`;
     setUrl(target);
     if (typeof navigator.share === "function") {
       try {

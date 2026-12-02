@@ -12,6 +12,7 @@ import { getDataDocument } from "@/server/data-documents/client";
 import { requireAdminPage } from "@/server/edit-requests/authPages";
 import { ExternalLinkComponent } from "@/shared/components/ExternalLink";
 import { featureIdentity } from "@/shared/course-lift/identity";
+import { BASE_PATH } from "@/shared/utils/basePath";
 
 type Props = { params: Promise<{ requestId: string }> };
 export default async function CorrectionDetailPage({ params }: Props) {
@@ -150,12 +151,12 @@ export default async function CorrectionDetailPage({ params }: Props) {
             {request.photos.map(photo => (
               <a
                 key={photo.id}
-                href={`/rusutsu/api/community/photos/${encodeURIComponent(photo.id)}`}
+                href={`${BASE_PATH}/api/community/photos/${encodeURIComponent(photo.id)}`}
                 target="_blank"
                 rel="noreferrer"
               >
                 <Image
-                  src={`/rusutsu/api/community/photos/${encodeURIComponent(photo.id)}`}
+                  src={`${BASE_PATH}/api/community/photos/${encodeURIComponent(photo.id)}`}
                   alt="申請の添付写真"
                   width={112}
                   height={84}

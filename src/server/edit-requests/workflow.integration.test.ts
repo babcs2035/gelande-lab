@@ -4,6 +4,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
+import { BASE_PATH } from "@/shared/utils/basePath";
 import { testArtifactPath } from "../../../scripts/testArtifacts";
 import { readTestDatabaseUrl } from "../../../scripts/testDatabase";
 import { verifyRemoteWorkflow } from "./remoteIntegration";
@@ -184,11 +185,14 @@ test("editor requests: real PostgreSQL authorization, corrections, atomicity and
       async () => {
         const query = (body: object) =>
           api.editorQuery(
-            new Request("http://localhost/rusutsu/api/admin/editor/queries", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(body),
-            }),
+            new Request(
+              `http://localhost${BASE_PATH}/api/admin/editor/queries`,
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(body),
+              },
+            ),
           ) as Promise<Response>;
         const filtered = { operation: "lift", resortId: testId };
         assert.equal((await actor(null, () => query(filtered))).status, 401);

@@ -7,6 +7,7 @@ import path from "node:path";
 import { Client } from "pg";
 import type { z } from "zod";
 import type { adminSkiResortUpdateSchema } from "@/server/ski-resorts/adminContract";
+import { BASE_PATH } from "@/shared/utils/basePath";
 import { readTestDatabaseUrl } from "../../../scripts/testDatabase";
 
 type Api = typeof import("@/features/links/actions") &
@@ -138,7 +139,7 @@ export async function verifyRemoteWorkflow(
         reject(new Error(`Remote test server exited: ${stderr}`));
       });
     });
-    const base = `http://127.0.0.1:${port}/rusutsu`;
+    const base = `http://127.0.0.1:${port}${BASE_PATH}`;
     process.env.API_BASE_URL = base;
     process.env.API_BEARER_TOKEN = "test-editor-remote-api-token";
     const endpoint = `${base}/api/admin/edit-requests`;

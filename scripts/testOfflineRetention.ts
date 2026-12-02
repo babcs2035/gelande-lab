@@ -213,6 +213,11 @@ const bundle = await build({
   format: "iife",
   globalName: "retention",
   platform: "browser",
+  // Next.js がビルド時に NEXT_PUBLIC_* をインライン化するのと同じく、
+  // このテストのサーバーが固定で /rusutsu を配信するため "/rusutsu" で確定する。
+  define: {
+    "process.env.NEXT_PUBLIC_BASE_PATH": JSON.stringify("/rusutsu"),
+  },
 });
 // 非ヘッドレス（xvfb）は WebGL を有効化するため，環境変数でヘッドレスを切替える．
 const headless = process.env.OFFLINE_TEST_HEADLESS !== "false";

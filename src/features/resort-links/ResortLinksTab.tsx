@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { ExternalLinkComponent } from "@/shared/components/ExternalLink";
 import { LoadingSpinner } from "@/shared/components/LoadingSpinner";
 import { useAppLink } from "@/shared/hooks/useAppLink";
+import { BASE_PATH } from "@/shared/utils/basePath";
 import linkSourcesJson from "./linkSources.json";
 import {
   mergedLinkName,
@@ -45,7 +46,7 @@ function TypeIcon({ type }: { type: string }) {
   if (!icon) return null;
   return (
     <Image
-      src={`/rusutsu/social/${icon.src}`}
+      src={`${BASE_PATH}/social/${icon.src}`}
       alt=""
       aria-hidden="true"
       width={16}

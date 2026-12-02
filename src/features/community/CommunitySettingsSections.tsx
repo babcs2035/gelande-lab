@@ -26,6 +26,7 @@ import {
   getCommunityAccount,
   getNotifications,
 } from "@/shared/queries/community";
+import { BASE_PATH } from "@/shared/utils/basePath";
 
 const notificationText = (kind: string) => {
   const label = REACTION_LABELS[kind as ReactionKind];
@@ -84,7 +85,7 @@ export function CommunitySettingsSections({
       if (!notificationResult.ok) throw new Error(notificationResult.error);
       if (!accountResult.data) {
         setRedirecting(true);
-        void startCommunityLogin("/rusutsu/account/community");
+        void startCommunityLogin(`${BASE_PATH}/account/community`);
         return;
       }
       setAccount(accountResult.data);
@@ -275,7 +276,7 @@ export function CommunitySettingsSections({
               start(async () => {
                 try {
                   const result = await deleteCommunityAccount("削除");
-                  if (result.ok) location.href = "/rusutsu";
+                  if (result.ok) location.href = BASE_PATH || "/";
                   else setError(result.error);
                 } catch (cause) {
                   setError(

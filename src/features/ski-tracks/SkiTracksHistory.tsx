@@ -5,9 +5,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LoadingSpinner } from "@/shared/components/LoadingSpinner";
+import { BASE_PATH } from "@/shared/utils/basePath";
 import type { SavedSkiTrack, TrackCourse } from "./contract";
 
-const endpoint = "/rusutsu/api/ski-tracks";
+const endpoint = `${BASE_PATH}/api/ski-tracks`;
 const km = (meters: number) => `${(meters / 1000).toFixed(1)} km`;
 const duration = (seconds: number) => `${Math.round(seconds / 60)} 分`;
 const date = (value: string | number, timeOnly = false) =>

@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { LoadingSpinner } from "@/shared/components/LoadingSpinner";
 import { getCommunityFeed } from "@/shared/queries/community";
+import { BASE_PATH } from "@/shared/utils/basePath";
 import type { PublicPost } from "./contract";
 import { PhotosModalContext, type PhotosTarget } from "./photosModalContext";
 import { usePostDetailModal } from "./postDetailModalContext";
@@ -113,7 +114,7 @@ export function PhotosModalProvider({
                   >
                     <Image
                       className="aspect-square w-full object-cover"
-                      src={`/rusutsu/api/community/photos/${encodeURIComponent(photo.id)}?size=thumb`}
+                      src={`${BASE_PATH}/api/community/photos/${encodeURIComponent(photo.id)}?size=thumb`}
                       alt={`${post.observedOn}の投稿写真`}
                       width={photo.width}
                       height={photo.height}

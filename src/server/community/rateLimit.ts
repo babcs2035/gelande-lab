@@ -3,6 +3,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import type { AnonymousProof } from "@/features/corrections/anonymousCheck";
 import { prisma } from "@/lib/prisma";
+import { BASE_PATH } from "@/shared/utils/basePath";
 import { internalCommunityActor } from "./actorContext";
 import {
   AnonymousChallengeError,
@@ -55,7 +56,7 @@ export async function anonymousSubmissionKey(operationKey: string) {
       httpOnly: true,
       sameSite: "lax",
       secure: process.env.AUTH_URL?.startsWith("https://") ?? false,
-      path: "/rusutsu",
+      path: BASE_PATH || "/",
       maxAge: 86400,
     });
   }
@@ -80,7 +81,7 @@ export async function reactionIdentity(create: boolean) {
       httpOnly: true,
       sameSite: "lax",
       secure: process.env.AUTH_URL?.startsWith("https://") ?? false,
-      path: "/rusutsu",
+      path: BASE_PATH || "/",
       maxAge: 365 * 86400,
     });
   }

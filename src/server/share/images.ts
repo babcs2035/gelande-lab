@@ -21,6 +21,7 @@ import {
   type ShareMapSize,
 } from "@/features/share/mapCard";
 import { boundResponseBody } from "@/server/boundedResponse";
+import { BASE_PATH } from "@/shared/utils/basePath";
 import type { ShareResort } from "./data";
 import { shareImageOverlay, shareImageSlots } from "./imageLayout";
 
@@ -256,7 +257,7 @@ async function captureMap(
   });
   try {
     await page.goto(
-      `${origin}/rusutsu/share-map/${data.resort.id}?size=${size}`,
+      `${origin}${BASE_PATH}/share-map/${data.resort.id}?size=${size}`,
       { waitUntil: "domcontentloaded", timeout: 30000 },
     );
     await page

@@ -7,6 +7,7 @@ import { PrismaAdapter } from "@auth/prisma-adapter";
 import { cookies } from "next/headers";
 import Google from "next-auth/providers/google";
 import { prisma } from "@/lib/prisma";
+import { BASE_PATH } from "@/shared/utils/basePath";
 
 function isAdmin(email: string | null | undefined): boolean {
   if (!email) return false;
@@ -19,13 +20,11 @@ function isAdmin(email: string | null | undefined): boolean {
 }
 
 export const authConfig: AuthConfig = {
-  // Set basePath to /rusutsu/api/auth so parseProviders constructs
-  // the correct callbackUrl:
-  //   new URL("/rusutsu/api/auth", "http://localhost:3000")
-  //   → http://localhost:3000/rusutsu/api/auth
-  // The route handler patches the pathname to include /rusutsu so
+  // Set basePath to {BASE_PATH}/api/auth so parseProviders constructs
+  // the correct callbackUrl (e.g. http://localhost:3000/rusutsu/api/auth).
+  // The route handler patches the pathname to include the base path so
   // @auth/core can parse the action/providerId from the pathname.
-  basePath: "/rusutsu/api/auth",
+  basePath: `${BASE_PATH}/api/auth`,
   adapter: PrismaAdapter(prisma),
   // Cookie config — secure defaults are handled by Auth.js v5.
   // secure: true is set automatically when AUTH_URL uses https://.
@@ -103,7 +102,7 @@ export const authConfig: AuthConfig = {
         httpOnly: true,
         sameSite: "lax" as const,
         secure: process.env.AUTH_URL?.startsWith("https://") ?? false,
-        path: "/rusutsu",
+        path: BASE_PATH || "/",
         maxAge: 0,
       };
       jar.set("rusutsu-login-history", "", options);
@@ -121,7 +120,7 @@ export const authConfig: AuthConfig = {
             httpOnly: true,
             sameSite: "lax",
             secure: process.env.AUTH_URL?.startsWith("https://") ?? false,
-            path: "/rusutsu",
+            path: BASE_PATH || "/",
             maxAge: 365 * 24 * 60 * 60,
           });
           const intent = JSON.parse(
@@ -164,22 +163,23 @@ export const authConfig: AuthConfig = {
         ).favoriteLoginNonce = token.favoriteLoginNonce;
       return session;
     },
-    // Override redirect to include Next.js basePath (/rusutsu).
+    // Override redirect to include Next.js basePath.
     // baseUrl is origin-only (from AUTH_URL or request origin).
-    // When url is an OAuth callback URL (e.g. /rusutsu/api/auth/callback/...),
+    // When url is an OAuth callback URL (e.g. {BASE_PATH}/api/auth/callback/...),
     // returning it as-is causes an infinite redirect loop. Detect and return
     // the post-signin destination instead.
     redirect({ url, baseUrl }) {
       const base = new URL(baseUrl).origin;
       const candidate = new URL(url, base);
-      if (candidate.origin !== base) return `${base}/rusutsu/`;
+      const home = `${base}${BASE_PATH}/`;
+      if (candidate.origin !== base) return home;
       if (
-        candidate.pathname === "/rusutsu" ||
-        candidate.pathname.startsWith("/rusutsu/")
+        candidate.pathname === BASE_PATH ||
+        candidate.pathname.startsWith(`${BASE_PATH}/`)
       )
         return candidate.href;
-      if (candidate.pathname.startsWith("/api/auth")) return `${base}/rusutsu/`;
-      candidate.pathname = `/rusutsu${candidate.pathname}`;
+      if (candidate.pathname.startsWith("/api/auth")) return home;
+      candidate.pathname = `${BASE_PATH}${candidate.pathname}`;
       return candidate.href;
     },
   },

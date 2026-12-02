@@ -37,7 +37,10 @@ function worker(
   };
   runInNewContext(source, {
     self: {
-      location: { origin: "https://example.com" },
+      location: {
+        origin: "https://example.com",
+        pathname: "/rusutsu/map-sw.js",
+      },
       addEventListener: (type: string, handler: (event: unknown) => void) =>
         handlers.set(type, handler),
       clients: {

@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useFavorites } from "@/features/favorites/FavoritesProvider";
 import type { RecommendationIndexResult } from "@/server/course-recommendations/queries";
+import { BASE_PATH } from "@/shared/utils/basePath";
 import { createResultCache } from "./cache";
 
 type Cache = ReturnType<typeof createResultCache<RecommendationIndexResult>>;
@@ -30,7 +31,7 @@ async function loadIndex(
   guestFavorites: string[],
   scope: RecommendationScope,
 ) {
-  const response = await fetch("/rusutsu/api/course-recommendations", {
+  const response = await fetch(`${BASE_PATH}/api/course-recommendations`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ resortId, guestFavorites, scope }),
