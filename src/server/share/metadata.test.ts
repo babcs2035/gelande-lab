@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { APP_ORIGIN } from "@/shared/utils/appOrigin";
 import { createShareMetadata } from "./metadata";
 
 const resorts = (n: number) =>
@@ -13,7 +14,7 @@ test("single resort metadata uses absolute basePath canonical and image URLs", (
   const metadata = createShareMetadata(resorts(1));
   assert.equal(
     metadata.alternates?.canonical,
-    "https://ktak.dev/rusutsu/resort-1",
+    `${APP_ORIGIN}/rusutsu/resort-1`,
   );
   assert.ok(Array.isArray(metadata.openGraph?.images));
   assert.ok(Array.isArray(metadata.twitter?.images));
@@ -22,7 +23,7 @@ test("single resort metadata uses absolute basePath canonical and image URLs", (
   const url = new URL(
     typeof image === "string" || image instanceof URL ? image : image.url,
   );
-  assert.equal(url.origin, "https://ktak.dev");
+  assert.equal(url.origin, APP_ORIGIN);
   assert.equal(url.pathname, "/rusutsu/api/share-image");
   assert.equal(url.searchParams.get("ids"), "resort-1");
   assert.equal(url.searchParams.get("count"), "1");

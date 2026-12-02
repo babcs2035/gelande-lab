@@ -26,8 +26,9 @@ FROM base AS build-cache
 ARG DATABASE_URL="postgresql://dummy:dummy@localhost:5432/dummy"
 ARG RUSUTSU_CSP_ENFORCE="false"
 # NEXT_PUBLIC_* はビルド時にインライン化されるため，build stage で ENV にして pnpm build に渡す。
-ARG NEXT_PUBLIC_BASE_PATH="/rusutsu"
-ARG NEXT_PUBLIC_APP_ORIGIN="https://ktak.dev"
+# 既定値は持たず，未渡し（空）は appOrigin.ts / basePath.ts でビルドを失敗させる。
+ARG NEXT_PUBLIC_BASE_PATH
+ARG NEXT_PUBLIC_APP_ORIGIN
 ENV DATABASE_URL=${DATABASE_URL}
 ENV NEXT_PUBLIC_BASE_PATH=${NEXT_PUBLIC_BASE_PATH}
 ENV NEXT_PUBLIC_APP_ORIGIN=${NEXT_PUBLIC_APP_ORIGIN}

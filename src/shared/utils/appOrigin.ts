@@ -3,9 +3,9 @@
  *
  * メタデータ（OGP・canonical・favicon）や共有URLに使う。ビルド時の環境変数
  * NEXT_PUBLIC_APP_ORIGIN から読む（静的メタデータはビルド時に固定されるため）。
- * 未設定・空なら従来どおり "https://ktak.dev"（空のオリジンは無効なため）。
- * 末尾の / を除去する。
+ * 未設定・空は共有URL・OGP が壊れるためビルドを失敗させる。末尾の / を除去する。
  */
-export const APP_ORIGIN = (
-  process.env.NEXT_PUBLIC_APP_ORIGIN || "https://ktak.dev"
-).replace(/\/+$/, "");
+const rawOrigin = process.env.NEXT_PUBLIC_APP_ORIGIN;
+if (!rawOrigin)
+  throw new Error("NEXT_PUBLIC_APP_ORIGIN must be set (e.g. https://ktak.dev)");
+export const APP_ORIGIN = rawOrigin.replace(/\/+$/, "");

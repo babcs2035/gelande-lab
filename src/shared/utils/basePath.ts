@@ -5,8 +5,8 @@
  * 素の `<a href>`、fetch、window.location には付かない。そこは BASE_PATH で補う。
  *
  * 値はビルド時の環境変数 NEXT_PUBLIC_BASE_PATH から読む（Next.js の basePath は
- * ビルド時設定のため）。未設定なら従来どおり "/rusutsu"。先頭の / を保証し末尾の
- * / を除去する。空文字列または "/" はルート（""）を意味する。
+ * ビルド時設定のため）。未設定は誤ったパスへの配備を招くためビルドを失敗させる。
+ * 先頭の / を保証し末尾の / を除去する。空文字列または "/" はルート（""）を意味する。
  */
 const normalizeBasePath = (value: string): string => {
   const trimmed = value.trim();
@@ -14,9 +14,12 @@ const normalizeBasePath = (value: string): string => {
   return `/${trimmed.replace(/^\/+/, "").replace(/\/+$/, "")}`;
 };
 
-export const BASE_PATH = normalizeBasePath(
-  process.env.NEXT_PUBLIC_BASE_PATH ?? "/rusutsu",
-);
+// 未設定（undefined）は ""（ルート）と区別して失敗させる。"" は有効な値。
+if (process.env.NEXT_PUBLIC_BASE_PATH === undefined)
+  throw new Error(
+    'NEXT_PUBLIC_BASE_PATH must be set (use "" for the site root)',
+  );
+export const BASE_PATH = normalizeBasePath(process.env.NEXT_PUBLIC_BASE_PATH);
 
 /** `<form action>` や素の `<a href>` に渡す、basePath込みのURLを作る。 */
 export const withBasePath = (path: string): string => `${BASE_PATH}${path}`;

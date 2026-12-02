@@ -181,8 +181,8 @@ jobs:
           docker buildx build \
             --platform linux/arm64 \
             --build-arg "RUSUTSU_CSP_ENFORCE=${{ vars.RUSUTSU_CSP_ENFORCE == 'true' }}" \
-            --build-arg "NEXT_PUBLIC_BASE_PATH=${{ vars.NEXT_PUBLIC_BASE_PATH || '/rusutsu' }}" \
-            --build-arg "NEXT_PUBLIC_APP_ORIGIN=${{ vars.NEXT_PUBLIC_APP_ORIGIN || 'https://ktak.dev' }}" \
+            --build-arg "NEXT_PUBLIC_BASE_PATH=${{ vars.NEXT_PUBLIC_BASE_PATH }}" \
+            --build-arg "NEXT_PUBLIC_APP_ORIGIN=${{ vars.NEXT_PUBLIC_APP_ORIGIN }}" \
             --load \
             --tag "${{ env.REGISTRY }}/babcs2035/rusutsu:latest" \
             --tag "${{ env.REGISTRY }}/babcs2035/rusutsu:${{ github.sha }}" \

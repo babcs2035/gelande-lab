@@ -155,6 +155,10 @@ async function main(): Promise<void> {
       ...process.env,
       TSX_TSCONFIG_PATH: config,
       RUSUTSU_TEST_ARTIFACT_DIR: scratch,
+      // 試験はホストの .env に依存しないよう，ベースパスとオリジンを固定する。
+      // 各試験の pathname 期待値（/rusutsu/...）と揃える。
+      NEXT_PUBLIC_BASE_PATH: "/rusutsu",
+      NEXT_PUBLIC_APP_ORIGIN: "https://test.example",
     });
   } finally {
     await rm(scratch, { recursive: true, force: true });
