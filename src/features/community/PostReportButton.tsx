@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { reportCommunityContent } from "@/features/community/actions";
 import { withAnonymousCheck } from "@/features/corrections/anonymousCheck";
 import { cn } from "@/lib/utils";
+import { ModalHeader } from "@/shared/components/ModalHeader";
 
 const REASONS = ["不適切な内容", "迷惑行為", "個人情報", "その他"] as const;
 
@@ -61,59 +62,66 @@ export function PostReportButton({ postId }: { postId: string }) {
         通報
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="z-[1000] gap-3" overlayClassName="z-[999]">
-          <DialogTitle>この投稿を通報</DialogTitle>
-          {done ? (
-            <>
-              <DialogDescription>通報を受け付けました。</DialogDescription>
-              <Button type="button" onClick={() => setOpen(false)}>
-                閉じる
-              </Button>
-            </>
-          ) : (
-            <>
-              <DialogDescription className="sr-only">
-                通報の理由を選んでください。
-              </DialogDescription>
-              <div className="grid grid-cols-2 gap-2">
-                {REASONS.map(item => (
-                  <Button
-                    key={item}
-                    type="button"
-                    variant="outline"
-                    aria-pressed={reason === item}
-                    className={cn(
-                      "h-8 text-xs whitespace-nowrap",
-                      reason === item &&
-                        "border-sky-600 bg-sky-50 text-sky-800 hover:bg-sky-100",
-                    )}
-                    onClick={() => setReason(item)}
-                  >
-                    {item}
-                  </Button>
-                ))}
-              </div>
-              <Textarea
-                aria-label="詳しい内容"
-                placeholder="詳しい内容（任意）"
-                maxLength={2000}
-                value={body}
-                onChange={event => setBody(event.target.value)}
-              />
-              {error && (
-                <p role="alert" className="text-xs text-red-700">
-                  {error}
-                </p>
-              )}
-              <Button
-                type="button"
-                disabled={sending}
-                onClick={() => void submit()}
-              >
-                送信
-              </Button>
-            </>
-          )}
+        <DialogContent
+          showCloseButton={false}
+          className="z-[1000] flex flex-col gap-0 p-0"
+          overlayClassName="z-[999]"
+        >
+          <DialogTitle className="sr-only">この投稿を通報</DialogTitle>
+          <ModalHeader title="この投稿を通報" />
+          <div className="flex flex-col gap-3 p-4">
+            {done ? (
+              <>
+                <DialogDescription>通報を受け付けました。</DialogDescription>
+                <Button type="button" onClick={() => setOpen(false)}>
+                  閉じる
+                </Button>
+              </>
+            ) : (
+              <>
+                <DialogDescription className="sr-only">
+                  通報の理由を選んでください。
+                </DialogDescription>
+                <div className="grid grid-cols-2 gap-2">
+                  {REASONS.map(item => (
+                    <Button
+                      key={item}
+                      type="button"
+                      variant="outline"
+                      aria-pressed={reason === item}
+                      className={cn(
+                        "h-8 text-xs whitespace-nowrap",
+                        reason === item &&
+                          "border-sky-600 bg-sky-50 text-sky-800 hover:bg-sky-100",
+                      )}
+                      onClick={() => setReason(item)}
+                    >
+                      {item}
+                    </Button>
+                  ))}
+                </div>
+                <Textarea
+                  aria-label="詳しい内容"
+                  placeholder="詳しい内容（任意）"
+                  maxLength={2000}
+                  value={body}
+                  onChange={event => setBody(event.target.value)}
+                />
+                {error && (
+                  <p role="alert" className="text-xs text-red-700">
+                    {error}
+                  </p>
+                )}
+                <Button
+                  type="button"
+                  disabled={sending}
+                  onClick={() => void submit()}
+                >
+                  送信
+                </Button>
+              </>
+            )}
+          </div>
         </DialogContent>
       </Dialog>
     </>

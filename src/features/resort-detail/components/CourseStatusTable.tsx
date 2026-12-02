@@ -37,9 +37,9 @@ export function StatusLegendDialog({
       }
       title={`${name} 営業状況`}
       closeLabel="説明を閉じる"
-      className="max-w-sm p-5"
+      className="max-w-sm"
     >
-      <dl className="my-4 grid grid-cols-[2.5rem_1fr] items-center gap-x-3 gap-y-2 rounded-lg bg-slate-50 p-3 text-sm">
+      <dl className="mb-4 grid grid-cols-[2.5rem_1fr] items-center gap-x-3 gap-y-2 rounded-lg bg-slate-50 p-3 text-sm">
         <dt className="flex items-center justify-center font-semibold text-emerald-700">
           <StatusMark symbol="○" lift={isLift} />
         </dt>

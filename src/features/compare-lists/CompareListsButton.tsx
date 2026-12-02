@@ -3,13 +3,9 @@
 import { ChevronRight, Heart, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
+import { ModalHeader } from "@/shared/components/ModalHeader";
 import { useCompareLists } from "./CompareListsProvider";
 import type { CompareListSummary } from "./types";
 
@@ -34,6 +30,7 @@ export function CompareListsButton({
   const [open, setOpen] = useState(false);
   const [deleting, setDeleting] = useState<CompareListSummary | null>(null);
   if (!compareLists || compareLists.lists.length === 0) return null;
+  const title = favorites ? "お気に入り・比較リスト" : "比較リスト";
   return (
     <>
       <Button
@@ -51,16 +48,13 @@ export function CompareListsButton({
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
-          className="z-[1000] flex max-h-[calc(100dvh-2rem)] flex-col gap-3 overflow-hidden sm:max-w-sm"
+          showCloseButton={false}
+          className="z-[1000] flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-sm"
           overlayClassName="z-[999]"
         >
-          <DialogTitle>
-            {favorites ? "お気に入り・比較リスト" : "比較リスト"}
-          </DialogTitle>
-          <DialogDescription className="sr-only">
-            保存した比較リストを選ぶと比較を開きます
-          </DialogDescription>
-          <ul className="-mx-1 min-h-0 divide-y divide-gray-100 overflow-y-auto overscroll-contain">
+          <DialogTitle className="sr-only">{title}</DialogTitle>
+          <ModalHeader title={title} />
+          <ul className="min-h-0 flex-1 divide-y divide-gray-100 overflow-y-auto overscroll-contain px-3 md:px-4">
             {favorites && (
               <li className="flex items-center gap-1 py-1">
                 <button

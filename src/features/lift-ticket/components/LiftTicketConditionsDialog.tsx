@@ -17,12 +17,7 @@ export const LiftTicketConditionsDialog = ({
   value: LiftTicketSearchInput;
   onChange: (value: LiftTicketSearchInput) => void;
 }) => (
-  <Modal
-    open={open}
-    onOpenChange={onOpenChange}
-    title="料金の計算条件"
-    className="p-3 md:p-4"
-  >
+  <Modal open={open} onOpenChange={onOpenChange} title="料金の計算条件">
     {/* 検索欄の「料金を計算する」と同じ項目（レンタル含む）を出す */}
     <TicketPartyEditor
       value={value}

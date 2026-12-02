@@ -55,9 +55,9 @@ export function MapSettingsDialog({
       }
       title="設定"
       closeLabel="設定を閉じる"
-      className="max-w-sm p-5"
+      className="max-w-sm"
     >
-      <fieldset className="my-4 border-t border-slate-100 pt-3">
+      <fieldset className="pt-1">
         <legend className="mb-2 text-sm font-semibold md:text-base">
           地図
         </legend>

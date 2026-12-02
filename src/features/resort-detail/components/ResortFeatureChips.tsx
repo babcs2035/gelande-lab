@@ -11,8 +11,8 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { DialogCloseButton } from "@/shared/components/DialogCloseButton";
 import { ExternalLinkComponent } from "@/shared/components/ExternalLink";
+import { ModalHeader } from "@/shared/components/ModalHeader";
 import {
   EV_CHARGER_KIND_LABEL,
   type EvCharger,
@@ -168,12 +168,10 @@ function FeatureDialog({
           )}
           style={areaStyle}
         >
-          <DialogPrimitive.Popup className="pointer-events-auto relative max-h-[85dvh] w-full max-w-sm overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 text-slate-700 shadow-xl outline-none">
-            <DialogTitle className="pr-8 text-base font-semibold text-slate-900">
-              {title}
-            </DialogTitle>
-            <DialogCloseButton />
-            <div className="mt-3">{children}</div>
+          <DialogPrimitive.Popup className="pointer-events-auto relative flex max-h-[85dvh] w-full max-w-sm flex-col overflow-hidden rounded-xl border border-slate-200 bg-white p-0 text-slate-700 shadow-xl outline-none">
+            <DialogTitle className="sr-only">{title}</DialogTitle>
+            <ModalHeader title={title} />
+            <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
           </DialogPrimitive.Popup>
         </div>
       </DialogPortal>

@@ -6,7 +6,6 @@ import {
   Dialog,
   DialogContent,
   DialogFooter,
-  DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -16,6 +15,7 @@ import type { AdminSkiResortRecord } from "@/server/ski-resorts/adminContract";
 import { isMergedSource } from "@/server/ski-resorts/adminContract";
 import type { DisplayGroup } from "@/server/ski-resorts/displayGroupContract";
 import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
+import { ModalHeader } from "@/shared/components/ModalHeader";
 import {
   deleteDisplayGroupFromAdmin,
   listDisplayGroupsFromAdmin,
@@ -145,21 +145,20 @@ export function ResortDisplayGroupPanel({
           {error}
         </p>
       )}
-      {draft && (
-        <DisplayGroupEditor
-          draft={draft}
-          resorts={resorts}
-          onClose={() => setDraft(null)}
-          onSaved={group => {
-            setGroups(current => [
-              ...(current ?? []).filter(item => item.id !== group.id),
-              group,
-            ]);
-            setDraft(null);
-            onMessage("同時表示の組を保存しました。");
-          }}
-        />
-      )}
+      {/* 閉じアニメーションを走らせるためアンマウントせず、draft で開閉する */}
+      <DisplayGroupEditor
+        draft={draft}
+        resorts={resorts}
+        onClose={() => setDraft(null)}
+        onSaved={group => {
+          setGroups(current => [
+            ...(current ?? []).filter(item => item.id !== group.id),
+            group,
+          ]);
+          setDraft(null);
+          onMessage("同時表示の組を保存しました。");
+        }}
+      />
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={open => {
@@ -251,17 +250,28 @@ export function DisplayGroupEditor({
   onClose,
   onSaved,
 }: {
-  draft: DisplayGroupDraft;
+  /** null のとき閉じる。常時マウントし open で開閉するため閉じアニメーションが走る */
+  draft: DisplayGroupDraft | null;
   resorts: AdminSkiResortRecord[];
   onClose: () => void;
   onSaved: (group: DisplayGroup) => void;
 }) {
-  const [label, setLabel] = useState(draft.label);
-  const [ids, setIds] = useState(draft.ids);
-  const [labels, setLabels] = useState(draft.labels ?? {});
+  const [label, setLabel] = useState(draft?.label ?? "");
+  const [ids, setIds] = useState(draft?.ids ?? []);
+  const [labels, setLabels] = useState(draft?.labels ?? {});
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  // draft が変わったときだけ初期化する。null（閉じ）ではリセットせず、
+  // 閉じアニメーション中に中身が空になるのを防ぐ
+  useEffect(() => {
+    if (!draft) return;
+    setLabel(draft.label);
+    setIds(draft.ids);
+    setLabels(draft.labels ?? {});
+    setQuery("");
+    setError(null);
+  }, [draft]);
   // 公開中の単位（完全統合の結合元は除く）だけを選べる
   const eligible = resorts.filter(
     item => item.isActive && !isMergedSource(item),
@@ -290,7 +300,8 @@ export function DisplayGroupEditor({
         : [...current, id],
     );
 
-  const save = () =>
+  const save = () => {
+    if (!draft) return;
     startTransition(async () => {
       setError(null);
       const result = await saveDisplayGroupFromAdmin({
@@ -304,93 +315,105 @@ export function DisplayGroupEditor({
       if (result.status === "error") setError(result.message);
       else onSaved(result.group);
     });
+  };
 
   return (
-    <Dialog open onOpenChange={open => !open && !pending && onClose()}>
-      <DialogContent className="flex max-h-[85dvh] w-[min(560px,94vw)] max-w-[560px] flex-col gap-3 sm:max-w-[560px]">
-        <DialogHeader>
-          <DialogTitle>
-            {draft.id ? "同時表示の組を編集" : "同時表示の組を追加"}
-          </DialogTitle>
-        </DialogHeader>
-        <Label className="block space-y-1">
-          <span className="block font-semibold">
-            表示名
-            <span className="ml-1 font-normal text-gray-600 text-xs">
-              （空欄なら相手の名前で「〇〇・△△も同時に表示」）
-            </span>
-          </span>
-          <Input
-            value={label}
-            maxLength={100}
-            placeholder="例: ニセコ全山"
-            onChange={event => setLabel(event.target.value)}
-          />
-          {label.trim() && (
-            <span className="block text-gray-600 text-xs">
-              詳細画面では「{label.trim()}で表示」と出します。
-            </span>
-          )}
-        </Label>
-        <div className="space-y-1">
-          <p className="font-semibold">
-            スキー場と表示名（{ids.length}件、2件以上）
-            <span className="ml-1 font-normal text-gray-600 text-xs">
-              空欄なら短縮名
-            </span>
-          </p>
-          {ids.length > 0 && (
-            <MemberLabelFields
-              resorts={selected}
-              labels={labels}
-              onLabelChange={(id, value) =>
-                setLabels(current => ({ ...current, [id]: value }))
-              }
-              onRemove={toggle}
-            />
-          )}
-        </div>
-        <Input
-          type="search"
-          aria-label="追加するスキー場を検索"
-          placeholder="スキー場名・都道府県・IDで検索"
-          value={query}
-          onChange={event => setQuery(event.target.value)}
+    <Dialog
+      open={draft !== null}
+      onOpenChange={open => !open && !pending && onClose()}
+    >
+      <DialogContent
+        showCloseButton={false}
+        className="flex max-h-[85dvh] w-[min(560px,94vw)] max-w-[560px] flex-col gap-0 overflow-hidden p-0 sm:max-w-[560px]"
+      >
+        <DialogTitle className="sr-only">
+          {draft?.id ? "同時表示の組を編集" : "同時表示の組を追加"}
+        </DialogTitle>
+        <ModalHeader
+          title={draft?.id ? "同時表示の組を編集" : "同時表示の組を追加"}
         />
-        <div className="min-h-0 flex-1 overflow-y-auto rounded-md border">
-          {filtered.map(item => (
-            <Label
-              key={item.id}
-              className="cursor-pointer gap-3 border-b p-2.5 hover:bg-blue-50"
-            >
-              <input
-                type="checkbox"
-                checked={ids.includes(item.id)}
-                onChange={() => toggle(item.id)}
-                className="size-4"
-              />
-              <span className="min-w-0">
-                <span className="block font-medium">{item.nameJa}</span>
-                <span className="block break-all text-gray-500 text-xs">
-                  {item.prefecture} / {item.id}
-                </span>
+        <div className="shrink-0 space-y-3 px-4 pt-4">
+          <Label className="block space-y-1">
+            <span className="block font-semibold">
+              表示名
+              <span className="ml-1 font-normal text-gray-600 text-xs">
+                （空欄なら相手の名前で「〇〇・△△も同時に表示」）
               </span>
-            </Label>
-          ))}
-          {!filtered.length && (
-            <p className="p-3 text-gray-500">
-              {keyword
-                ? "一致するスキー場がありません。"
-                : "検索して追加するスキー場を選んでください。"}
+            </span>
+            <Input
+              value={label}
+              maxLength={100}
+              placeholder="例: ニセコ全山"
+              onChange={event => setLabel(event.target.value)}
+            />
+            {label.trim() && (
+              <span className="block text-gray-600 text-xs">
+                詳細画面では「{label.trim()}で表示」と出します。
+              </span>
+            )}
+          </Label>
+          <div className="space-y-1">
+            <p className="font-semibold">
+              スキー場と表示名（{ids.length}件、2件以上）
+              <span className="ml-1 font-normal text-gray-600 text-xs">
+                空欄なら短縮名
+              </span>
             </p>
-          )}
+            {ids.length > 0 && (
+              <MemberLabelFields
+                resorts={selected}
+                labels={labels}
+                onLabelChange={(id, value) =>
+                  setLabels(current => ({ ...current, [id]: value }))
+                }
+                onRemove={toggle}
+              />
+            )}
+          </div>
+          <Input
+            type="search"
+            aria-label="追加するスキー場を検索"
+            placeholder="スキー場名・都道府県・IDで検索"
+            value={query}
+            onChange={event => setQuery(event.target.value)}
+          />
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+          <div className="rounded-md border">
+            {filtered.map(item => (
+              <Label
+                key={item.id}
+                className="cursor-pointer gap-3 border-b p-2.5 hover:bg-blue-50"
+              >
+                <input
+                  type="checkbox"
+                  checked={ids.includes(item.id)}
+                  onChange={() => toggle(item.id)}
+                  className="size-4"
+                />
+                <span className="min-w-0">
+                  <span className="block font-medium">{item.nameJa}</span>
+                  <span className="block break-all text-gray-500 text-xs">
+                    {item.prefecture} / {item.id}
+                  </span>
+                </span>
+              </Label>
+            ))}
+            {!filtered.length && (
+              <p className="p-3 text-gray-500">
+                {keyword
+                  ? "一致するスキー場がありません。"
+                  : "検索して追加するスキー場を選んでください。"}
+              </p>
+            )}
+          </div>
         </div>
         {error && (
-          <p role="alert" className="text-red-800">
+          <p role="alert" className="shrink-0 px-4 pb-2 text-red-800">
             {error}
           </p>
         )}
-        <DialogFooter>
+        <DialogFooter className="mx-0 mb-0">
           <Button
             type="button"
             variant="outline"

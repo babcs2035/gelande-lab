@@ -8,7 +8,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -21,6 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import { ModalHeader } from "@/shared/components/ModalHeader";
 
 /** 説明の 1 行。label は行頭に太字で出す小見出し */
 export type GuidePoint = { label?: string; text: string };
@@ -80,20 +80,19 @@ export function GuideDialog({
   return (
     <Dialog open={open} onOpenChange={next => !next && onClose(dontShowAgain)}>
       <DialogContent
-        className="flex max-h-[86vh] w-[min(680px,94vw)] max-w-[680px] flex-col gap-3 sm:max-w-[680px]"
+        showCloseButton={false}
+        className="flex max-h-[86vh] w-[min(680px,94vw)] max-w-[680px] flex-col gap-0 overflow-hidden p-0 sm:max-w-[680px]"
         onKeyDown={event => {
           if (event.key === "ArrowRight") go(1);
           if (event.key === "ArrowLeft") go(-1);
         }}
       >
-        <DialogHeader>
-          <DialogTitle className="text-base">{title}</DialogTitle>
+        <DialogTitle className="sr-only">{title}</DialogTitle>
+        <ModalHeader title={title} />
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">
           <DialogDescription className="text-xs">
             {description}
           </DialogDescription>
-        </DialogHeader>
-
-        <div className="min-h-0 flex-1 overflow-y-auto pr-1">
           {isShortcutPage ? (
             <div className="flex flex-col gap-2">
               <h3 className="font-bold text-sm">キーボード操作のまとめ</h3>
@@ -164,7 +163,7 @@ export function GuideDialog({
           )}
         </div>
 
-        <div className="flex items-center justify-center gap-1">
+        <div className="flex items-center justify-center gap-1 py-2">
           {dotIds.map((dotId, dotIndex) => (
             <button
               key={dotId}
@@ -182,7 +181,7 @@ export function GuideDialog({
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+        <div className="flex flex-wrap items-center gap-2 border-t px-4 py-3">
           <Label className="cursor-pointer gap-1.5 text-xs text-gray-600">
             <Checkbox
               checked={dontShowAgain}

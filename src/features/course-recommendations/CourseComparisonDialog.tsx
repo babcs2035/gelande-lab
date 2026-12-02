@@ -3,13 +3,7 @@
 import dynamic from "next/dynamic";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
   Table,
   TableBody,
@@ -40,6 +34,7 @@ import {
 } from "@/features/resort-detail/utils/detailMetrics";
 import type { FinalizedResortMapData } from "@/lib/finalizedResortGeojsonShared";
 import type { CourseRecommendation } from "@/server/course-recommendations/repository";
+import { ModalHeader } from "@/shared/components/ModalHeader";
 import { recommendationGrade, recommendationSelection } from "./algorithm";
 import { comparisonScoreRows, comparisonSourceGroup } from "./comparison";
 import { loadComparisonMapData } from "./comparisonData";
@@ -431,18 +426,22 @@ export function CourseComparisonDialog({
       }}
     >
       <DialogContent
-        className="z-[501] flex max-h-[90dvh] w-[calc(100%-1rem)] max-w-5xl flex-col gap-3 overflow-hidden p-3 sm:max-w-5xl sm:p-5"
+        showCloseButton={false}
+        className="z-[501] flex max-h-[90dvh] w-[calc(100%-1rem)] max-w-5xl flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl"
         overlayClassName="z-[500] bg-black/30"
       >
-        <DialogHeader className="shrink-0 flex-row flex-wrap items-baseline gap-x-2 gap-y-1 pr-8">
-          <DialogTitle className="text-base font-bold">コース比較</DialogTitle>
-          <DialogDescription className="text-xs">
-            {rating.grade}・{rating.label}{" "}
-            <span className="font-semibold text-blue-700">
-              {candidate.score.toFixed(1)} / 100点
+        <DialogTitle className="sr-only">コース比較</DialogTitle>
+        <ModalHeader
+          title="コース比較"
+          actions={
+            <span className="text-xs text-gray-500">
+              {rating.grade}・{rating.label}{" "}
+              <span className="font-semibold text-blue-700">
+                {candidate.score.toFixed(1)} / 100点
+              </span>
             </span>
-          </DialogDescription>
-        </DialogHeader>
+          }
+        />
         <Tabs
           value={view}
           onValueChange={value => setView(value as typeof view)}
@@ -450,7 +449,7 @@ export function CourseComparisonDialog({
         >
           <TabsList
             variant="line"
-            className="w-full shrink-0 justify-start gap-6 border-b border-slate-200 p-0"
+            className="w-full shrink-0 justify-start gap-6 border-b border-slate-200 px-3 sm:px-5"
           >
             <TabsTrigger value="courses" className={TEXT_TAB_CLASS}>
               <span className="md:hidden">地図</span>
@@ -466,7 +465,7 @@ export function CourseComparisonDialog({
               評価基準
             </TabsTrigger>
           </TabsList>
-          <div className="min-h-0 overflow-y-auto overscroll-contain">
+          <div className="min-h-0 overflow-y-auto overscroll-contain px-3 py-3 sm:px-5 sm:py-5">
             {/*
               地図・断面図は1つの面で持ち、タブを切り替えても地図を作り直さない
               （評価基準から戻ったときに寄せ直す動きを出さない）。

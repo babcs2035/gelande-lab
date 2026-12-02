@@ -139,7 +139,6 @@ export function MapLineLegendDialog() {
         </button>
       }
       title="地図の凡例"
-      titleClassName="sr-only"
       className="w-[min(20rem,calc(100%-2rem))]"
     >
       <section>

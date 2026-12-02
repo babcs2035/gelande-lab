@@ -24,6 +24,7 @@ import {
 import type { AccountCommunityView } from "@/features/community/AccountCommunityBody";
 import { AccountCommunityDialog } from "@/features/community/AccountCommunityDialog";
 import { COMPOSER_RETURN_EVENT } from "@/features/community/composerEvents";
+import { ModalHeader } from "@/shared/components/ModalHeader";
 import { getCommunityAccount } from "@/shared/queries/community";
 import { BASE_PATH } from "@/shared/utils/basePath";
 import { notifyIfStaleBuild } from "@/shared/utils/staleBuild";
@@ -470,62 +471,77 @@ function FavoritesState({
           if (!open) setDialog(null);
         }}
       >
-        <DialogContent className="z-[1000]" overlayClassName="z-[999]">
-          <DialogTitle className="flex items-center gap-2">
-            {dialog?.step === "browser" && (
-              <AlertTriangle
-                className="size-5 shrink-0 text-amber-600"
-                aria-hidden="true"
-              />
-            )}
+        <DialogContent
+          showCloseButton={false}
+          className="z-[1000] flex flex-col gap-0 p-0"
+          overlayClassName="z-[999]"
+        >
+          <DialogTitle className="sr-only">
             {dialog?.step === "browser"
               ? "保存が消える可能性があります"
               : "お気に入りの保存"}
           </DialogTitle>
-          {dialog?.step === "browser" && (
-            <DialogDescription>
-              ブラウザに保存します。
-              <br />
-              利用状況によっては、お気に入りが消える可能性があります。
-            </DialogDescription>
-          )}
-          {dialog?.step === "choice" ? (
-            <div className="flex flex-col gap-2">
-              <Button
-                variant="outline"
-                className="font-semibold md:h-9 md:text-base"
-                onClick={() => login(dialog.id)}
-              >
-                ログインして保存
-              </Button>
-              <Button
-                variant="outline"
-                className="font-semibold md:h-9 md:text-base"
-                onClick={() => setDialog({ ...dialog, step: "browser" })}
-              >
-                このブラウザに保存
-              </Button>
-            </div>
-          ) : (
-            <div className="flex justify-end gap-2">
-              <Button
-                variant="outline"
-                onClick={() =>
-                  dialog && setDialog({ ...dialog, step: "choice" })
-                }
-              >
-                戻る
-              </Button>
-              <Button
-                onClick={() => {
-                  if (dialog) save(dialog.id, true);
-                  setDialog(null);
-                }}
-              >
-                保存する
-              </Button>
-            </div>
-          )}
+          <ModalHeader
+            title={
+              dialog?.step === "browser" ? (
+                <>
+                  <AlertTriangle
+                    className="size-4 shrink-0 text-amber-600"
+                    aria-hidden="true"
+                  />
+                  保存が消える可能性があります
+                </>
+              ) : (
+                "お気に入りの保存"
+              )
+            }
+          />
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+            {dialog?.step === "browser" && (
+              <DialogDescription>
+                ブラウザに保存します。
+                <br />
+                利用状況によっては、お気に入りが消える可能性があります。
+              </DialogDescription>
+            )}
+            {dialog?.step === "choice" ? (
+              <div className="flex flex-col gap-2">
+                <Button
+                  variant="outline"
+                  className="font-semibold md:h-9 md:text-base"
+                  onClick={() => login(dialog.id)}
+                >
+                  ログインして保存
+                </Button>
+                <Button
+                  variant="outline"
+                  className="font-semibold md:h-9 md:text-base"
+                  onClick={() => setDialog({ ...dialog, step: "browser" })}
+                >
+                  このブラウザに保存
+                </Button>
+              </div>
+            ) : (
+              <div className="flex justify-end gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    dialog && setDialog({ ...dialog, step: "choice" })
+                  }
+                >
+                  戻る
+                </Button>
+                <Button
+                  onClick={() => {
+                    if (dialog) save(dialog.id, true);
+                    setDialog(null);
+                  }}
+                >
+                  保存する
+                </Button>
+              </div>
+            )}
+          </div>
         </DialogContent>
       </Dialog>
       <Dialog
@@ -534,16 +550,25 @@ function FavoritesState({
           if (!open) dismissExpiry();
         }}
       >
-        <DialogContent className="z-[1000]" overlayClassName="z-[999]">
-          <DialogTitle>ログインが解除されています。</DialogTitle>
-          <DialogDescription>
-            再度ログインすると、保存済みのお気に入りを利用できます。
-          </DialogDescription>
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={dismissExpiry}>
-              あとで
-            </Button>
-            <Button onClick={() => login()}>Googleでログイン</Button>
+        <DialogContent
+          showCloseButton={false}
+          className="z-[1000] flex flex-col gap-0 p-0"
+          overlayClassName="z-[999]"
+        >
+          <DialogTitle className="sr-only">
+            ログインが解除されています。
+          </DialogTitle>
+          <ModalHeader title="ログインが解除されています。" />
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+            <DialogDescription>
+              再度ログインすると、保存済みのお気に入りを利用できます。
+            </DialogDescription>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={dismissExpiry}>
+                あとで
+              </Button>
+              <Button onClick={() => login()}>Googleでログイン</Button>
+            </div>
           </div>
         </DialogContent>
       </Dialog>

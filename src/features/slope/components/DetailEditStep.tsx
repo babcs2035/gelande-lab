@@ -4,13 +4,7 @@ import { GripVertical, ListOrdered, Tag, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -28,6 +22,7 @@ import {
 import { OrderOrganizerDialog } from "@/features/latest-status-mapping/components/OrderOrganizerDialog";
 import type { LatestStatusMappingState } from "@/features/latest-status-mapping/hooks/useLatestStatusMapping";
 import { cn } from "@/lib/utils";
+import { ModalHeader } from "@/shared/components/ModalHeader";
 import { PanelSection } from "@/shared/components/PanelSection";
 import { moveItem, useSortableList } from "@/shared/hooks/useSortableList";
 import { buildDefaultSearchWord } from "@/shared/utils/searchWord";
@@ -662,45 +657,56 @@ export function DetailEditStep({
         open={showProceedWarning && incompleteCourses.length > 0}
         onOpenChange={open => !open && setShowProceedWarning(false)}
       >
-        <DialogContent className="flex max-h-[80vh] w-[min(560px,94vw)] max-w-[560px] flex-col gap-3 sm:max-w-[560px]">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-base">
-              <TriangleAlert className="size-4 text-orange-600" />
-              未入力の詳細情報があります
-            </DialogTitle>
-            <DialogDescription className="text-xs">
+        <DialogContent
+          showCloseButton={false}
+          className="flex max-h-[80vh] w-[min(560px,94vw)] max-w-[560px] flex-col gap-0 overflow-hidden p-0 sm:max-w-[560px]"
+        >
+          <DialogTitle className="sr-only">
+            未入力の詳細情報があります
+          </DialogTitle>
+          <ModalHeader
+            title={
+              <>
+                <TriangleAlert
+                  className="size-4 text-orange-600"
+                  aria-hidden="true"
+                />
+                未入力の詳細情報があります
+              </>
+            }
+          />
+          <div className="min-h-0 flex-1 overflow-y-auto p-4">
+            <p className="mb-2 text-xs text-gray-500">
               下の項目を直すか、未入力のまま確認画面へ進んでください。コース名を押すと、そのコースの入力欄へ移ります。
-            </DialogDescription>
-          </DialogHeader>
-
-          <ul className="min-h-0 flex-1 space-y-0.5 overflow-y-auto rounded-md border p-1">
-            {incompleteCourses.map(({ course, index, emptyFields }) => (
-              <li key={course.id}>
-                <button
-                  type="button"
-                  className="flex w-full min-w-0 items-baseline gap-2 rounded px-1.5 py-1 text-left hover:bg-gray-50"
-                  onClick={() => {
-                    onSelectedCourseIdChange(course.id);
-                    setShowProceedWarning(false);
-                  }}
-                >
-                  <span className="w-6 shrink-0 text-right text-xs text-gray-400">
-                    {index + 1}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate text-xs font-semibold">
-                    {courseEditorLabel(course)}
-                  </span>
-                  <span className="shrink-0 text-xs text-orange-900">
-                    {emptyFields
-                      .map(key => REQUIRED_COURSE_FIELD_LABELS[key])
-                      .join("、")}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-
-          <div className="flex flex-wrap justify-end gap-2 border-t pt-3">
+            </p>
+            <ul className="space-y-0.5 rounded-md border p-1">
+              {incompleteCourses.map(({ course, index, emptyFields }) => (
+                <li key={course.id}>
+                  <button
+                    type="button"
+                    className="flex w-full min-w-0 items-baseline gap-2 rounded px-1.5 py-1 text-left hover:bg-gray-50"
+                    onClick={() => {
+                      onSelectedCourseIdChange(course.id);
+                      setShowProceedWarning(false);
+                    }}
+                  >
+                    <span className="w-6 shrink-0 text-right text-xs text-gray-400">
+                      {index + 1}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-xs font-semibold">
+                      {courseEditorLabel(course)}
+                    </span>
+                    <span className="shrink-0 text-xs text-orange-900">
+                      {emptyFields
+                        .map(key => REQUIRED_COURSE_FIELD_LABELS[key])
+                        .join("、")}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="flex flex-wrap justify-end gap-2 border-t px-4 py-3">
             <Button
               size="sm"
               variant="outline"

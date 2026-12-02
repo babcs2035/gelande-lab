@@ -4,15 +4,10 @@ import { GripVertical, ListOrdered, RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
+import { ModalHeader } from "@/shared/components/ModalHeader";
 import { useSortableList } from "@/shared/hooks/useSortableList";
 import type { LatestStatusMappingState } from "../hooks/useLatestStatusMapping";
 import type {
@@ -74,6 +69,7 @@ export function OrderOrganizerDialog({
   onEditMapping,
 }: OrderOrganizerDialogProps) {
   const labels = KIND_LABELS[kind];
+  const title = `${labels.item}の並び替え・クローラー対応`;
   const { workspace, rows, isLoading, error } = mapping;
   const [isApplyingOrder, setIsApplyingOrder] = useState(false);
   const [orderMessage, setOrderMessage] =
@@ -126,20 +122,19 @@ export function OrderOrganizerDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex h-[88vh] w-[94vw] max-w-[1180px] flex-col gap-3 sm:max-w-[1180px]">
-        <DialogHeader>
-          <DialogTitle className="text-base">
-            {labels.item}の並び替え・クローラー対応
-          </DialogTitle>
-          <DialogDescription className="text-xs">
-            {resortName}：左のクロール結果を見ながら、右の一覧を
-            <span className="font-bold">つまんで上下にドラッグ</span>
-            して並べ替えます。ここで決めた順番が保存後の GeoJSON
-            の順になります。
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent
+        showCloseButton={false}
+        className="flex h-[88vh] w-[94vw] max-w-[1180px] flex-col gap-0 overflow-hidden p-0 sm:max-w-[1180px]"
+      >
+        <DialogTitle className="sr-only">{title}</DialogTitle>
+        <ModalHeader title={title} />
+        <p className="shrink-0 border-b border-gray-100 px-4 py-2 text-xs text-gray-500">
+          {resortName}：左のクロール結果を見ながら、右の一覧を
+          <span className="font-bold">つまんで上下にドラッグ</span>
+          して並べ替えます。ここで決めた順番が保存後の GeoJSON の順になります。
+        </p>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 px-4 py-2 text-xs">
           <Badge variant="secondary">
             {labels.item} {items.length} 件
           </Badge>
@@ -213,11 +208,11 @@ export function OrderOrganizerDialog({
           )}
         </div>
 
-        {error && <p className="text-xs text-red-700">{error}</p>}
+        {error && <p className="px-4 text-xs text-red-700">{error}</p>}
         {orderMessage && (
           <p
             className={cn(
-              "text-xs",
+              "px-4 text-xs",
               orderMessage.ok ? "text-green-800" : "text-red-700",
             )}
           >
@@ -225,7 +220,7 @@ export function OrderOrganizerDialog({
           </p>
         )}
 
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 px-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
           <section className="flex min-h-0 flex-col rounded-md border bg-gray-50">
             <header className="border-b bg-white px-3 py-2">
               <p className="text-xs font-bold text-gray-700">
@@ -367,7 +362,7 @@ export function OrderOrganizerDialog({
           </section>
         </div>
 
-        <div className="flex justify-end">
+        <div className="flex justify-end px-4 py-3">
           <Button size="sm" onClick={() => onOpenChange(false)}>
             編集に戻る
           </Button>
