@@ -446,20 +446,24 @@ function FavoritesState({
         アカウント設定モーダル。ホームのアカウントボタンから開き、
         公開名が未設定なら「アカウント」タブで自動開く。
         中身は単独ページと同じ AccountCommunityBody。
+        閉じアニメーションを走らせるためアンマウントせず open で開閉する。
       */}
-      {accountOpen && session?.user && (
-        <AccountCommunityDialog
-          initialView={accountView}
-          showSkiTracks
-          user={{
-            name: session.user.name ?? null,
-            email: session.user.email ?? null,
-            image: session.user.image ?? null,
-          }}
-          onLogout={logout}
-          onClose={closeAccount}
-        />
-      )}
+      <AccountCommunityDialog
+        open={accountOpen && !!session?.user}
+        initialView={accountView}
+        showSkiTracks
+        user={
+          session?.user
+            ? {
+                name: session.user.name ?? null,
+                email: session.user.email ?? null,
+                image: session.user.image ?? null,
+              }
+            : null
+        }
+        onLogout={logout}
+        onClose={closeAccount}
+      />
       <Dialog
         open={!!dialog}
         onOpenChange={open => {

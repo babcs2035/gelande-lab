@@ -13,6 +13,7 @@ import type { CommunitySettingsView } from "./CommunitySettingsView";
 import type { MyPostsView } from "./MyPostsView";
 
 export function AccountCommunityDialog({
+  open = true,
   initialView,
   initialPosts,
   initialSettings,
@@ -21,6 +22,9 @@ export function AccountCommunityDialog({
   user,
   onLogout,
 }: {
+  /** 制御用。単独ページ版は常に開く（既定 true）。閉じアニメーションを
+   *  走らせるため、ホーム版はアンマウントせず open で開閉する */
+  open?: boolean;
   initialView: AccountCommunityView;
   initialPosts?: Parameters<typeof MyPostsView>[0]["initial"];
   initialSettings?: Parameters<typeof CommunitySettingsView>[0]["initial"];
@@ -38,7 +42,7 @@ export function AccountCommunityDialog({
 }) {
   return (
     <Dialog
-      open
+      open={open}
       onOpenChange={open => {
         if (!open) onClose();
       }}
