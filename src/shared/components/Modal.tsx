@@ -22,9 +22,6 @@ import { ModalHeader } from "./ModalHeader";
  * 使い方:
  * - トリガー付き: `trigger` にボタンを渡す（非制御）
  * - 制御: `open` と `onOpenChange` を渡す（トリガーは外側で出す）
- *
- * 詳細パネル内に制約して出す特殊なモーダル（雪マジ・EV充電）はこの制約のため
- * 個別実装だが，DialogCloseButton と DialogOverlay は共通にする。
  */
 export function Modal({
   trigger,
