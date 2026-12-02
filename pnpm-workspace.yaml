@@ -5,6 +5,7 @@ allowBuilds:
   sharp: true
 overrides:
   '@prisma/config>effect': 3.22.1
+  cross-spawn: 7.1.2
   reselect: 5.2.0
 
 strictDepBuilds: true
