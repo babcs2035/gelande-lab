@@ -1,24 +1,33 @@
 "use client";
 
 import { useState } from "react";
-import { ExternalLinkComponent } from "@/shared/components/ExternalLink";
 import type { FeatureMedia } from "../utils/featureMedia";
 import { FeatureSectionTitle } from "./FeatureHeadline";
+import { FeatureImageLightbox } from "./FeatureImageLightbox";
 
-function FeatureImage({ url, name }: { url: string; name: string }) {
+function FeatureImage({
+  url,
+  name,
+  onOpen,
+}: {
+  url: string;
+  name: string;
+  onOpen: () => void;
+}) {
   const [failed, setFailed] = useState(false);
   return (
-    <ExternalLinkComponent
-      href={url}
-      className="relative !block overflow-hidden rounded-md bg-slate-100"
-      iconClassName="absolute right-1.5 top-1.5 size-3.5 rounded-sm bg-white/90 text-primary"
-      aria-label={`${name}の写真を開く`}
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={`${name}の写真を拡大表示する`}
+      className="relative block overflow-hidden rounded-md bg-slate-100"
     >
       {failed ? (
-        <p className="p-3 text-xs">写真を元のサイトで開く</p>
+        <span className="flex aspect-[4/3] w-full items-center justify-center p-2 text-center text-xs text-slate-500">
+          写真を拡大表示
+        </span>
       ) : (
-        /* Official images have arbitrary hosts; display the source directly. */
-        // biome-ignore lint/performance/noImgElement: External resort images are not configured for Next Image.
+        // biome-ignore lint/performance/noImgElement: 外部画像は Next Image の対象外
         <img
           src={url}
           alt={`${name}の写真`}
@@ -27,11 +36,11 @@ function FeatureImage({ url, name }: { url: string; name: string }) {
           onError={() => setFailed(true)}
         />
       )}
-    </ExternalLinkComponent>
+    </button>
   );
 }
 
-/** 写真は2列の縮小表示、動画は横幅いっぱいで並べる */
+/** 写真は2列の縮小表示、動画は横幅いっぱいで並べる。写真はクリックでモーダルに拡大表示する */
 export function FeatureMediaGallery({
   media,
   name,
@@ -39,6 +48,7 @@ export function FeatureMediaGallery({
   media: FeatureMedia;
   name: string;
 }) {
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   if (!media.images.length && !media.videos.length) return null;
   return (
     <section aria-label="写真・動画">
@@ -46,8 +56,13 @@ export function FeatureMediaGallery({
       <div className="flex flex-col gap-2">
         {media.images.length > 0 && (
           <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-            {media.images.map(url => (
-              <FeatureImage key={url} url={url} name={name} />
+            {media.images.map((url, index) => (
+              <FeatureImage
+                key={url}
+                url={url}
+                name={name}
+                onOpen={() => setLightboxIndex(index)}
+              />
             ))}
           </div>
         )}
@@ -66,6 +81,15 @@ export function FeatureMediaGallery({
           </div>
         ))}
       </div>
+      {lightboxIndex !== null && (
+        <FeatureImageLightbox
+          images={media.images}
+          index={lightboxIndex}
+          name={name}
+          onIndexChange={setLightboxIndex}
+          onClose={() => setLightboxIndex(null)}
+        />
+      )}
     </section>
   );
 }
