@@ -46,6 +46,7 @@ description: スキー場の公式サイトの変化を、前回の指紋と比�
 | `new-page-ticket`・`new-page-rental` | 中 | 未登録の料金・レンタルのページへのリンクが増えた | 同上（URLの登録と収集） |
 | `new-page-status` | 中 | 未登録の営業情報のページへのリンクが増えた | build-ski-resort-latest-crawler |
 | `new-page-map` | 低 | 未登録のマップのページへのリンクが増えた | maintain-ski-trail-maps |
+| `sale-ended-page-gone` | 参考 | 無くなったページを出典にする券が、どれも販売期間（`sales_period.end`）を過ぎている（早割の告知が消えた等） | なし（登録URLにだけ残っていれば、Stage 0 の決まりで登録から外す） |
 | `ticket-page-error`・`ticket-page-blocked`・`top-page-error` | 低 | 一時的に開けない・自動アクセスを拒否 | なし（続くなら check-ski-resort-link-health の結果を見る） |
 
 **基準の持ち方**: 初めて見るページは、指摘せずに基準として記録する。料金の変化（中以上）が出たページは、

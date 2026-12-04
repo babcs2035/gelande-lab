@@ -8,6 +8,7 @@ import { CopyResortNameButton } from "@/shared/components/CopyResortNameButton";
 import { FormerResortNames } from "@/shared/components/FormerResortNames";
 import { PanelCloseButton } from "@/shared/components/PanelCloseButton";
 import { RubyText } from "@/shared/components/RubyText";
+import { getDisplayFormerNames } from "@/shared/utils/displayFormerNames";
 import { useDetailHeaderActions } from "../detailHeaderActions";
 import type { Resort } from "../types";
 import {
@@ -40,6 +41,7 @@ export const InfoSection = ({
   children?: ReactNode;
 }) => {
   const actions = useDetailHeaderActions();
+  const displayFormerNames = getDisplayFormerNames(resort, resort.formerNames);
   const compareBtnClassName = cn(
     "flex shrink-0 items-center justify-center rounded-lg gap-1 transition-colors",
     "h-7",
@@ -63,9 +65,9 @@ export const InfoSection = ({
           <PanelCloseButton label="詳細を閉じる" onClose={onClose} />
         </div>
       </div>
-      {resort.formerNames.length > 0 && (
+      {displayFormerNames.length > 0 && (
         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-          旧称: <FormerResortNames names={resort.formerNames} />
+          旧称: <FormerResortNames names={displayFormerNames} />
         </p>
       )}
       <div className="mt-1.5 flex items-center gap-2">

@@ -63,6 +63,7 @@ import type {
   ResortFormerName,
   ResortRubySegment,
 } from "@/shared/types/resortReading";
+import { getDisplayFormerNames } from "@/shared/utils/displayFormerNames";
 import type {
   MapSkiResort,
   NullableSkiResortDetail,
@@ -964,6 +965,10 @@ const MobileContextHeader = ({
   onCloseDetail,
 }: MobileContextHeaderProps) => {
   const actions = useDetailHeaderActions();
+  const displayFormerNames = getDisplayFormerNames(
+    { nameJa: detailTitle, nameRuby: detailNameRuby },
+    detailFormerNames,
+  );
   const detailLocation = [detailPrefecture, detailTown]
     .filter(Boolean)
     .join("・");
@@ -985,9 +990,9 @@ const MobileContextHeader = ({
               className="ml-1 size-5 align-middle"
             />
           </h2>
-          {detailFormerNames.length > 0 && (
+          {displayFormerNames.length > 0 && (
             <p className="mt-0.5 truncate text-xs leading-snug text-muted-foreground">
-              旧称: <FormerResortNames names={detailFormerNames} />
+              旧称: <FormerResortNames names={displayFormerNames} />
             </p>
           )}
           <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium leading-snug text-muted-foreground">

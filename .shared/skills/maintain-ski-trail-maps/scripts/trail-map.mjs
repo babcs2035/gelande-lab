@@ -20,6 +20,7 @@ import {
   LINKS_KEY,
   mapCandidates,
   mapLimit,
+  mergeOwners,
   parseArgs,
   pdfFirstPage,
   probeAsset,
@@ -169,7 +170,9 @@ async function check(args) {
   const { document, links, resorts } = await readCanonical();
   let rows = buildInventory(links, resorts);
   if (only) rows = rows.filter(r => only.includes(r.id));
-  if (args["active-only"]) rows = rows.filter(r => r.active);
+  // 非表示（isActive: false）の施設は詳細画面に出ないので、既定では点検しない。
+  // --ids で名指ししたときと --include-hidden のときだけ含める。
+  if (!only && !args["include-hidden"]) rows = rows.filter(r => r.active);
   if (args.limit) rows = rows.slice(0, Number(args.limit));
   const state = await readJson(PATHS.state, { version: 1, resorts: {} });
   console.error(`点検 ${rows.length}件（正本 ${LINKS_KEY} v${document.version}）→ ${dir}`);
@@ -493,8 +496,9 @@ async function apply(args) {
       skipped.push({ id: d.id, reason: "統合済み・存在しない施設" });
       continue;
     }
-    const owners = [...new Set([d.id, ...(resort.sourceResortIds ?? [])])];
-    for (const o of owners.slice(1)) assert.equal(byId.get(o)?.mergedIntoId ?? d.id, d.id, `${o} は ${d.id} の統合元ではない`);
+    // 統合済み（mergedIntoId が d.id）の統合元だけを束ねる。sourceResortIds に載っていても
+    // 統合されていない施設（エリアの束ね役など）は独立して公開されているので、そのリンクに触れない。
+    const owners = mergeOwners(resort, byId);
     const current = f => owners.flatMap(o => (links[o]?.[f] ?? []).map(l => l.url));
     const conflict = LINK_FIELDS.find(f => d.expect?.[f] && JSON.stringify([...d.expect[f]].sort()) !== JSON.stringify(current(f).sort()));
     if (conflict) {

@@ -60,6 +60,8 @@ JSONの検証だけを通して、施設全体の確認完了としない。
    UIの人物区分・年齢・利用日・滑る長さで入力を作る。
 2. 独立監査担当が公式URLの表と脚注から、対象シーズン、日付、人物条件、券種、
    販売経路、期待額を転記する。gelande-lab-library の `src/private/data/lift-ticket-test-fixtures/official-cases/{resort-id}.json`（型は `utils/testing/officialCases.ts`）へ追加する。スキー場ごとの期待値は公開リポジトリの gelande-lab 側に置かない。
+   書式は他施設と同じ配列インラインにそろえる。`src/private/data` は biome の対象外でパス指定では整形されないので、
+   `pnpm exec biome format --stdin-file-path=official-case.json < <作業中の期待値JSON> > <official-cases/{resort-id}.json>` で書き出す。
    計算結果から期待額を生成しない。0円、要年齢入力、料金不明、対象外を区別する。
 3. CI用に公開データ変換 `toClientLiftTicketData` を通した固定JSONを
    `src/private/data/lift-ticket-test-fixtures/ui/<resort>/<season>.json` に保存する。

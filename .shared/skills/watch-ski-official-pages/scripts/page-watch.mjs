@@ -88,7 +88,7 @@ export function fingerprint(text) {
 // ---------- 登録済みのURL ----------
 
 function readTicketData(id) {
-  const out = { urls: new Map(), season: null, capturedAt: null, hasRental: false };
+  const out = { urls: new Map(), season: null, capturedAt: null, hasRental: false, saleEnded: new Set() };
   const sourceFile = path.join(PATHS.liftTicketSource, `${id}.json`);
   const watched = url => url && !NOT_WATCHED.test(hostOf(url));
   if (existsSync(sourceFile)) for (const u of JSON.parse(readFileSync(sourceFile, "utf8")).urls ?? []) if (watched(u.url)) out.urls.set(u.url, u.label_ja ?? "");
@@ -102,6 +102,14 @@ function readTicketData(id) {
       for (const s of json.sources ?? []) {
         if (watched(s.url) && s.capture_success !== false && !out.urls.has(s.url)) out.urls.set(s.url, s.page_title ?? "");
         if (s.captured_at && (!out.capturedAt || s.captured_at > out.capturedAt)) out.capturedAt = s.captured_at;
+      }
+      // 早割などの告知・販売ページは、販売が終わると公式から消える。そのページを出典にする券が
+      // すべて販売を終えていれば、消えても料金の変化ではないので「参考」に下げる
+      const today = new Date().toISOString().slice(0, 10);
+      const entries = ["offers", "party_rules", "rentals"].flatMap(k => json[k] ?? []);
+      for (const s of json.sources ?? []) {
+        const users = entries.filter(e => (e.source_refs ?? []).includes(s.id));
+        if (users.length && users.every(e => e.sales_period?.end && e.sales_period.end < today)) out.saleEnded.add(s.url);
       }
     }
   }
@@ -183,6 +191,10 @@ async function checkResort(context, target, state, opts) {
         if (page.error || page.status >= 400) {
           const gone = [404, 410].includes(page.status) || /ENOTFOUND|ERR_NAME_NOT_RESOLVED/u.test(page.error ?? "");
           const blocked = [401, 403, 429].includes(page.status);
+          if (gone && target.ticket.saleEnded.has(url)) {
+            flags.push({ severity: "info", code: "sale-ended-page-gone", message: `販売を終えた券の告知・販売ページが無くなった（${page.error ?? `HTTP ${page.status}`}）${label ? ` ${label.slice(0, 40)}` : ""}`, url });
+            continue;
+          }
           flags.push({ severity: gone ? "high" : "low", code: gone ? "ticket-page-gone" : blocked ? "ticket-page-blocked" : "ticket-page-error", message: `料金ページを開けない（${page.error ?? `HTTP ${page.status}`}）${label ? ` ${label.slice(0, 40)}` : ""}`, url });
           continue;
         }

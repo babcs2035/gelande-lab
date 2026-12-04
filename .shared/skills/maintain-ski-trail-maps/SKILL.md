@@ -26,6 +26,12 @@ description: 全スキー場のゲレンデマップ（SkiResortLinks の mapUrl
 - 作業領域: `src/private/data/resorts-temporary/tmp/trail-map-audit/<run-id>/`（Git管理外）。
 - 反映記録: `src/private/data/resort-map-audit/<日付>-trail-maps/applied.json`（バックアップの場所も記録）。
 
+## 対象
+
+- 表示中のスキー場（`isActive: true`）だけを見る。非表示のスキー場は詳細画面に出ないので、点検・マップ探し・閉鎖の確認をしない。
+  `check` は既定で非表示を除く（`--ids` で名指ししたときと `--include-hidden` のときだけ含める）。
+- 複数のスキー場を束ねる非表示のID（`-area` で終わるものなど）も同じく対象外。
+
 ## モデルと分担
 
 プロジェクトの `AGENTS.md` のコスト方針に従う（Claude Code では `sonnet`）。
@@ -65,7 +71,7 @@ description: 全スキー場のゲレンデマップ（SkiResortLinks の mapUrl
    エラー表示など画面側の原因）なら、データでは直さず、親が画面の実装を直す（`docs/d0010_ui-guidelines.md` を読んでから）。
 
 3. **担当に振る。** `tasks.json` のバッチを `references/agent-brief.md` の依頼文で1つずつ渡す。
-   優先順は `broken` → `stale-suspect` → `display-warn`（`map-multiple` を含む）→ `find`（アクティブ優先）。
+   優先順は `broken` → `stale-suspect` → `display-warn`（`map-multiple` を含む）→ `find`。
    1体が返ったら次のバッチを渡し、全バッチが終わるまで止めない。
 
 4. **決定を確かめる。** バッチごとに:

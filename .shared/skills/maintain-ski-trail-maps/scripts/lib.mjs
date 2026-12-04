@@ -113,12 +113,24 @@ export async function readCanonical() {
   };
 }
 
+/**
+ * 施設と、そのリンクをまとめて持つ統合元ID。統合済み（mergedIntoId がこの施設）のものだけを含める。
+ * sourceResortIds に載っていても統合されていない施設は、独立した公開ページを持つので含めない。
+ */
+export function mergeOwners(resort, byId) {
+  const sources = (resort.sourceResortIds ?? []).filter(
+    id => byId.get(id)?.mergedIntoId === resort.id,
+  );
+  return [...new Set([resort.id, ...sources])];
+}
+
 /** 名寄せ後の1施設＝1行。詳細画面と同じく統合元IDのリンクもまとめる。 */
 export function buildInventory(links, resorts) {
+  const byId = new Map(resorts.map(r => [r.id, r]));
   return resorts
     .filter(r => !r.mergedIntoId)
     .map(r => {
-      const ids = [...new Set([r.id, ...(r.sourceResortIds ?? [])])];
+      const ids = mergeOwners(r, byId);
       const field = k =>
         ids.flatMap(owner =>
           (links[owner]?.[k] ?? []).map(l => ({ ...l, owner })),

@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils";
 import { CompareResortButton } from "@/shared/components/CompareResortButton";
 import { CopyResortNameButton } from "@/shared/components/CopyResortNameButton";
 import { ExternalLinkComponent } from "@/shared/components/ExternalLink";
+import { getDisplayFormerNames } from "@/shared/utils/displayFormerNames";
 import type { MapSkiResort } from "@/types/skiResorts";
 import { useGoogleMapsLinks } from "../hooks/useGoogleMapsLinks";
 import {
@@ -568,6 +569,10 @@ const SkiResortListItem = memo(
       clearHighlight();
       onSelectResort(resort.id);
     };
+    const displayFormerNames = getDisplayFormerNames(
+      resort,
+      resort.formerNames,
+    );
     const liftTicketResortId = resort.liftTicketResortId;
     const operating = operatingCounts?.[resort.id];
     const priceSummary =
@@ -619,9 +624,9 @@ const SkiResortListItem = memo(
                 onInteract={clearHighlight}
               />
             </p>
-            {resort.formerNames.length > 0 && (
+            {displayFormerNames.length > 0 && (
               <p className="min-w-0 break-words text-xs font-medium leading-tight text-muted-foreground">
-                旧称: {resort.formerNames.map(name => name.name).join("、")}
+                旧称: {displayFormerNames.map(name => name.name).join("、")}
               </p>
             )}
             <div className="flex min-w-0 items-center justify-between gap-2">
