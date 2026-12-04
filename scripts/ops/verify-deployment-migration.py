@@ -1,6 +1,6 @@
 """Verify release migration commands against disposable local PostgreSQL databases.
 
-Usage: uv run --no-project scripts/ops/verify-deployment-migration.py --image LOCAL_RUSUTSU_IMAGE
+Usage: uv run --no-project scripts/ops/verify-deployment-migration.py --image LOCAL_GELANDE_LAB_IMAGE
 The release image must already exist. No image push/pull is performed.
 No existing DB, volume, API or external storage is accessed.
 """
@@ -21,8 +21,8 @@ args = parser.parse_args()
 repo = pathlib.Path(__file__).resolve().parents[2]
 tmp = repo / 'src/private/data/resorts-temporary/tmp'
 tmp.mkdir(parents=True, exist_ok=True)
-root = pathlib.Path(tempfile.mkdtemp(prefix='rusutsu-local-ops-', dir=tmp))
-project = 'rusutsu-ops-test-' + uuid.uuid4().hex[:10]
+root = pathlib.Path(tempfile.mkdtemp(prefix='gelande-lab-local-ops-', dir=tmp))
+project = 'gelande-lab-ops-test-' + uuid.uuid4().hex[:10]
 containers = []
 
 

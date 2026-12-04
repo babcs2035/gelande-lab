@@ -17,7 +17,10 @@ filename="$(basename -- "$destination")"
 [[ ! -e "$destination" && ! -L "$destination" ]] \
   || { printf 'Backup destination already exists.\n' >&2; exit 1; }
 
-container="${RUSUTSU_DB_CONTAINER:-rusutsu-db}"
+container="${RUSUTSU_DB_CONTAINER:-gelande-lab-db}"
+if [[ -z "${RUSUTSU_DB_CONTAINER:-}" ]] && ! docker container inspect "$container" >/dev/null 2>&1; then
+  container=rusutsu-db
+fi
 temporary="$(mktemp -- "$directory/.${filename}.incomplete.XXXXXXXX")"
 cleanup() {
   rm -f -- "$temporary"

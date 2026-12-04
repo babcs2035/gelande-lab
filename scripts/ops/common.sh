@@ -2,18 +2,25 @@
 # VPS prerequisites: Bash and Docker/Compose already used by deploys.
 set -euo pipefail
 umask 077
-OPS_IMAGE_INSPECT_FORMAT='{"Id":{{json .Id}},"RepoTags":{{json .RepoTags}},"RepoDigests":{{json .RepoDigests}},"Config":{"Labels":{"com.rusutsu.image-cleanup":{{json (index .Config.Labels "com.rusutsu.image-cleanup")}}}}}'
+OPS_IMAGE_INSPECT_FORMAT='{"Id":{{json .Id}},"RepoTags":{{json .RepoTags}},"RepoDigests":{{json .RepoDigests}},"Config":{"Labels":{"com.gelande-lab.image-cleanup":{{json (index .Config.Labels "com.gelande-lab.image-cleanup")}},"com.rusutsu.image-cleanup":{{json (index .Config.Labels "com.rusutsu.image-cleanup")}}}}}'
 
 ops_die() { printf '%s\n' "$*" >&2; exit 1; }
 
 initialize_operations() {
   OPS_SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  OPS_DB_CONTAINER="${RUSUTSU_DB_CONTAINER:-rusutsu-db}"
-  OPS_APP_CONTAINER="${RUSUTSU_APP_CONTAINER:-rusutsu-app}"
+  OPS_DB_CONTAINER="${RUSUTSU_DB_CONTAINER:-gelande-lab-db}"
+  OPS_APP_CONTAINER="${RUSUTSU_APP_CONTAINER:-gelande-lab-app}"
+  # 初回配備では Compose が付けた既存のラベルと volume を旧コンテナから回収する．
+  if [[ -z "${RUSUTSU_DB_CONTAINER:-}" ]] && ! docker container inspect "$OPS_DB_CONTAINER" >/dev/null 2>&1; then
+    OPS_DB_CONTAINER=rusutsu-db
+  fi
+  if [[ -z "${RUSUTSU_APP_CONTAINER:-}" ]] && ! docker container inspect "$OPS_APP_CONTAINER" >/dev/null 2>&1; then
+    OPS_APP_CONTAINER=rusutsu-app
+  fi
   OPS_PROJECT="$(docker inspect --format '{{ index .Config.Labels "com.docker.compose.project" }}' "$OPS_DB_CONTAINER")" \
     || ops_die 'Existing DB container could not be inspected. No database will be created.'
   [[ "$OPS_PROJECT" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || ops_die 'Existing Compose project is unknown.'
-  OPS_IMAGE="${APP_IMAGE:-$(docker inspect --format '{{.Config.Image}}' "$OPS_APP_CONTAINER")}" \
+  OPS_IMAGE="${APP_IMAGE:-$(docker inspect --format '{{.Image}}' "$OPS_APP_CONTAINER")}" \
     || ops_die 'Existing app image could not be inspected.'
   OPS_STATE_DIR="${RUSUTSU_OPS_STATE_DIR:-$HOME/.local/state/rusutsu/$OPS_PROJECT}"
   [[ "$OPS_STATE_DIR" == /* && "$OPS_STATE_DIR" != / ]] || ops_die 'Operations directory must be an absolute private path.'

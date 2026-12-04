@@ -3,8 +3,11 @@ import { lstat, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-const APP_REPOSITORY = "ghcr.io/babcs2035/rusutsu";
-const CLEANUP_LABEL = "com.rusutsu.image-cleanup";
+const CLEANUP_LABELS = {
+  "ghcr.io/babcs2035/gelande-lab": "com.gelande-lab.image-cleanup",
+  "ghcr.io/babcs2035/rusutsu": "com.rusutsu.image-cleanup",
+} as const;
+type AppRepository = keyof typeof CLEANUP_LABELS;
 const IMAGE_ID_PATTERN = /^sha256:[a-f0-9]{64}$/u;
 const SHA_PATTERN = /^[a-f0-9]{40}$/u;
 const DIGEST_PATTERN = /^sha256:[a-f0-9]{64}$/u;
@@ -45,12 +48,13 @@ export function verifyBeforeSwitch(
     throw new Error("Recorded app image metadata could not be reverified.");
   if (
     !(image.RepoTags ?? []).includes(
-      `${APP_REPOSITORY}:${deployment.current.tag}`,
+      `${deployment.current.repository}:${deployment.current.tag}`,
     ) ||
     !(image.RepoDigests ?? []).includes(
-      `${APP_REPOSITORY}@${deployment.current.digest}`,
+      `${deployment.current.repository}@${deployment.current.digest}`,
     ) ||
-    image.Config?.Labels?.[CLEANUP_LABEL] !== "app"
+    image.Config?.Labels?.[CLEANUP_LABELS[deployment.current.repository]] !==
+      "app"
   ) {
     throw new Error("Successful app image metadata could not be reverified.");
   }
@@ -63,6 +67,42 @@ export function verifyRollbackTarget(
   deployment: DeploymentRecord,
   image: InspectedImage,
 ): void {
+  const target = findRollbackImage(targetSha, deployment);
+  if (
+    image.Id !== target.imageId ||
+    !(image.RepoTags ?? []).includes(`${target.repository}:${target.tag}`) ||
+    !(image.RepoDigests ?? []).includes(
+      `${target.repository}@${target.digest}`,
+    ) ||
+    image.Config?.Labels?.[CLEANUP_LABELS[target.repository]] !== "app"
+  ) {
+    throw new Error(
+      "Recorded rollback app image metadata could not be reverified.",
+    );
+  }
+}
+
+/** 記録が当該リポジトリの完全な SHA と digest を持つことを検証する． */
+function validateDeploymentImage(
+  image: DeploymentImage,
+  name: string,
+): asserts image is DeploymentImage & { repository: AppRepository } {
+  if (
+    !Object.hasOwn(CLEANUP_LABELS, image.repository) ||
+    !SHA_PATTERN.test(image.sha) ||
+    image.tag !== image.sha ||
+    !IMAGE_ID_PATTERN.test(image.imageId) ||
+    !DIGEST_PATTERN.test(image.digest)
+  ) {
+    throw new Error(`Successful ${name} image record is invalid.`);
+  }
+}
+
+/** 現在または直前の成功記録から，指定された SHA のイメージを特定する． */
+function findRollbackImage(
+  targetSha: string,
+  deployment: DeploymentRecord,
+): DeploymentImage & { repository: AppRepository } {
   if (!SHA_PATTERN.test(targetSha))
     throw new Error("Requested rollback SHA is invalid.");
   validateDeploymentImage(deployment.current, "current");
@@ -78,29 +118,15 @@ export function verifyRollbackTarget(
     throw new Error(
       "Rollback SHA is not the recorded previous successful image.",
     );
-  if (
-    image.Id !== target.imageId ||
-    !(image.RepoTags ?? []).includes(`${APP_REPOSITORY}:${target.tag}`) ||
-    !(image.RepoDigests ?? []).includes(`${APP_REPOSITORY}@${target.digest}`) ||
-    image.Config?.Labels?.[CLEANUP_LABEL] !== "app"
-  ) {
-    throw new Error(
-      "Recorded rollback app image metadata could not be reverified.",
-    );
-  }
+  return target;
 }
 
-/** 記録が当該リポジトリの完全な SHA と digest を持つことを検証する． */
-function validateDeploymentImage(image: DeploymentImage, name: string): void {
-  if (
-    image.repository !== APP_REPOSITORY ||
-    !SHA_PATTERN.test(image.sha) ||
-    image.tag !== image.sha ||
-    !IMAGE_ID_PATTERN.test(image.imageId) ||
-    !DIGEST_PATTERN.test(image.digest)
-  ) {
-    throw new Error(`Successful ${name} image record is invalid.`);
-  }
+/** Return the recorded repository for a known current or previous SHA. */
+export function rollbackRepository(
+  targetSha: string,
+  deployment: DeploymentRecord,
+): AppRepository {
+  return findRollbackImage(targetSha, deployment).repository;
 }
 
 /** 同じイメージの再配備でも，実際に切り戻せる直前の別イメージを保持する． */
@@ -132,9 +158,10 @@ async function recordDeployment(
   imageId: string,
   digest: string,
   directory: string,
+  repository: string,
 ): Promise<void> {
   const current: DeploymentImage = {
-    repository: APP_REPOSITORY,
+    repository,
     tag: requestedSha,
     sha: requestedSha,
     imageId,
@@ -158,12 +185,18 @@ async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const [operation, requestedSha] = args;
   if (operation === "record" && requestedSha) {
-    const [, , imageId, digest, directory] = args;
+    const [, , imageId, digest, directory, repository] = args;
     if (directory !== "/operations")
       throw new Error("Deployment state path is invalid.");
-    if (!imageId || !digest)
+    if (!imageId || !digest || !repository)
       throw new Error("Deployment image identity is incomplete.");
-    await recordDeployment(requestedSha, imageId, digest, directory);
+    await recordDeployment(
+      requestedSha,
+      imageId,
+      digest,
+      directory,
+      repository,
+    );
   } else if (operation === "recorded-image-id" && args[1] === "/operations") {
     const record = await readJson<DeploymentRecord>(
       path.join(args[1], "deployed-image.json"),
@@ -221,6 +254,17 @@ async function main(): Promise<void> {
       throw new Error("Successful deployment record is not a regular file.");
     const deployment = await readJson<DeploymentRecord>(recordPath);
     verifyRollbackTarget(targetSha, deployment, JSON.parse(inspectedImage));
+  } else if (operation === "rollback-repository") {
+    const targetSha = args[1];
+    const directory = args[2];
+    if (!targetSha || directory !== "/operations")
+      throw new Error("Rollback image identity is incomplete.");
+    const recordPath = path.join(directory, "deployed-image.json");
+    const recordStat = await lstat(recordPath);
+    if (!recordStat.isFile() || recordStat.isSymbolicLink())
+      throw new Error("Successful deployment record is not a regular file.");
+    const deployment = await readJson<DeploymentRecord>(recordPath);
+    console.log(rollbackRepository(targetSha, deployment));
   } else throw new Error("Deployment image operation is invalid.");
 }
 

@@ -7,7 +7,7 @@ import { readTestDatabaseUrl } from "./testDatabase";
 
 const root = "src/private/data/resorts-temporary/tmp/test-runner";
 const databaseName = `rusutsu_test_${process.pid}`;
-const containerName = `rusutsu-tests-${process.pid}`;
+const containerName = `gelande-lab-tests-${process.pid}`;
 const fullContainerIdPattern = /^[0-9a-f]{64}$/u;
 const databaseImage = "postgres:16-alpine";
 const unitTestTimeoutMs = 60_000;
@@ -93,7 +93,7 @@ function createDatabaseContainer(): string {
       "--name",
       containerName,
       "--label",
-      "com.rusutsu.test=database",
+      "com.gelande-lab.test=database",
       "--publish",
       "127.0.0.1::5432",
       "--tmpfs",

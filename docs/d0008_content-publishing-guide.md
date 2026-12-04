@@ -94,7 +94,7 @@ mise run reviews:publish -- --resort rusutsu-resort --apply
 | 場所 | 役割 |
 | --- | --- |
 | Mac の JSON | AI による調査・記事作成・内容確認の作業場所 |
-| rusutsu-library | 調査資料と制作履歴の保管．push だけで本番 DB は更新しない |
+| gelande-lab-library | 調査資料と制作履歴の保管．push だけで本番 DB は更新しない |
 | 本番 DB | 公開中の内容．管理画面または反映コマンドで更新 |
 
 サーバーで直接編集した内容が Mac の JSON へ自動で戻るわけでもない．

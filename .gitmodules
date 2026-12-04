@@ -1,4 +1,4 @@
 [submodule "src/private"]
 	path = src/private
-	url = https://github.com/babcs2035/rusutsu-library.git
+	url = https://github.com/babcs2035/gelande-lab-library.git
 	branch = main

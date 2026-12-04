@@ -28,7 +28,8 @@ function createBackupFixture() {
   writeFileSync(
     docker,
     `#!/usr/bin/env bash
-[[ "$1" == exec && "$2" == "\${DOCKER_TEST_CONTAINER:-rusutsu-db}" && "$*" == *"pg_dump"* ]] || exit 9
+[[ "$*" != 'container inspect gelande-lab-db' ]] || exit "\${DOCKER_TEST_NEW_CONTAINER_STATUS:-0}"
+[[ "$1" == exec && "$2" == "\${DOCKER_TEST_CONTAINER:-gelande-lab-db}" && "$*" == *"pg_dump"* ]] || exit 9
 [[ "\${DOCKER_FAIL:-}" != dump ]] || exit 1
 printf 'PGDMP-test-dump'
 `,
@@ -78,6 +79,20 @@ test("refuses to overwrite an existing destination", () => {
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /already exists/u);
     assert.equal(readFileSync(fixture.output, "utf8"), "keep-existing");
+  } finally {
+    fixture.clean();
+  }
+});
+
+test("uses the original database container name before its first renamed deployment", () => {
+  const fixture = createBackupFixture();
+  try {
+    const result = fixture.run({
+      DOCKER_TEST_NEW_CONTAINER_STATUS: "1",
+      DOCKER_TEST_CONTAINER: "rusutsu-db",
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(readFileSync(fixture.output, "utf8"), "PGDMP-test-dump");
   } finally {
     fixture.clean();
   }

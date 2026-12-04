@@ -11,7 +11,7 @@
 !.yarn/releases
 !.yarn/versions
 
-# Local research artifacts belong in rusutsu-library (src/private).
+# Local research artifacts belong in gelande-lab-library (src/private).
 /tmp/
 /logs/
 /*.log

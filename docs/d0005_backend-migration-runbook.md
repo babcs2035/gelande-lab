@@ -62,7 +62,7 @@ Secrets/Variables の保存だけでは VPS は変わらず，次の CI/CD 実�
 4. 既存の SCP 経路で現行の Compose，運用スクリプト，Service Worker の `public/map-sw.js` を送る．設定値は SSH の環境変数経由で渡し，シェル本文へ直接埋め込まない．
 5. VPS で既存 app/db を inspect し，Compose project 名と運用領域を確認してから，確定 SHA のイメージを取得する．
 6. 最後に成功した app の SHA・ID・digest を Docker のイメージ情報と照合し，切り戻し用に記録する．
-7. 既存 `rusutsu-db` と `rusutsu-app` から，DB volume・認証情報・ポート・ログイン設定を取得する．
+7. 既存 `gelande-lab-db` と `gelande-lab-app` から，DB volume・認証情報・ポート・ログイン設定を取得する．コンテナ名を切り替える初回は旧名でも検索し，同じ Compose プロジェクトと DB volume を使用する．
 8. DB/app が同じ project の db/app であり，PostgreSQL 16 の named volume であること，DB と app の接続情報が一致することを確認する．
 9. GitHub 設定を合成した `pending.env.sh` を 0600 で生成する．値を安全にシェル引用し，改行・不正キーを拒否する．
 10. `.env` を上書きせず，生成した環境変数で Compose を展開する．DB volume は external とし，存在確認する．空 volume の自動作成を防ぐ．
@@ -156,7 +156,7 @@ bash /srv/rusutsu/scripts/ops/backup-database.sh "/srv/rusutsu/backups/rusutsu-$
 
 このコマンドを crontab に直接記述する場合は，`%F` を `\%F` にする．
 
-既定では `rusutsu-db` コンテナ内で `pg_dump --format=custom` を実行する．対象コンテナ名が異なる場合は `RUSUTSU_DB_CONTAINER` で指定する．dump は権限 0600 で保存し，既存ファイルは上書きしない．cron の実行時刻，保存先，保持期間と削除は VPS 側で管理する．
+既定では `gelande-lab-db` コンテナ内で `pg_dump --format=custom` を実行する．名前の切り替え前は旧 `rusutsu-db` を使用する．別のコンテナを対象にする場合は `RUSUTSU_DB_CONTAINER` で指定する．dump は権限 0600 で保存し，既存ファイルは上書きしない．cron の実行時刻，保存先，保持期間と削除は VPS 側で管理する．
 
 dump には PostgreSQL 内の投稿写真・施設情報が含まれる．診断 DOM や共有画像キャッシュなどの別 volume は対象外である．必要なデータを取り出す場合は，隔離した DB への復元を別途行い，本番 DB への復元は独立した作業として扱う．
 

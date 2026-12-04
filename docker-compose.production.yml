@@ -1,7 +1,7 @@
 services:
   app:
-    image: ${APP_IMAGE:-ghcr.io/babcs2035/rusutsu:latest}
-    container_name: rusutsu-app
+    image: ${APP_IMAGE:-ghcr.io/babcs2035/gelande-lab:latest}
+    container_name: gelande-lab-app
     ports:
       - "127.0.0.1:${APP_PORT:-3000}:3000"
     environment:
@@ -51,7 +51,8 @@ services:
   # 次の14:00 (JST)まで待機する。
   crawl-latest-scheduler:
     profiles: ["crawlers"]
-    image: ${APP_IMAGE:-ghcr.io/babcs2035/rusutsu:latest}
+    image: ${APP_IMAGE:-ghcr.io/babcs2035/gelande-lab:latest}
+    container_name: gelande-lab-crawl-latest-scheduler
     init: true
     environment:
       - NODE_ENV=production
@@ -77,7 +78,11 @@ services:
 
   db:
     image: postgres:16-alpine@sha256:1d5b02d3a9941fbd52437db4107f8c52d6297dac553ca1e5c299ebb3756b4857
-    container_name: rusutsu-db
+    container_name: gelande-lab-db
+    networks:
+      default:
+        # 既存の DATABASE_URL と旧イメージからも同じ DB に接続できるようにする．
+        aliases: [rusutsu-db]
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-rusutsu}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must match the existing database}

@@ -49,7 +49,8 @@ RUN --mount=type=cache,id=nextjs,target=/app/.next/cache RUSUTSU_CSP_ENFORCE="$R
 # ==============================================================================
 FROM base AS runner
 
-LABEL com.rusutsu.image-cleanup="app"
+LABEL com.gelande-lab.image-cleanup="app"
+LABEL org.opencontainers.image.source="https://github.com/babcs2035/gelande-lab"
 
 ENV NODE_ENV=production
 ENV PORT=3000

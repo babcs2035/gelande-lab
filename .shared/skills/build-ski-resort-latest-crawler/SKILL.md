@@ -39,7 +39,7 @@ description: スキー場の公式サイトから当日の営業情報URL（天�
 
 ## ローカル作業ファイルの保存先
 
-- 調査・検証の成果物はすべて `src/private`（rusutsu-library）配下へ保存する。親rusutsuの `tmp/`、`logs/`、ルートやOSの `/tmp` を作業資料の保存先にしない。
+- 調査・検証の成果物はすべて `src/private`（gelande-lab-library）配下へ保存する。親リポジトリ gelande-lab の `tmp/`、`logs/`、ルートやOSの `/tmp` を作業資料の保存先にしない。
 - HTMLは既存の `src/private/data/resorts-temporary/crawl_latest_dom/<resort-id>/`、検証JSON・GeoJSON・監査メモ・再生スクリプト・実行ログは `src/private/data/resorts-temporary/tmp/<resort-id>-audit/` を使う。通常の実行ログは `src/private/data/resorts-temporary/logs/` に置く。
 - 上記 `tmp/`・`logs/` はlibrary側でもGit管理対象外とし、ローカルに保持する。継続管理するデータや再利用する検証スクリプトは、用途別データディレクトリや `src/private/scripts/` に移して管理する。
 - `--out`、`--report`、`CRAWLER_ARTIFACT_ROOT`、検証用JSON保存先、リダイレクト、`tee` のすべてに上記保存先を指定する。補助スクリプト内のパスも確認する。診断HTMLはlibrary側でもGit管理対象外にする。

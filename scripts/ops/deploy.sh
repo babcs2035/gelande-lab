@@ -3,7 +3,6 @@ set -euo pipefail
 source "$(dirname "$0")/common.sh"
 : "${DEPLOY_IMAGE_TAG:?Use the exact tested commit SHA as DEPLOY_IMAGE_TAG}"
 [[ "$DEPLOY_IMAGE_TAG" =~ ^[a-f0-9]{40}$ ]] || ops_die 'Image tag must be a full commit SHA.'
-export APP_IMAGE="ghcr.io/babcs2035/rusutsu:$DEPLOY_IMAGE_TAG"
 rollback_sha="${ROLLBACK_IMAGE_SHA:-}"
 if [[ -n "$rollback_sha" ]]; then
   [[ "$rollback_sha" == "$DEPLOY_IMAGE_TAG" && "$rollback_sha" =~ ^[a-f0-9]{40}$ ]] \
@@ -17,6 +16,7 @@ for value in "$initialize" "$scheduler_enabled"; do
   [[ "$value" == true || "$value" == false ]] || ops_die 'Deployment flags must be true or false.'
 done
 : "${RUSUTSU_SETTINGS_B64:?GitHub API token settings are required}"
+unset APP_IMAGE
 initialize_operations
 worker_stage=''
 trap 'rm -f -- "$OPS_STATE_DIR/pending.env.sh" "$OPS_STATE_DIR/pending.env.sh.tmp"; [[ -z "$worker_stage" ]] || rm -f -- "$worker_stage"' EXIT
@@ -42,7 +42,13 @@ else
   install -m 0644 -- "$uploaded_worker" "$worker_stage"
   export RUSUTSU_MAP_SW_OVERRIDE="$worker_stage"
 fi
+image_repository=ghcr.io/babcs2035/gelande-lab
+if [[ -n "$rollback_sha" ]]; then
+  image_repository="$(ops_node deployment-image.ts rollback-repository "$rollback_sha" /operations)"
+fi
+export APP_IMAGE="$image_repository:$DEPLOY_IMAGE_TAG"
 docker pull "$APP_IMAGE" >/dev/null
+OPS_IMAGE="$APP_IMAGE"
 # Keep a verified rollback image record before any container is replaced.
 previous_record="$OPS_STATE_DIR/deployed-image.json"
 if [[ -e "$previous_record" || -L "$previous_record" ]]; then
@@ -107,11 +113,13 @@ done
 # Record image identity only after the running container and public readiness
 # both confirm the requested immutable SHA image.
 image_id="$(docker image inspect --format '{{.Id}}' "$APP_IMAGE")"
-image_digest="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$APP_IMAGE" | awk -v prefix='ghcr.io/babcs2035/rusutsu@' 'index($0, prefix) == 1 { print substr($0, length(prefix) + 1); exit }')"
-running_image_id="$(docker inspect --format '{{.Image}}' "$OPS_APP_CONTAINER")"
+image_digest="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$APP_IMAGE" | awk -v prefix="$image_repository@" 'index($0, prefix) == 1 { print substr($0, length(prefix) + 1); exit }')"
+running_container="$(compose ps -q app)"
+[[ -n "$running_container" ]] || ops_die 'Running Compose app container could not be identified.'
+running_image_id="$(docker inspect --format '{{.Image}}' "$running_container")"
 [[ "$image_id" =~ ^sha256:[a-f0-9]{64}$ && "$image_digest" =~ ^sha256:[a-f0-9]{64}$ && "$running_image_id" == "$image_id" ]] \
   || ops_die 'Successful deployment image identity could not be verified.'
-ops_node deployment-image.ts record "$DEPLOY_IMAGE_TAG" "$image_id" "$image_digest" /operations
+ops_node deployment-image.ts record "$DEPLOY_IMAGE_TAG" "$image_id" "$image_digest" /operations "$image_repository"
 mv "$OPS_STATE_DIR/pending.env.sh" "$OPS_STATE_DIR/runtime.env.sh"
 printf '%s\n' "$DEPLOY_IMAGE_TAG" > "$OPS_STATE_DIR/deployed-image-sha"
 printf '%s\n' 'Deployment completed; database and /rusutsu readiness checks passed.'

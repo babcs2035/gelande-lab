@@ -83,6 +83,22 @@ test("production Compose isolates tokens and waits for DB/API health", {
   );
 });
 
+test("production Compose uses the new image and container names with the existing DB alias", {
+  skip: !available && process.env.CI !== "true",
+}, () => {
+  const result = config({ APP_IMAGE: "" }, true);
+  assert.equal(result.status, 0, result.stderr);
+  const {
+    services: { app, db, "crawl-latest-scheduler": worker },
+  } = JSON.parse(result.stdout);
+  assert.equal(app.image, "ghcr.io/babcs2035/gelande-lab:latest");
+  assert.equal(worker.image, app.image);
+  assert.equal(app.container_name, "gelande-lab-app");
+  assert.equal(db.container_name, "gelande-lab-db");
+  assert.equal(worker.container_name, "gelande-lab-crawl-latest-scheduler");
+  assert.ok(db.networks.default.aliases.includes("rusutsu-db"));
+});
+
 for (const key of Object.keys(required)) {
   test(`production Compose rejects missing ${key}`, {
     skip: !available && process.env.CI !== "true",

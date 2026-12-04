@@ -61,6 +61,7 @@ pnpm ストアのパスは実行時に `pnpm store path` で取得し，mise 管
 ## Build and Push Image
 
 `main` のみで実行され，`linux/arm64` のリリースイメージを GHCR に push する．
+GitHub リポジトリは `gelande-lab`，GHCR の公開先は `ghcr.io/babcs2035/gelande-lab` である．
 
 1. Checkout（submodules）・mise setup・QEMU・Buildx setup・GHCR login（`GITHUB_TOKEN`）．
 2. `docker buildx build` で `latest` と `${{ github.sha }}` の 2 タグを付与してビルド（GHA キャッシュ使用，`RUSUTSU_CSP_ENFORCE` はリポジトリ変数から）．`NEXT_PUBLIC_BASE_PATH` と `NEXT_PUBLIC_APP_ORIGIN` は必須の build arg で，リポジトリ変数から渡す．未設定（空）は Dockerfile の ARG に既定値がないため空文字になり，`appOrigin.ts` / `basePath.ts` がビルドを失敗させる．
@@ -82,6 +83,7 @@ Dockerfile の runner ステージは `check-runtime-files.ts`，`importCanonica
 ## ロールバック
 
 `workflow_dispatch` の `rollback_image_sha` に過去に成功したイメージ SHA を渡すと，`build-and-push` は skipped になり，`deploy` は指定 SHA（`DEPLOY_IMAGE_TAG`）で既存イメージを再配備する．新規ビルドを伴わないため，本番コードを変更せずに直前の既知良好イメージへ戻す用途である．
+取得先は配備成功記録から決める．旧 `ghcr.io/babcs2035/rusutsu` で配備したイメージも，同じ記録を使って検証し切り戻せる．
 
 ## 本番監査との関係
 

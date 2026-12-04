@@ -1,7 +1,7 @@
 /**
  * 公式照合ケース（uiContract.test.ts が読む期待値）。
  *
- * 期待値はスキー場ごとに rusutsu-library の
+ * 期待値はスキー場ごとに gelande-lab-library の
  * `data/lift-ticket-test-fixtures/official-cases/<resort-id>.json` に置く。
  * 公式資料から独立に転記したもので、計算結果から生成しない。
  * 1ファイルの形: { "audienceTickets": { "<resort>@<season>": [...] }, "cases": [OfficialCase, ...] }

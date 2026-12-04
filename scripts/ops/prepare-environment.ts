@@ -76,7 +76,7 @@ export function prepareEnvironment(
     databaseUrl = new URL(appEnv.DATABASE_URL);
     if (
       !["postgresql:", "postgres:"].includes(databaseUrl.protocol) ||
-      !["db", "rusutsu-db"].includes(databaseUrl.hostname) ||
+      !["db", "gelande-lab-db", "rusutsu-db"].includes(databaseUrl.hostname) ||
       (databaseUrl.port && databaseUrl.port !== "5432") ||
       decodeURIComponent(databaseUrl.username) !== dbEnv.POSTGRES_USER ||
       decodeURIComponent(databaseUrl.password) !== dbEnv.POSTGRES_PASSWORD ||

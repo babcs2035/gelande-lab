@@ -1,9 +1,10 @@
 services:
   app:
+    image: gelande-lab:local
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: rusutsu-app
+    container_name: gelande-lab-app
     ports:
       - "127.0.0.1:${APP_PORT:-3000}:3000"
     environment:
@@ -44,7 +45,7 @@ services:
 
   db:
     image: postgres:16-alpine
-    container_name: rusutsu-db
+    container_name: gelande-lab-db
     environment:
       POSTGRES_USER: rusutsu
       POSTGRES_PASSWORD: rusutsu

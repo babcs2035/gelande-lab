@@ -4,17 +4,19 @@
 
 ## ローカルで起動する
 
-Git，mise，Docker Compose と，非公開サブモジュール `src/private` の読み取り権限が必要である．
+Git，mise，Docker Compose と，非公開リポジトリ `gelande-lab-library`（サブモジュール `src/private`）の読み取り権限が必要である．
 
 ```sh
-git clone --recurse-submodules git@github.com:babcs2035/rusutsu.git
-cd rusutsu
+git clone --recurse-submodules git@github.com:babcs2035/gelande-lab.git
+cd gelande-lab
 mise install
 mise run setup
 mise run dev
 ```
 
 公開画面は [http://localhost:3000/rusutsu](http://localhost:3000/rusutsu)，管理画面は同じ URL の `/admin` にある．環境変数の見本は [.env.example](.env.example) を参照する．setup で開発用 PostgreSQL と Prisma を準備する．スキー場のデータが必要な場合は，正本 API への接続やバックアップの復元の手順を運用文書で確認する．
+
+既存の作業ディレクトリを改名した場合は，既存の DB ボリュームを使うため，`.env` の `COMPOSE_PROJECT_NAME` に変更前の Compose プロジェクト名を設定する．
 
 検証には `mise run check` と `mise run test` を使う．テスト用 DB の準備と個別試験の指定方法は [テストの実行](docs/d0020_testing.md) を参照する．コマンドの一覧は `mise tasks` で確認できる．
 

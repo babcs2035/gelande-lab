@@ -20,6 +20,7 @@ on:
 
 env:
   REGISTRY: ghcr.io
+  RELEASE_IMAGE: ghcr.io/babcs2035/gelande-lab
 
 jobs:
   ci-checks:
@@ -184,8 +185,8 @@ jobs:
             --build-arg "NEXT_PUBLIC_BASE_PATH=${{ vars.NEXT_PUBLIC_BASE_PATH }}" \
             --build-arg "NEXT_PUBLIC_APP_ORIGIN=${{ vars.NEXT_PUBLIC_APP_ORIGIN }}" \
             --load \
-            --tag "${{ env.REGISTRY }}/babcs2035/rusutsu:latest" \
-            --tag "${{ env.REGISTRY }}/babcs2035/rusutsu:${{ github.sha }}" \
+            --tag "${{ env.RELEASE_IMAGE }}:latest" \
+            --tag "${{ env.RELEASE_IMAGE }}:${{ github.sha }}" \
             --cache-from=type=gha \
             --cache-to=type=gha,mode=max \
             .
@@ -194,12 +195,12 @@ jobs:
         run: |
           docker pull postgres:16-alpine@sha256:1d5b02d3a9941fbd52437db4107f8c52d6297dac553ca1e5c299ebb3756b4857
           docker tag postgres:16-alpine@sha256:1d5b02d3a9941fbd52437db4107f8c52d6297dac553ca1e5c299ebb3756b4857 postgres:16-alpine
-          mise exec uv@0.7.10 -- uv run --no-project scripts/ops/verify-deployment-migration.py --image "${{ env.REGISTRY }}/babcs2035/rusutsu:${{ github.sha }}"
+          mise exec uv@0.7.10 -- uv run --no-project scripts/ops/verify-deployment-migration.py --image "${{ env.RELEASE_IMAGE }}:${{ github.sha }}"
 
       - name: Push the verified release image
         run: |
-          docker push "${{ env.REGISTRY }}/babcs2035/rusutsu:${{ github.sha }}"
-          docker push "${{ env.REGISTRY }}/babcs2035/rusutsu:latest"
+          docker push "${{ env.RELEASE_IMAGE }}:${{ github.sha }}"
+          docker push "${{ env.RELEASE_IMAGE }}:latest"
 
   deploy:
     name: Deploy Image to VPS

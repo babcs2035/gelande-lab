@@ -31,26 +31,33 @@ if args[0]=='image' and args[1]=='inspect':
             requested=args[-1].rsplit(':',1)[-1]
             current=record['current'] if args[-1].startswith('sha256:') or record['current']['sha']==requested else record['previous']
             if current is None: sys.exit(1)
-            print(json.dumps({'Id':current['imageId'],'RepoTags':['ghcr.io/babcs2035/rusutsu:'+current['sha']],'RepoDigests':['ghcr.io/babcs2035/rusutsu@'+current['digest']],'Config':{'Labels':{'com.rusutsu.image-cleanup':'app'}}}))
+            repository=current['repository']
+            label='com.gelande-lab.image-cleanup' if repository.endswith('/gelande-lab') else 'com.rusutsu.image-cleanup'
+            print(json.dumps({'Id':current['imageId'],'RepoTags':[repository+':'+current['sha']],'RepoDigests':[repository+'@'+current['digest']],'Config':{'Labels':{label:'app'}}}))
         elif '.Id' in template: print('sha256:'+'a'*64)
-        else: print('ghcr.io/babcs2035/rusutsu@sha256:'+'a'*64)
+        else: print(args[-1].rsplit(':',1)[0]+'@sha256:'+'a'*64)
 elif args[0]=='inspect':
     if '--format' not in args: print((root/'containers.json').read_text())
     elif '.Image' in args[args.index('--format')+1]: print('sha256:'+'a'*64)
     elif 'Labels' in args[args.index('--format')+1]: print('test-project')
-    else: print('test-image')
+elif args[0:2]==['container','inspect'] and mode=='legacy-names':
+    sys.exit(1)
 elif args[0]=='run' and '--workdir' in args:
     start=args.index('--entrypoint')+3
     script=args[start:]
     script[0]=str(pathlib.Path(os.environ['OPS_TEST_SCRIPTS'])/script[0])
     state=pathlib.Path(os.environ['OPS_TEST_STATE'])
     if script[0].endswith('prepare-environment.ts'): script.append(str(state))
-    if script[0].endswith('deployment-image.ts') and script[1] in ('recorded-image-id','verify-before-switch','verify-rollback-target'):
-        current=json.loads((state/'deployed-image.json').read_text())['current']
+    if script[0].endswith('deployment-image.ts') and script[1] in ('recorded-image-id','verify-before-switch','verify-rollback-target','rollback-repository'):
+        record=json.loads((state/'deployed-image.json').read_text())
+        current=record['current']
         if script[1]=='recorded-image-id': print(current['imageId'])
+        elif script[1]=='rollback-repository':
+            target=next((image for image in (current,record['previous']) if image and image['sha']==script[2]),None)
+            if not target: sys.exit(1)
+            print(target['repository'])
         elif mode=='invalid-rollback': sys.exit(1)
         elif script[1]=='verify-rollback-target':
-            record=json.loads((state/'deployed-image.json').read_text())
             if script[2] not in [record['current']['sha'], (record['previous'] or {}).get('sha')]: sys.exit(1)
         sys.exit(0)
     if script[0].endswith('deployment-image.ts') and script[1]=='record':
@@ -58,12 +65,13 @@ elif args[0]=='run' and '--workdir' in args:
         prev=None
         pf=state/'previous-image.json'
         if pf.exists(): prev=json.loads(pf.read_text())['current']
-        rec={"current":{"repository":"ghcr.io/babcs2035/rusutsu","tag":sha,"sha":sha,"imageId":image_id,"digest":digest},"previous":prev}
+        rec={"current":{"repository":script[6],"tag":sha,"sha":sha,"imageId":image_id,"digest":digest},"previous":prev}
         (state/'deployed-image.json').write_text(json.dumps(rec)+'\\n')
         sys.exit(0)
     sys.exit(subprocess.run([os.environ['OPS_TEST_NODE']]+script).returncode)
 elif args[0]=='compose':
-    if '--format' in args:
+    if args[-3:]==['ps','-q','app']: print('new-app-container-id')
+    elif '--format' in args:
         app={k:os.environ.get(k,'') for k in ['AUTH_URL','API_BEARER_TOKEN']}
         app['PUBLIC_READINESS_URL']=os.environ.get('API_BASE_URL','')
         print(json.dumps({'services':{'app':{'environment':app}},'volumes':{'postgres_data':{'external':True,'name':'existing-data'}}}))
@@ -201,13 +209,13 @@ test("an unverifiable rollback image stops deployment before app or DB changes",
   }
 });
 
-test("rollback keeps the pinned worker bytes and skips migrations and initialization", () => {
+test("rollback pulls the recorded legacy image and skips migrations and initialization", () => {
   const f = fixture();
   try {
     const currentSha = "b".repeat(40);
     const rollbackSha = "a".repeat(40);
     const current = {
-      repository: "ghcr.io/babcs2035/rusutsu",
+      repository: "ghcr.io/babcs2035/gelande-lab",
       tag: currentSha,
       sha: currentSha,
       imageId: `sha256:${"b".repeat(64)}`,
@@ -242,6 +250,11 @@ test("rollback keeps the pinned worker bytes and skips migrations and initializa
       /migrate deploy|--initialize|migrateCanonicalMaps/,
     );
     assert.match(f.calls(), /verify-rollback-target/);
+    assert.ok(
+      f
+        .calls()
+        .includes(`docker pull ghcr.io/babcs2035/rusutsu:${rollbackSha}`),
+    );
     assert.equal(
       JSON.parse(
         readFileSync(path.join(f.stateRoot, "deployed-image.json"), "utf8"),
@@ -359,8 +372,30 @@ test("initialization migrates/imports and records only after readiness", () => {
       readFileSync(path.join(f.stateRoot, "deployed-image.json"), "utf8"),
     );
     assert.equal(record.current.imageId, `sha256:${"a".repeat(64)}`);
+    assert.equal(record.current.repository, "ghcr.io/babcs2035/gelande-lab");
     assert.equal(record.current.digest, `sha256:${"a".repeat(64)}`);
     assert.equal(record.previous, null);
+  } finally {
+    f.clean();
+  }
+});
+
+test("deployment discovers legacy containers in the existing Compose project", () => {
+  const f = fixture();
+  try {
+    const result = f.run("deploy.sh", { OPS_TEST_FAILURE: "legacy-names" });
+    assert.equal(result.status, 0, result.stderr);
+    const calls = f.calls();
+    assert.match(calls, /docker inspect rusutsu-db rusutsu-app/u);
+    assert.match(calls, /docker pull ghcr\.io\/babcs2035\/gelande-lab:/u);
+    assert.match(
+      calls,
+      /docker compose --env-file \/dev\/null -p test-project .* up -d --wait db/u,
+    );
+    assert.match(
+      calls,
+      /docker inspect --format \{\{\.Image\}\} new-app-container-id/u,
+    );
   } finally {
     f.clean();
   }
