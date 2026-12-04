@@ -1,19 +1,10 @@
+import { getExternalImageUrl } from "@/shared/utils/externalImage";
+
 export type FeatureMedia = { images: string[]; videos: string[] };
 
-export function httpUrl(value?: string | null) {
-  try {
-    const url = new URL(value?.trim() ?? "");
-    return url.protocol === "https:" || url.protocol === "http:"
-      ? url.href
-      : null;
-  } catch {
-    return null;
-  }
-}
-
 /** Embed only a known YouTube video, including shared links and Shorts. */
-export function youtubeEmbedUrl(value?: string | null) {
-  const valid = httpUrl(value);
+export function youtubeEmbedUrl(value?: string | null): string | null {
+  const valid = getExternalImageUrl(value);
   if (!valid) return null;
   const url = new URL(valid);
   const host = url.hostname.replace(/^(www\.|m\.)/u, "");
@@ -39,6 +30,7 @@ export function youtubeEmbedUrl(value?: string | null) {
   return embed.href;
 }
 
+/** コースやリフトの写真と動画を重複を除いて取り出す． */
 export function collectFeatureMedia(
   properties: Array<{
     image?: string | null;
@@ -49,7 +41,7 @@ export function collectFeatureMedia(
   const images = new Set<string>();
   const videos = new Set<string>();
   for (const item of properties) {
-    const image = httpUrl(item.image);
+    const image = getExternalImageUrl(item.image);
     if (image) images.add(image);
     for (const value of [item.youtubeUrl, item.link]) {
       const video = youtubeEmbedUrl(value);

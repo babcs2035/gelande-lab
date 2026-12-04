@@ -1,6 +1,7 @@
 "use client";
 
 import { Images, X } from "lucide-react";
+import Image from "next/image";
 import { useId } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -110,10 +111,11 @@ export function EvidenceFields({
           />
           {value.photos.map(photo => (
             <div key={photo.url} className="relative">
-              {/* biome-ignore lint/performance/noImgElement: 端末内の写真のプレビューなので最適化を通さない */}
-              <img
+              <Image
                 src={photo.url}
                 alt={photo.file.name}
+                width={64}
+                height={64}
                 className="size-16 rounded-lg border border-gray-200 bg-gray-100 object-cover text-xs break-all text-gray-500"
               />
               <Button

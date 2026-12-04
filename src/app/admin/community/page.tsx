@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -67,7 +68,7 @@ export default async function CommunityAdminPage({
         skip: (page - 1) * 50,
         include: {
           author: { select: { id: true, publicName: true } },
-          photos: { select: { id: true } },
+          photos: { select: { id: true, width: true, height: true } },
           entries: { orderBy: { position: "asc" } },
         },
       }),
@@ -190,10 +191,12 @@ export default async function CommunityAdminPage({
                   target="_blank"
                   rel="noreferrer"
                 >
-                  {/* biome-ignore lint/performance/noImgElement: private authenticated media */}
-                  <img
+                  <Image
                     alt="投稿写真"
                     src={`${BASE_PATH}/api/community/photos/${photo.id}`}
+                    width={photo.width}
+                    height={photo.height}
+                    unoptimized
                     className="size-24 rounded object-cover"
                   />
                 </a>

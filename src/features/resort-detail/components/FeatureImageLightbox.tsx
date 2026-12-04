@@ -1,9 +1,14 @@
 "use client";
 
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import Image from "next/image";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
+import { isCourseImageUrl } from "@/shared/utils/externalImage";
+
+const LIGHTBOX_IMAGE_WIDTH = 1200;
+const LIGHTBOX_IMAGE_HEIGHT = 900;
 
 /**
  * 拡大表示する 1 枚の写真。読み込み失敗時は元のサイトへのリンクに切り替える。
@@ -11,7 +16,10 @@ import { Button } from "@/components/ui/button";
  */
 function LightboxImage({ url, name }: { url: string; name: string }) {
   const [failed, setFailed] = useState(false);
-  if (failed) {
+  const [aspectRatio, setAspectRatio] = useState(
+    LIGHTBOX_IMAGE_WIDTH / LIGHTBOX_IMAGE_HEIGHT,
+  );
+  if (failed || !isCourseImageUrl(url)) {
     return (
       <div className="flex max-w-sm flex-col items-center gap-3 rounded-lg bg-white/10 p-8 text-center text-sm text-white">
         <p>写真を表示できませんでした。</p>
@@ -27,11 +35,24 @@ function LightboxImage({ url, name }: { url: string; name: string }) {
     );
   }
   return (
-    // biome-ignore lint/performance/noImgElement: 外部画像は Next Image の対象外
-    <img
+    <Image
       src={url}
       alt={`${name}の写真`}
-      className="max-h-[calc(100dvh-3rem)] max-w-[calc(100vw-3rem)] rounded-lg object-contain shadow-2xl"
+      width={LIGHTBOX_IMAGE_WIDTH}
+      height={LIGHTBOX_IMAGE_HEIGHT}
+      sizes="calc(100vw - 3rem)"
+      className="block h-auto rounded-lg object-contain shadow-2xl"
+      style={{
+        aspectRatio,
+        width: `min(calc(100vw - 3rem), calc((100dvh - 3rem) * ${aspectRatio}))`,
+      }}
+      onLoad={({ currentTarget }) => {
+        if (currentTarget.naturalHeight > 0) {
+          setAspectRatio(
+            currentTarget.naturalWidth / currentTarget.naturalHeight,
+          );
+        }
+      }}
       onError={() => setFailed(true)}
     />
   );

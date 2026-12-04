@@ -1,40 +1,33 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
 import { ExternalLinkComponent } from "@/shared/components/ExternalLink";
-import { BASE_PATH } from "@/shared/utils/basePath";
 import type { TrailMapLinks } from "../utils/trailMapLinks";
+import { isTrailMapPdf, trailMapProxyUrl } from "../utils/trailMapUrl";
 
-const isPdf = (url: string) => /\.pdf($|\?)/i.test(url);
-
-// 公式サイトの埋め込み拒否（X-Frame-Options）や拡張子なしPDFを避けるため、同一オリジン経由で出す
-const proxiedUrl = (url: string) =>
-  `${BASE_PATH}/api/trail-map?url=${encodeURIComponent(url)}`;
-
+/** 画像の取得に失敗した場合は，拡張子なしの PDF や中継 API のエラーを表示する． */
 function TrailMapItem({ url }: { url: string }) {
-  // 直接の <img> が失敗したら（http の画像・外部表示の拒否など）中継の <img> で出し直し、
-  // それも失敗したら拡張子のないPDFとみなして iframe で出す。
-  // 画像を iframe で出すと枠に合わせて縮まず、原寸の左上だけが映るので画像は必ず <img> で出す。
-  const [stage, setStage] = useState<"direct" | "proxy" | "frame">(
-    // https のページから http の画像は読めない（ブラウザが https に直して失敗する）ので最初から中継
-    isPdf(url) ? "frame" : url.startsWith("http:") ? "proxy" : "direct",
-  );
-  if (stage === "frame") {
+  const [showDocument, setShowDocument] = useState(() => isTrailMapPdf(url));
+  const src = trailMapProxyUrl(url);
+  if (showDocument) {
     return (
       <iframe
-        src={`${proxiedUrl(url)}#toolbar=0&navpanes=0&view=Fit`}
+        src={`${src}#toolbar=0&navpanes=0&view=Fit`}
         title="ゲレンデマップ"
         className="h-[400px] w-full border-0 bg-white"
       />
     );
   }
   return (
-    // biome-ignore lint/performance/noImgElement: 外部サイトが公開する画像をそのまま表示するため next/image の最適化は使わない
-    <img
-      key={stage}
-      src={stage === "direct" ? url : proxiedUrl(url)}
+    // 文字を読める原寸のまま配信し，同じレスポンスをオフライン保存に使う．
+    <Image
+      src={src}
       alt="ゲレンデマップ"
-      onError={() => setStage(stage === "direct" ? "proxy" : "frame")}
+      width={0}
+      height={0}
+      unoptimized
+      onError={() => setShowDocument(true)}
       className="h-auto w-full"
     />
   );
@@ -61,7 +54,7 @@ export function TrailMapPanel({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-slate-200 bg-white px-3 py-2 text-sm">
         {links.mapUrls[0] && (
           <ExternalLinkComponent href={links.mapUrls[0].url}>
-            {isPdf(links.mapUrls[0].url)
+            {isTrailMapPdf(links.mapUrls[0].url)
               ? "マップPDFを開く"
               : "マップ画像を開く"}
           </ExternalLinkComponent>

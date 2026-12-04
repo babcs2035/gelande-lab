@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { getExternalImageUrl } from "./externalImage";
+import { getExternalImageUrl, isCourseImageUrl } from "./externalImage";
 
 test("http(s) の絶対 URL はそのまま通す", () => {
   assert.equal(
@@ -33,4 +33,18 @@ test("空・未設定・相対パス・不正な値は null", () => {
 test("http(s) 以外のスキームは通さない", () => {
   assert.equal(getExternalImageUrl("javascript:alert(1)"), null);
   assert.equal(getExternalImageUrl("data:image/png;base64,AAAA"), null);
+});
+
+test("コース写真は登録したオリジンの標準ポートから取得する", () => {
+  assert.equal(isCourseImageUrl("https://rusutsu.com/assets/course.jpg"), true);
+  assert.equal(isCourseImageUrl("http://takatsue.jp/assets/course.jpg"), true);
+  assert.equal(isCourseImageUrl("https://rusutsu.com:8080/course.jpg"), false);
+  assert.equal(
+    isCourseImageUrl("https://rusutsu.com.example.org/course.jpg"),
+    false,
+  );
+  assert.equal(
+    isCourseImageUrl("https://user:pass@rusutsu.com/course.jpg"),
+    false,
+  );
 });

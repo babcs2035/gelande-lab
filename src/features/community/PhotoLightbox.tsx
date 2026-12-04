@@ -85,14 +85,26 @@ export function PhotoLightbox({
       {/* 読み込み前から縦横比で大きさを決め、一覧で読み込み済みの小さい写真を敷いておく。
           大きさが決まっていないと、読み込み後に写真が広がって流れて見える。 */}
       <div
-        className="relative cursor-auto rounded-lg bg-cover bg-center shadow-2xl"
+        className="relative cursor-auto rounded-lg shadow-2xl"
         style={{
           aspectRatio: `${photo.width} / ${photo.height}`,
           // 縦長の写真でも、重ねる先（画面またはダイアログ）の高さに収める
           width: `min(100%, calc((${dialogHost && hostHeight ? `${hostHeight}px` : "100dvh"} - 6rem) * ${photo.width / photo.height}))`,
-          backgroundImage: `url(${photo.thumbnailSrc ?? photo.src ?? `${photoUrl(photo.id)}?size=thumb`})`,
         }}
       >
+        <Image
+          src={
+            photo.thumbnailSrc ??
+            photo.src ??
+            `${photoUrl(photo.id)}?size=thumb`
+          }
+          alt=""
+          aria-hidden="true"
+          width={photo.width}
+          height={photo.height}
+          unoptimized
+          className="absolute inset-0 size-full rounded-lg object-cover"
+        />
         <Image
           key={photo.id}
           src={photo.src ?? photoUrl(photo.id)}
@@ -100,7 +112,7 @@ export function PhotoLightbox({
           width={photo.width}
           height={photo.height}
           unoptimized
-          className="block size-full rounded-lg object-contain"
+          className="relative block size-full rounded-lg object-contain"
         />
         <Button
           type="button"

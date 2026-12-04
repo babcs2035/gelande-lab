@@ -1,4 +1,4 @@
-/* 閲覧済みの公開地図専用。管理画面、認証、API、Server Action はキャッシュしない。 */
+/* 閲覧済みの公開地図専用。API は公開ゲレンデマップ画像だけをキャッシュする． */
 /* RUSUTSU_MAP_SW_ROLLBACK_COMPATIBLE */
 const PREFIX = "rusutsu-map-v1";
 const HOME = `${PREFIX}-home`;
@@ -39,6 +39,10 @@ const isMapPath = pathname => {
 const isTile = url =>
   url.origin === "https://cyberjapandata.gsi.go.jp" &&
   /^\/xyz\/(pale|seamlessphoto)\/\d+\/\d+\/\d+\.(png|jpg)$/.test(url.pathname);
+const isTrailMapProxy = url =>
+  url.origin === self.location.origin &&
+  url.pathname === `${BASE}/api/trail-map` &&
+  url.searchParams.has("url");
 let writes = Promise.resolve();
 const sizes = new Map();
 const assetsByClient = new Map();
@@ -120,6 +124,14 @@ function saveBounded(name, request, response, limit, strict = false) {
     const opaqueImage = name === IMAGES && response.type === "opaque";
     if ((!response.ok || response.type === "opaque") && !opaqueImage)
       throw new Error("unusable response");
+    const key = typeof request === "string" ? request : request.url;
+    if (name === IMAGES && isTrailMapProxy(new URL(key))) {
+      const mediaType = response.headers.get("content-type") ?? "";
+      // 拡張子のない PDF も同じ API が返すため，画像の保存対象から外す．
+      if (mediaType === "application/pdf") return;
+      if (!mediaType.startsWith("image/"))
+        throw new Error("unusable map image");
+    }
     const cache = await caches.open(name);
     if (!sizes.has(name)) {
       const entries = new Map();
@@ -136,7 +148,6 @@ function saveBounded(name, request, response, limit, strict = false) {
       sizes.set(name, entries);
     }
     const entries = sizes.get(name);
-    const key = typeof request === "string" ? request : request.url;
     const evict = name === VIEWED_TILES;
     const bytes = opaqueImage ? null : await response.clone().arrayBuffer();
     const byteLength = bytes ? bytes.byteLength : 7 * 1024 * 1024;
@@ -332,13 +343,20 @@ async function saveDetail(data, clientId) {
         true,
       );
     });
-    // 公式マップ画像は資格情報なしで保存。opaque画像は保守的に7MiBとして予算計上。
+    // 画像は表示と同じ中継 URL で保存する．以前の画面から届く外部 URL にも対応する．
     await pool((data.images || []).slice(0, 12), async value => {
       const url = new URL(value, homeURL);
-      if (url.protocol !== "https:" || url.origin === self.location.origin)
+      const proxied = isTrailMapProxy(url);
+      if (
+        !proxied &&
+        (url.protocol !== "https:" || url.origin === self.location.origin)
+      )
         throw new Error("invalid image");
       await cachedAsset(
-        new Request(url, { mode: "no-cors", credentials: "omit" }),
+        new Request(url, {
+          mode: proxied ? "same-origin" : "no-cors",
+          credentials: "omit",
+        }),
         IMAGES,
         120,
         true,
@@ -508,7 +526,10 @@ self.addEventListener("fetch", event => {
     );
     return;
   }
-  if (request.destination === "image" && url.origin !== self.location.origin) {
+  if (
+    request.destination === "image" &&
+    (isTrailMapProxy(url) || url.origin !== self.location.origin)
+  ) {
     event.respondWith(
       (async () => {
         try {

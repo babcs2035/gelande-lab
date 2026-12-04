@@ -10,6 +10,8 @@ import {
   CarouselNext,
   CarouselPrevious,
 } from "@/components/ui/carousel";
+import { isSitePath } from "@/shared/utils/basePath";
+import { isCourseImageUrl } from "@/shared/utils/externalImage";
 
 /**
  * スキー場の画像をスライドショーで表示するcarousel。
@@ -28,7 +30,9 @@ export const ImageCarousel = ({
   const [failedSrcs, setFailedSrcs] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
-  const visibleImages = images.filter(src => !failedSrcs.has(src));
+  const visibleImages = images.filter(
+    src => !failedSrcs.has(src) && (isSitePath(src) || isCourseImageUrl(src)),
+  );
 
   const handleImageError = useCallback((src: string) => {
     setFailedSrcs(prev => (prev.has(src) ? prev : new Set(prev).add(src)));

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { collectFeatureMedia, httpUrl, youtubeEmbedUrl } from "./featureMedia";
+import { collectFeatureMedia, youtubeEmbedUrl } from "./featureMedia";
 
 test("YouTube共有URL・Shorts・埋め込みURLを同じ動画へ変換し、開始位置を保つ", () => {
   const expected = "https://www.youtube-nocookie.com/embed/abcdefghijk";
@@ -33,7 +33,6 @@ test("埋め込み対象を動画URLに限定し、偽装ホストと実行可�
     "data:text/html,hello",
   ])
     assert.equal(youtubeEmbedUrl(url), null);
-  assert.equal(httpUrl("javascript:alert(1)"), null);
 });
 
 test("複数区間で共有する写真と動画を重複表示せず、リフトの動画リンクも扱う", () => {

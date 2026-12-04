@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { runInNewContext } from "node:vm";
+import { trailMapProxyUrl } from "../../resort-detail/utils/trailMapUrl";
 import { MAPLIBRE_WORKER_URL } from "../maplibre/mapWorkerUrl";
 
 const source = readFileSync("public/map-sw.js", "utf8");
@@ -68,7 +69,12 @@ function worker(
     setTimeout,
     clearTimeout,
   });
-  const dispatch = (request: { url: string; method: string; mode: string }) => {
+  const dispatch = (request: {
+    url: string;
+    method: string;
+    mode: string;
+    destination?: string;
+  }) => {
     let response: Promise<Response> | undefined;
     handlers.get("fetch")?.({
       request,
@@ -160,6 +166,45 @@ test("保存した地理院タイルは圏外でも使える", async () => {
   );
   const response = await runtime.dispatch({ url, method: "GET", mode: "cors" });
   assert.equal(await response?.text(), "tile");
+});
+
+test("中継したゲレンデマップは同じ URL で圏外でも使え，PDF は画像として保存しない", async () => {
+  const origin = "https://example.com";
+  const image = new URL(trailMapProxyUrl("https://example.org/map.png"), origin)
+    .href;
+  const document = new URL(trailMapProxyUrl("https://example.org/map"), origin)
+    .href;
+  let online = true;
+  const runtime = worker(async request => {
+    assert.ok(online, "offline images must be read from the cache");
+    assert.equal(request.credentials, "omit");
+    return request.url === image
+      ? new Response("image", { headers: { "content-type": "image/png" } })
+      : new Response("pdf", { headers: { "content-type": "application/pdf" } });
+  });
+  await (await runtime.caches.open("rusutsu-map-v1-home")).put(
+    `${origin}/rusutsu`,
+    new Response("home"),
+  );
+  await runtime.message({
+    type: "SAVE_DETAIL",
+    id: "test",
+    images: [image, document],
+    tiles: [],
+    complete: true,
+  });
+  online = false;
+  const result = await runtime.dispatch({
+    url: image,
+    method: "GET",
+    mode: "no-cors",
+    destination: "image",
+  });
+  assert.equal(await result?.text(), "image");
+  assert.equal(
+    await (await runtime.caches.open("rusutsu-map-v1-images")).match(document),
+    undefined,
+  );
 });
 
 test("保存禁止でもオンラインの画面とスクリプトを読み込める", async () => {

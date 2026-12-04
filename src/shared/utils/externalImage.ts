@@ -1,20 +1,25 @@
-/**
- * クロールで集めた外部サイトの画像 URL の扱い。
- *
- * コース画像はスキー場ごとの公式サイト上にあり、ホスト名は
- * スキー場を追加するたびに増える（現時点で 14 ホスト）。
- * next.config.js の `images.remotePatterns` では列挙しきれないため、
- * この種の画像は `unoptimized` で直接読み込む。
- *
- * remotePatterns に載っていないホストを最適化つきで読み込むと、
- * 開発時は `Invalid src prop ... is not configured under images` で
- * ランタイムエラーになり、本番では画像最適化 API が 400 を返して
- * 画像が表示されない。
- */
+/** コース写真の外部 URL を検証し，Next.js と表示側で同じ取得先を使う． */
+export const COURSE_IMAGE_HOSTS = [
+  "http://takatsue.jp",
+  "https://nobeyama.chateraiseski.jp",
+  "https://rusutsu.com",
+  "https://shigakogen.co.jp",
+  "https://winghills.net",
+  "https://www.akihachi.jp",
+  "https://www.dynaland.co.jp",
+  "https://www.hakuba47.co.jp",
+  "https://www.hakubaescal.com",
+  "https://www.happo-one.jp",
+  "https://www.norn.co.jp",
+  "https://www.oito.co.jp",
+  "https://www.yeti-resort.com",
+  "https://www.yukidaruma-kogen.com",
+];
+
+const courseImageOrigins = new Set(COURSE_IMAGE_HOSTS);
 
 /**
- * next/image の src として安全に渡せる外部 URL を返す。
- * 空文字・相対パス・http(s) 以外のスキームは null にして描画自体を止める。
+ * HTTP(S) の絶対 URL を正規化する．認証情報を含む URL は除く．
  */
 export const getExternalImageUrl = (
   value: string | null | undefined,
@@ -24,9 +29,20 @@ export const getExternalImageUrl = (
 
   try {
     const url = new URL(trimmed);
-    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    if (
+      (url.protocol !== "https:" && url.protocol !== "http:") ||
+      url.username ||
+      url.password
+    )
+      return null;
     return url.toString();
   } catch {
     return null;
   }
 };
+
+/** 最適化エンドポイントが取得できるコース写真かを判定する． */
+export function isCourseImageUrl(value: string): boolean {
+  const url = getExternalImageUrl(value);
+  return url !== null && courseImageOrigins.has(new URL(url).origin);
+}

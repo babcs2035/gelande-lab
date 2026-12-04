@@ -6,6 +6,7 @@
 // 現地レポートはグローバルの DayReportsModal で開き、投稿編集は詳細の
 // 投稿画面へ移す（戻ってきたら COMPOSER_RETURN_EVENT でこのビューを再開する）。
 import { UserRound } from "lucide-react";
+import Image from "next/image";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SkiTracksHistory } from "@/features/ski-tracks/SkiTracksHistory";
@@ -73,11 +74,11 @@ export function AccountCommunityBody({
       {user && (
         <div className="flex shrink-0 items-center gap-2.5 px-4 pt-2.5 pb-1">
           {user.image ? (
-            // biome-ignore lint/performance/noImgElement: authenticated external avatar
-            <img
+            <Image
               src={user.image}
               alt=""
-              referrerPolicy="no-referrer"
+              width={32}
+              height={32}
               className="size-8 shrink-0 rounded-full"
             />
           ) : (

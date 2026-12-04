@@ -1,10 +1,13 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
+import { isCourseImageUrl } from "@/shared/utils/externalImage";
 import type { FeatureMedia } from "../utils/featureMedia";
 import { FeatureSectionTitle } from "./FeatureHeadline";
 import { FeatureImageLightbox } from "./FeatureImageLightbox";
 
+/** 写真を固定比率で表示し，取得に失敗しても拡大表示への導線を残す． */
 function FeatureImage({
   url,
   name,
@@ -20,19 +23,19 @@ function FeatureImage({
       type="button"
       onClick={onOpen}
       aria-label={`${name}の写真を拡大表示する`}
-      className="relative block overflow-hidden rounded-md bg-slate-100"
+      className="relative block aspect-[4/3] overflow-hidden rounded-md bg-slate-100"
     >
-      {failed ? (
-        <span className="flex aspect-[4/3] w-full items-center justify-center p-2 text-center text-xs text-slate-500">
+      {failed || !isCourseImageUrl(url) ? (
+        <span className="flex size-full items-center justify-center p-2 text-center text-xs text-slate-500">
           写真を拡大表示
         </span>
       ) : (
-        // biome-ignore lint/performance/noImgElement: 外部画像は Next Image の対象外
-        <img
+        <Image
           src={url}
           alt={`${name}の写真`}
-          loading="lazy"
-          className="aspect-[4/3] w-full object-cover"
+          fill
+          sizes="(min-width: 640px) 165px, 50vw"
+          className="object-cover"
           onError={() => setFailed(true)}
         />
       )}
@@ -72,7 +75,7 @@ export function FeatureMediaGallery({
               src={url}
               title={`${name}のYouTube動画 ${index + 1}`}
               loading="lazy"
-              // 本番の same-origin ポリシーのままだと送り元が届かず、YouTube がエラー153を返す
+              // YouTube のプレーヤーは埋め込み元のオリジンを必要とする．
               referrerPolicy="strict-origin-when-cross-origin"
               allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
               allowFullScreen

@@ -2,6 +2,7 @@
 
 import { RefreshCw } from "lucide-react";
 import { type Map as MapLibreMap, Marker } from "maplibre-gl";
+import { getImageProps } from "next/image";
 import { useRouter } from "next/navigation";
 import {
   type ReactNode,
@@ -311,14 +312,22 @@ function setMarkerContent(
   button.className =
     "relative flex rounded-md bg-white shadow-md outline-offset-2 focus-visible:outline-2 focus-visible:outline-blue-600";
   button.style.border = `3px solid ${COMMUNITY_KIND_COLORS[entry.kind]}`;
+  const markerPhotoSize = 40;
+  const {
+    props: { style, ...imageProps },
+  } = getImageProps({
+    src: `${BASE_PATH}/api/community/photos/${encodeURIComponent(entry.photo.id)}?size=map`,
+    alt: "",
+    width: markerPhotoSize,
+    height: markerPhotoSize,
+    loading: "eager",
+    unoptimized: true,
+    className: "size-10 rounded-[3px] object-cover",
+  });
   const image = document.createElement("img");
-  image.src = `${BASE_PATH}/api/community/photos/${encodeURIComponent(entry.photo.id)}?size=map`;
-  image.alt = "";
-  image.width = 40;
-  image.height = 40;
-  image.decoding = "async";
-  image.className = "size-10 rounded-[3px] object-cover";
   image.addEventListener("error", setDot, { once: true });
+  Object.assign(image.style, style);
+  Object.assign(image, imageProps);
   button.replaceChildren(image);
   if (count > 1 || entry.photoCount > 1) {
     const badge = document.createElement("span");

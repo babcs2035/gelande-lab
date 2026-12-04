@@ -1,5 +1,6 @@
 "use client";
 import { UserRound } from "lucide-react";
+import Image from "next/image";
 import { useSession } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -36,13 +37,12 @@ function ConnectedAccountButton({
     >
       {session?.user ? (
         session.user.image ? (
-          // Google provides this image; fixed dimensions prevent header shifts.
-          // biome-ignore lint/performance/noImgElement: authenticated external avatar
-          <img
+          <Image
             src={session.user.image}
             alt="プロフィール"
+            width={32}
+            height={32}
             className="size-8 rounded-full"
-            referrerPolicy="no-referrer"
           />
         ) : (
           <UserRound size={20} />

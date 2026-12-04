@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { promisify } from "node:util";
 import { gunzip } from "node:zlib";
 import escapeHtml from "escape-html";
+import { getImageProps } from "next/image";
 import sanitizeHtml from "sanitize-html";
 import { z } from "zod";
 import {
@@ -14,6 +15,7 @@ import {
   verifyStoredRenderedDom,
 } from "@/server/crawl-latest/artifactStorage";
 import { getCrawlLatestArtifact } from "@/server/crawl-latest/persistence";
+import { crawlPreviewImagePath } from "@/server/crawl-latest/previewImage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,6 +26,16 @@ const httpUrlSchema = z
   .string()
   .url()
   .refine(value => /^https?:\/\//iu.test(value));
+
+/** 元のページの相対パスを HTTP(S) の URL として解決する． */
+function resolvePreviewUrl(
+  value: string | undefined,
+  base?: string,
+): URL | null {
+  if (!value) return null;
+  const url = URL.parse(value, base);
+  return url && ["https:", "http:"].includes(url.protocol) ? url : null;
+}
 
 const errorResponse = (status: number, message: string) =>
   new Response(message, {
@@ -104,7 +116,7 @@ const highlightScript = `
  * 診断DOMを管理画面の中で見るためのプレビュー。
  *
  * 外部サイトのHTMLなので、CSPのsandboxで別オリジン扱いにし、ページのスクリプトは
- * 止める。相対パスの画像やCSSは取得時のURLを基準に読む。
+ * 止める．相対パスは取得時の URL を基準に解決し，画像は同一オリジンから読む．
  */
 export async function GET(
   request: Request,
@@ -117,19 +129,16 @@ export async function GET(
     return errorResponse(400, "診断DOMのIDが不正です。");
   }
   const search = new URL(request.url).searchParams;
-  const base = httpUrlSchema.safeParse(search.get("base"));
+  const base = httpUrlSchema.safeParse(search.get("base")).data;
   const selector = search.get("selector")?.slice(0, 1_000) || null;
 
   const html = await readArtifactHtml(artifactId.data);
   if (html instanceof Response) return html;
 
   const nonce = randomBytes(16).toString("base64");
-  const head = [
-    base.success ? `<base href="${escapeHtml(base.data)}">` : "",
-    `<script nonce="${nonce}" data-selector="${
-      selector ? escapeHtml(selector) : ""
-    }">${highlightScript}</script>`,
-  ].join("");
+  const head = `<script nonce="${nonce}" data-selector="${
+    selector ? escapeHtml(selector) : ""
+  }">${highlightScript}</script>`;
   // クロール済み HTML は外部サイト由来の信頼できないデータなので、regex ではなく
   // 既知のサニタイザ（sanitize-html）で script / meta refresh / base を除去する。
   // 既存のプレビュー挙動（それ以外のタグ・属性は保持）を維持するため、タグ・属性は
@@ -140,6 +149,47 @@ export async function GET(
     // script / base / meta refresh は exclusiveFilter で除去するため、
     // allowedTags: false による脆弱タグ警告を抑制する。
     allowVulnerableTags: true,
+    transformTags: {
+      img(tagName, { src, srcset: _srcset, ...attribs }) {
+        const source = resolvePreviewUrl(src, base);
+        const localSrc = /^data:image\//iu.test(src ?? "")
+          ? src
+          : source && crawlPreviewImagePath(source);
+        if (!localSrc) {
+          return { tagName, attribs };
+        }
+        const { props } = getImageProps({
+          src: localSrc,
+          alt: attribs.alt ?? "",
+          fill: true,
+          unoptimized: true,
+        });
+        return {
+          tagName,
+          attribs: { ...attribs, src: props.src, loading: "lazy" },
+        };
+      },
+      source(tagName, { srcset: _srcset, ...attribs }) {
+        return { tagName, attribs };
+      },
+      link(tagName, attribs) {
+        const href = resolvePreviewUrl(attribs.href, base);
+        return {
+          tagName,
+          attribs:
+            href && attribs.rel === "stylesheet"
+              ? { ...attribs, href: href.href }
+              : {},
+        };
+      },
+      a(tagName, attribs) {
+        const href = resolvePreviewUrl(attribs.href, base);
+        return {
+          tagName,
+          attribs: href ? { ...attribs, href: href.href } : attribs,
+        };
+      },
+    },
     exclusiveFilter: frame => {
       if (frame.tag === "script" || frame.tag === "base") return true;
       const httpEquiv = String(frame.attribs["http-equiv"] ?? "")
@@ -161,11 +211,12 @@ export async function GET(
       "Content-Security-Policy": [
         "sandbox allow-scripts",
         "default-src 'none'",
-        "img-src * data: blob:",
+        "img-src 'self' data: blob:",
         "style-src * 'unsafe-inline'",
         "font-src * data:",
         `script-src 'nonce-${nonce}'`,
         "form-action 'none'",
+        "base-uri 'none'",
         "frame-ancestors 'self'",
       ].join("; "),
     },

@@ -1,8 +1,8 @@
 import escapeHtml from "escape-html";
 import { readResortLinksMap } from "@/features/lift/server/liftFiles";
 import { boundResponseBody } from "@/server/boundedResponse";
+import { fetchPublicAsset } from "@/server/publicAssetUpstream";
 import { readPublicResortAccess } from "@/server/ski-resorts/publicAccess";
-import { fetchTrailMap } from "@/server/trailMapUpstream";
 
 const FETCH_TIMEOUT_MS = 20_000;
 const MAX_BYTES = 40 * 1024 * 1024;
@@ -74,9 +74,9 @@ export async function GET(request: Request) {
   );
   if (!registered) return errorPage(403, "地図を取得できませんでした。");
 
-  let upstream: Awaited<ReturnType<typeof fetchTrailMap>>;
+  let upstream: Awaited<ReturnType<typeof fetchPublicAsset>>;
   try {
-    upstream = await fetchTrailMap(
+    upstream = await fetchPublicAsset(
       url,
       AbortSignal.any([request.signal, AbortSignal.timeout(FETCH_TIMEOUT_MS)]),
     );

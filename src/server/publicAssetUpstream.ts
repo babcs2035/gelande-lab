@@ -1,4 +1,4 @@
-/** 公式マップの HTTP 接続先を DNS 解決時に検査し，接続と同じ IP に固定する． */
+/** 公開アセットの HTTP 接続先を DNS 解決時に検査し，接続と同じ IP に固定する． */
 import { lookup } from "node:dns/promises";
 import { get as httpGet, type IncomingMessage } from "node:http";
 import { get as httpsGet } from "node:https";
@@ -46,7 +46,7 @@ function isPublicAddress(address: string): boolean {
 }
 
 /** SNI と Host を保ちつつ，検証した DNS 結果だけをソケットへ渡す． */
-function requestMap(url: URL, signal: AbortSignal): Promise<IncomingMessage> {
+function requestAsset(url: URL, signal: AbortSignal): Promise<IncomingMessage> {
   return new Promise((resolve, reject) => {
     const get = url.protocol === "https:" ? httpsGet : httpGet;
     const request = get(
@@ -62,7 +62,7 @@ function requestMap(url: URL, signal: AbortSignal): Promise<IncomingMessage> {
                 isPublicAddress(address),
               );
               if (!allowed.length) {
-                callback(new Error("No public map address"), "", 0);
+                callback(new Error("No public asset address"), "", 0);
                 return;
               }
               if (options.all) callback(null, allowed);
@@ -79,7 +79,7 @@ function requestMap(url: URL, signal: AbortSignal): Promise<IncomingMessage> {
 }
 
 /** redirect ごとに URL と接続 IP を再検査し，同一の期限を本文にも適用する． */
-export async function fetchTrailMap(
+export async function fetchPublicAsset(
   initial: URL,
   signal: AbortSignal,
 ): Promise<{
@@ -98,14 +98,14 @@ export async function fetchTrailMap(
       (url.port && !["80", "443"].includes(url.port)) ||
       (isIP(host) && !isPublicAddress(host))
     ) {
-      throw new Error("Map destination is not allowed");
+      throw new Error("Asset destination is not allowed");
     }
-    const response = await requestMap(url, signal);
+    const response = await requestAsset(url, signal);
     const status = response.statusCode ?? 502;
     if (redirectStatuses.has(status)) {
       response.destroy();
       if (!response.headers.location)
-        throw new Error("Missing map redirect location");
+        throw new Error("Missing asset redirect location");
       url = new URL(response.headers.location, url);
       continue;
     }
@@ -120,7 +120,7 @@ export async function fetchTrailMap(
             : undefined;
     if (encoding && encoding !== "identity" && !decoder) {
       response.destroy();
-      throw new Error("Unsupported map encoding");
+      throw new Error("Unsupported asset encoding");
     }
     if (decoder) {
       response.once("error", error => decoder.destroy(error));
@@ -139,7 +139,7 @@ export async function fetchTrailMap(
           if (chunk.done) controller.close();
           else if (chunk.value instanceof Uint8Array)
             controller.enqueue(chunk.value);
-          else throw new Error("Invalid map body");
+          else throw new Error("Invalid asset body");
         },
         cancel() {
           source.destroy();
@@ -147,5 +147,5 @@ export async function fetchTrailMap(
       }),
     };
   }
-  throw new Error("Too many map redirects");
+  throw new Error("Too many asset redirects");
 }

@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import { APP_ORIGIN } from "./src/shared/utils/appOrigin";
 import { BASE_PATH } from "./src/shared/utils/basePath";
+import { COURSE_IMAGE_HOSTS } from "./src/shared/utils/externalImage";
 
 // 共有URL・サーバーアクションの許可オリジンに使うホスト名（例: ktak.dev）。
 const APP_ORIGIN_HOST = new URL(APP_ORIGIN).hostname;
@@ -14,10 +15,10 @@ const CSP = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   // googletagmanager.com は GA4 のスクリプト(script-src)・データ収集(connect-src)と
   // 併せて、sendBeacon 非対応環境のフォールバック画像ピクセル(img)も許可する。
-  "img-src 'self' data: blob: https://*.googleusercontent.com https://www.googletagmanager.com https://tile.openstreetmap.org https://tile.googleapis.com https://cyberjapandata.gsi.go.jp https://cyberjapandata2.gsi.go.jp",
+  "img-src 'self' data: blob: https://www.googletagmanager.com https://tile.openstreetmap.org https://tile.googleapis.com https://cyberjapandata.gsi.go.jp https://cyberjapandata2.gsi.go.jp",
   "font-src 'self' https://fonts.gstatic.com",
   "connect-src 'self' https://tile.openstreetmap.org https://tile.googleapis.com https://cyberjapandata.gsi.go.jp https://cyberjapandata2.gsi.go.jp https://www.google-analytics.com https://*.google-analytics.com",
-  "frame-src 'self' https://ja.snow-forecast.com",
+  "frame-src 'self' https://www.youtube-nocookie.com https://ja.snow-forecast.com",
   "worker-src 'self' blob:",
   "child-src 'self' blob:",
   "base-uri 'self'",
@@ -66,6 +67,10 @@ const nextConfig: NextConfig = {
       {
         source: "/admin/:path*",
         headers: [{ key: "X-Frame-Options", value: "DENY" }],
+      },
+      {
+        source: "/admin/crawl/artifacts/:artifactId/preview",
+        headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }],
       },
       {
         source: "/map-sw.js",
@@ -122,10 +127,29 @@ const nextConfig: NextConfig = {
     "dotenv",
   ],
   images: {
+    // 認可が必要な画像 API の応答を公開の最適化キャッシュへ入れない．
+    localPatterns: [
+      { pathname: `${BASE_PATH}/social/**`, search: "" },
+      { pathname: `${BASE_PATH}/_next/static/media/**`, search: "" },
+    ],
+    // 許可済み外部サイトの SVG も最適化エンドポイントを経由させる．
+    dangerouslyAllowSVG: true,
+    contentSecurityPolicy: "default-src 'none'; sandbox",
+    contentDispositionType: "attachment",
     remotePatterns: [
+      ...COURSE_IMAGE_HOSTS.map(origin => {
+        const url = new URL(origin);
+        return {
+          protocol:
+            url.protocol === "http:" ? ("http" as const) : ("https" as const),
+          hostname: url.hostname,
+          port: "",
+        };
+      }),
       {
         protocol: "https",
         hostname: "*.googleusercontent.com",
+        port: "",
       },
     ],
   },

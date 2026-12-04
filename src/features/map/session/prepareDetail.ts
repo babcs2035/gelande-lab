@@ -1,3 +1,7 @@
+import {
+  isTrailMapPdf,
+  trailMapProxyUrl,
+} from "@/features/resort-detail/utils/trailMapUrl";
 import { BASE_PATH } from "@/shared/utils/basePath";
 import type { SkiResortDetail } from "@/types/skiResorts";
 import { planResortTiles } from "./tilePlan";
@@ -33,8 +37,11 @@ export async function prepareDetail(data: SkiResortDetail, dataSaved: boolean) {
       maxZoom: plan.maxZoom,
       assets: performance.getEntriesByType("resource").map(entry => entry.name),
       images: (data.trailMapLinks?.mapUrls ?? [])
-        .filter(item => !/\.pdf($|\?)/i.test(item.url))
-        .map(item => item.url),
+        .filter(item => !isTrailMapPdf(item.url))
+        .map(
+          item =>
+            new URL(trailMapProxyUrl(item.url), window.location.origin).href,
+        ),
     });
   } catch {
     /* 次のオンライン復帰時に再試行する。 */
