@@ -15,6 +15,7 @@ for (const file of [
 
 const required = [
   "server.js",
+  ".next/routes-manifest.json",
   "prisma/schema.prisma",
   "prisma.config.ts",
   "node_modules/prisma/build/index.js",

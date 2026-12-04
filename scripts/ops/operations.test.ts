@@ -71,6 +71,7 @@ elif args[0]=='run' and '--workdir' in args:
     sys.exit(subprocess.run([os.environ['OPS_TEST_NODE']]+script).returncode)
 elif args[0]=='compose':
     if args[-3:]==['ps','-q','app']: print('new-app-container-id')
+    elif any('routes-manifest.json' in a for a in args): print('/build-prefix')
     elif '--format' in args:
         app={k:os.environ.get(k,'') for k in ['AUTH_URL','API_BEARER_TOKEN']}
         app['PUBLIC_READINESS_URL']=os.environ.get('API_BASE_URL','')
@@ -82,6 +83,7 @@ elif args[0]=='compose':
 `;
 const curlStub = `#!/usr/bin/env bash
 set -eu
+printf 'curl %s\\n' "\${*: -1}" >> "$OPS_TEST_ROOT/calls"
 if [[ "\${OPS_TEST_FAILURE:-}" == worker-mismatch && "\${*: -1}" == https://* ]]; then
   printf '%s\\n' 'legacy worker served'
   exit 0
@@ -164,6 +166,10 @@ test("deployment migrates the DB and requires public readiness without a fingerp
     assert.doesNotMatch(f.calls(), /rebuildCourseRecommendations/);
     assert.ok(
       f.calls().includes("check-readiness.ts https://example.test/rusutsu"),
+    );
+    assert.match(
+      f.calls(),
+      /curl http:\/\/127\.0\.0\.1:13000\/build-prefix\/map-sw\.js/u,
     );
     assert.equal(
       statSync(path.join(f.stateRoot, "map-sw.js")).mode & 0o777,

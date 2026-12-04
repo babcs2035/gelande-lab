@@ -28,7 +28,7 @@ export function validateSettings(
     );
   }
   if (!settings.API_BASE_URL) {
-    throw new Error("GitHub Variable DATA_API_BASE_URL is required.");
+    throw new Error("GitHub Variable API_BASE_URL is required.");
   }
   return {
     ...Object.fromEntries(
@@ -41,26 +41,27 @@ export function validateSettings(
   };
 }
 
-/** Normalizes a public Rusutsu URL after enforcing its HTTPS base path. */
+/** 本番の公開 URL を HTTPS に制限し，設定したパスを保つ． */
 function publicUrl(value: string): string {
   let url: URL;
+  const invalidUrl =
+    "API_BASE_URL must be an HTTPS URL without credentials, a query, or a fragment.";
   try {
     url = new URL(value);
   } catch {
-    throw new Error("The public URL must be HTTPS and end with /rusutsu.");
+    throw new Error(invalidUrl);
   }
   if (
     url.protocol !== "https:" ||
     !url.hostname ||
     url.username ||
     url.password ||
-    !["/rusutsu", "/rusutsu/"].includes(url.pathname) ||
     url.search ||
     url.hash
   ) {
-    throw new Error("The public URL must be HTTPS and end with /rusutsu.");
+    throw new Error(invalidUrl);
   }
-  return `${url.origin}/rusutsu`;
+  return `${url.origin}${url.pathname.replace(/\/+$/u, "")}`;
 }
 
 if (

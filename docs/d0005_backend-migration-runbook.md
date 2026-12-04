@@ -36,9 +36,9 @@ Settings → Secrets and variables → Actions で設定する．
 | --- | --- | --- |
 | `INITIALIZE_CANONICAL_DATA` | `true` | 初回成功後 `false` |
 | `ENABLE_CRAWL_LATEST_SCHEDULER` | 未設定または `true` で有効 | 停止時だけ `false` として再デプロイ |
-| `DATA_API_BASE_URL` | 必須．本番 HTTPS URL，末尾 `/rusutsu` | URL 変更時だけ更新 |
+| `API_BASE_URL` | 必須．ベースパスを含む本番 HTTPS URL | URL 変更時だけ更新 |
 
-`DATA_API_BASE_URL` を配備時の公開 URL として使い，`AUTH_URL` はそのオリジンに揃える．
+`API_BASE_URL` を配備時の公開 URL として使い，`AUTH_URL` はそのオリジンに揃える．
 未設定・無効な URL・未知の path・HTTP は拒否する．
 
 ### 任意のログイン設定 Secrets
@@ -70,7 +70,7 @@ Secrets/Variables の保存だけでは VPS は変わらず，次の CI/CD 実�
 13. app と scheduler を停止し，DB を健康確認して `prisma migrate deploy` を実行する．volume は削除しない．
 14. 初回指定時だけ，文書→短縮名の順で取り込む．
 15. 正本の地図が未移行の場合は，地図・営業集計・推薦特徴量を同じ transaction で移行する．app と，有効化指定された scheduler を起動する．
-16. 内部 healthcheck と，本番 HTTPS の `/rusutsu/api/ready`・`/rusutsu` の本文受信を確認する．ローカルと公開 HTTPS の両方で，配信中の Worker が運用領域のファイルと一致することも確認する．
+16. ビルド済みのベースパスで内部 healthcheck を行い，公開 URL とその配下の `/api/ready` の本文受信を確認する．ローカルと公開 HTTPS の両方で，配信中の Worker が運用領域のファイルと一致することも確認する．
 17. 成功時だけ設定を `runtime.env.sh` へ確定し，成功 SHA を保存する．
 
 配備同士も含めて，配備と VPS のバックアップが重ならない前提で運用する．配備用の SSH タイムアウトは 30 分である．
@@ -78,7 +78,7 @@ Secrets/Variables の保存だけでは VPS は変わらず，次の CI/CD 実�
 最終成功ログ：
 
 ```text
-Deployment completed; database and /rusutsu readiness checks passed.
+Deployment completed; database and public readiness checks passed.
 ```
 
 配備成功後は `docker image prune --force` で VPS のタグなし・未参照イメージを整理する．SHA tag が付いた現在版と切り戻し用のイメージは保持される．prune が失敗した場合は，配備 job の成功を維持し，warning と専用の失敗 job で GitHub の通常の workflow failure 通知を発生させる．通知 job は deploy job の結果だけを受け取る．

@@ -77,16 +77,13 @@ for (const shell of ["bash", "zsh"]) {
   }
 }
 
-test("CI/CD uses the data API variable as the sole public URL source", () => {
+test("CI/CD uses API_BASE_URL as its sole public URL source", () => {
   const workflow = readFileSync(".github/workflows/ci-cd.yml", "utf8");
   const prepare = workflow
     .split("- name: Prepare production settings from GitHub")[1]
     ?.split("- name:")[0];
   assert.ok(prepare);
-  assert.match(
-    prepare,
-    /^\s*API_BASE_URL: \$\{\{ vars\.DATA_API_BASE_URL \}\}$/mu,
-  );
+  assert.match(prepare, /^\s*API_BASE_URL: \$\{\{ vars\.API_BASE_URL \}\}$/mu);
 });
 
 test("CI/CD prunes all unused Docker images after a successful deployment", () => {

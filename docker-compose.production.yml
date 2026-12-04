@@ -24,7 +24,7 @@ services:
       - CRAWLER_ARTIFACT_ROOT=/app/var/crawler-artifacts
       - CRAWLER_ARTIFACT_RETENTION_DAYS=${CRAWLER_ARTIFACT_RETENTION_DAYS:-30}
       - SHARE_IMAGE_CACHE_ROOT=/app/var/share-images
-      - PUBLIC_READINESS_URL=${API_BASE_URL:?API_BASE_URL must be the public HTTPS URL including /rusutsu}
+      - PUBLIC_READINESS_URL=${API_BASE_URL:?API_BASE_URL must be the public HTTPS URL}
     volumes:
       - crawler_artifacts:/app/var/crawler-artifacts
       - share_images:/app/var/share-images

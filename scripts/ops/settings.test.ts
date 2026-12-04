@@ -53,11 +53,19 @@ test("community moderation settings survive deploys and explicit updates", () =>
 test("explicit GitHub API URL overrides the existing public origin", () => {
   const output = prepareEnvironment(existingContainers(), {
     ...settings,
-    API_BASE_URL: "https://new.example.test/rusutsu/",
+    API_BASE_URL: "https://new.example.test/tools/snow/",
   });
   assert.equal(output.AUTH_URL, "https://new.example.test");
-  assert.equal(output.API_BASE_URL, "https://new.example.test/rusutsu");
+  assert.equal(output.API_BASE_URL, "https://new.example.test/tools/snow");
   assert.equal(output.API_BEARER_TOKEN, settings.API_BEARER_TOKEN);
+});
+
+test("the public API can be served at the root", () => {
+  const output = prepareEnvironment(existingContainers(), {
+    ...settings,
+    API_BASE_URL: "https://example.test/",
+  });
+  assert.equal(output.API_BASE_URL, "https://example.test");
 });
 
 for (const failure of [

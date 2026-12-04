@@ -103,8 +103,9 @@ fi
 # Recovery rebuilds use the existing CLI only after an operator-directed backup.
 compose up -d --wait --wait-timeout 180
 compose exec -T app node scripts/ops/check-readiness.ts "$API_BASE_URL"
+local_base_path="$(compose exec -T app node --print 'require("./.next/routes-manifest.json").basePath')"
 for worker_url in \
-  "http://127.0.0.1:${APP_PORT:-3000}/rusutsu/map-sw.js" \
+  "http://127.0.0.1:${APP_PORT:-3000}${local_base_path}/map-sw.js" \
   "${API_BASE_URL%/}/map-sw.js"; do
   curl --fail --silent --show-error --max-time 10 "$worker_url" \
     | cmp -s - "$worker_override" \
@@ -122,4 +123,4 @@ running_image_id="$(docker inspect --format '{{.Image}}' "$running_container")"
 ops_node deployment-image.ts record "$DEPLOY_IMAGE_TAG" "$image_id" "$image_digest" /operations "$image_repository"
 mv "$OPS_STATE_DIR/pending.env.sh" "$OPS_STATE_DIR/runtime.env.sh"
 printf '%s\n' "$DEPLOY_IMAGE_TAG" > "$OPS_STATE_DIR/deployed-image-sha"
-printf '%s\n' 'Deployment completed; database and /rusutsu readiness checks passed.'
+printf '%s\n' 'Deployment completed; database and public readiness checks passed.'
