@@ -1,6 +1,6 @@
 export const settings: Record<string, string> = {
   API_BEARER_TOKEN: "a".repeat(64),
-  API_BASE_URL: "",
+  API_BASE_URL: "https://example.test/rusutsu/",
 };
 
 /** Builds disposable Docker metadata for deployment operation tests. */

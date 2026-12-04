@@ -1,13 +1,18 @@
-import { publicUrl, validateSettings } from "./production-settings.ts";
+import { validateSettings } from "./production-settings.ts";
 
 try {
   let input = "";
   for await (const chunk of process.stdin) input += chunk;
   const config = JSON.parse(input);
   const app = config.services.app.environment;
-  validateSettings(app);
-  const url = publicUrl(app.PUBLIC_READINESS_URL);
-  if (app.API_BASE_URL || app.AUTH_URL !== new URL(url).origin) {
+  const settings = validateSettings({
+    ...app,
+    API_BASE_URL: app.PUBLIC_READINESS_URL,
+  });
+  if (
+    app.API_BASE_URL ||
+    app.AUTH_URL !== new URL(settings.API_BASE_URL).origin
+  ) {
     throw new Error(
       "Canonical app must use the local DB and AUTH_URL must be the public HTTPS origin.",
     );

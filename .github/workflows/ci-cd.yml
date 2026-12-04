@@ -243,7 +243,7 @@ jobs:
       - name: Prepare production settings from GitHub
         env:
           API_BEARER_TOKEN: ${{ secrets.API_BEARER_TOKEN }}
-          API_BASE_URL: ${{ vars.API_BASE_URL || secrets.API_BASE_URL }}
+          API_BASE_URL: ${{ vars.DATA_API_BASE_URL }}
           # Optional: otherwise preserve settings from the existing app.
           AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}

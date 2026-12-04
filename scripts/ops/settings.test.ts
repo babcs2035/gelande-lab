@@ -68,6 +68,7 @@ for (const failure of [
   "wrong-password",
   "wrong-db",
   "bad-url",
+  "missing-url",
   "missing-auth",
   "weak-token",
 ]) {
@@ -88,6 +89,7 @@ for (const failure of [
       containers[0].Config.Env[2] = "POSTGRES_DB=other_database";
     if (failure === "bad-url")
       updates.API_BASE_URL = "http://sentinel-host/rusutsu";
+    if (failure === "missing-url") updates.API_BASE_URL = "";
     if (failure === "missing-auth")
       containers[1].Config.Env = containers[1].Config.Env.filter(
         s => !s.startsWith("AUTH_SECRET="),

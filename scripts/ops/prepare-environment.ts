@@ -5,7 +5,6 @@ import {
   communityKeys,
   loginKeys,
   type ProductionSettings,
-  publicUrl,
   tokenKeys,
   validateSettings,
 } from "./production-settings.ts";
@@ -89,27 +88,7 @@ export function prepareEnvironment(
     );
   }
   const updates = validateSettings(settings);
-  let baseUrl: string | undefined = updates.API_BASE_URL;
-  if (!baseUrl) {
-    let auth: URL;
-    try {
-      auth = new URL(appEnv.AUTH_URL);
-      if (
-        !["", "/", "/rusutsu", "/rusutsu/"].includes(auth.pathname) ||
-        auth.search ||
-        auth.hash ||
-        auth.username ||
-        auth.password
-      )
-        throw new Error();
-      baseUrl = publicUrl(`${auth.origin}/rusutsu`);
-    } catch {
-      throw new Error(
-        "Set GitHub Variable API_BASE_URL to the production HTTPS URL including /rusutsu.",
-      );
-    }
-  }
-  baseUrl = publicUrl(baseUrl);
+  const baseUrl = updates.API_BASE_URL;
   /** @type {Record<string, string>} */
   const result: Record<string, string> = {
     COMPOSE_PROJECT_NAME: project,

@@ -27,17 +27,22 @@ export function validateSettings(
       "GitHub Secret API_BEARER_TOKEN must contain 64 hexadecimal characters.",
     );
   }
-  if (settings.API_BASE_URL) publicUrl(settings.API_BASE_URL);
-  return Object.fromEntries(
-    [...tokenKeys, ...loginKeys, ...communityKeys, "API_BASE_URL"].map(key => [
-      key,
-      settings[key] || "",
-    ]),
-  );
+  if (!settings.API_BASE_URL) {
+    throw new Error("GitHub Variable DATA_API_BASE_URL is required.");
+  }
+  return {
+    ...Object.fromEntries(
+      [...tokenKeys, ...loginKeys, ...communityKeys].map(key => [
+        key,
+        settings[key] || "",
+      ]),
+    ),
+    API_BASE_URL: publicUrl(settings.API_BASE_URL),
+  };
 }
 
 /** Normalizes a public Rusutsu URL after enforcing its HTTPS base path. */
-export function publicUrl(value: string): string {
+function publicUrl(value: string): string {
   let url: URL;
   try {
     url = new URL(value);

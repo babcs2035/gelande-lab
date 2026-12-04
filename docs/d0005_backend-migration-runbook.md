@@ -36,11 +36,10 @@ Settings → Secrets and variables → Actions で設定する．
 | --- | --- | --- |
 | `INITIALIZE_CANONICAL_DATA` | `true` | 初回成功後 `false` |
 | `ENABLE_CRAWL_LATEST_SCHEDULER` | 未設定または `true` で有効 | 停止時だけ `false` として再デプロイ |
-| `API_BASE_URL` | 本番 HTTPS URL，末尾 `/rusutsu` | URL 変更時だけ更新 |
+| `DATA_API_BASE_URL` | 必須．本番 HTTPS URL，末尾 `/rusutsu` | URL 変更時だけ更新 |
 
-`API_BASE_URL` は同名 Secret でも渡せるが Variable を優先する．
-省略した場合は既存 app の AUTH_URL から組み立てる．AUTH_URL に/rusutsu が含まれていても origin へ正規化する．
-無効な URL・未知の path・HTTP は拒否する．
+`DATA_API_BASE_URL` を配備時の公開 URL として使い，`AUTH_URL` はそのオリジンに揃える．
+未設定・無効な URL・未知の path・HTTP は拒否する．
 
 ### 任意のログイン設定 Secrets
 
