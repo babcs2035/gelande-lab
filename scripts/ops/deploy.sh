@@ -77,7 +77,11 @@ docker volume inspect "$POSTGRES_VOLUME" >/dev/null
 if [[ "$scheduler_enabled" == true ]]; then export COMPOSE_PROFILES=crawlers; else export COMPOSE_PROFILES=''; fi
 compose config --quiet
 compose --profile crawlers config --format json | ops_node validate-production-config.ts
-# Verify the new app can authenticate against the existing DB before stopping it.
+# 停止中でも，検証済みの volume を持つ既存 DB コンテナを再利用する．
+if [[ "$(docker inspect --format '{{.State.Running}}' "$OPS_DB_CONTAINER")" != true ]]; then
+  compose up -d --wait --no-recreate db
+fi
+# 既存 app の停止前に，新しい app の接続設定で既存 DB に接続できることを確かめる．
 compose run --rm --no-deps --entrypoint node app scripts/ops/check-existing-database.ts
 # Only the two crawler volumes are mounted by these helpers, never postgres_data.
 compose run --rm --no-deps --user 0 --entrypoint node app scripts/ops/prepare-artifact-directories.ts /app/var/crawler-artifacts

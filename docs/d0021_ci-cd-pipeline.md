@@ -64,7 +64,7 @@ pnpm ストアのパスは実行時に `pnpm store path` で取得し，mise 管
 GitHub リポジトリは `gelande-lab`，GHCR の公開先は `ghcr.io/babcs2035/gelande-lab` である．
 
 1. Checkout（submodules）・mise setup・QEMU・Buildx setup・GHCR login（`GITHUB_TOKEN`）．
-2. `docker buildx build` で `latest` と `${{ github.sha }}` の 2 タグを付与してビルド（GHA キャッシュ使用，`RUSUTSU_CSP_ENFORCE` はリポジトリ変数から）．`NEXT_PUBLIC_BASE_PATH` と `NEXT_PUBLIC_APP_ORIGIN` は必須の build arg で，リポジトリ変数から渡す．未設定（空）は Dockerfile の ARG に既定値がないため空文字になり，`appOrigin.ts` / `basePath.ts` がビルドを失敗させる．
+2. `docker buildx build` で `latest` と `${{ github.sha }}` の 2 タグを付与してビルド（GHA キャッシュ使用，`RUSUTSU_CSP_ENFORCE` はリポジトリ変数から）．公開オリジンは `NEXT_PUBLIC_APP_ORIGIN` から渡す．ルート配信では `NEXT_PUBLIC_BASE_PATH` に `/` を指定し，ビルド時に空のベースパスへ正規化する．
 3. `scripts/ops/verify-deployment-migration.py` で，ビルドしたイメージのマイグレーションを使い捨て DB に対して検証する．
 4. 検証通过后に `latest` と SHA タグを push する（検証失敗時は push しない）．
 
@@ -87,4 +87,4 @@ Dockerfile の runner ステージは `check-runtime-files.ts`，`importCanonica
 
 ## 本番監査との関係
 
-配備が成功した後は，本番環境 `https://ktak.dev/rusutsu` を敵対的に総点検する（公開機能の遷移・地図・タブ・コース／リフト畳み込み・比較モーダル・コンソール／失敗リクエストの監視，PC 1440 px とスマホ 375 px）．この監査は CI に含まれず，配備後に手動で行う．
+配備が成功した後は，本番環境 `https://gelande-lab.com` を点検する（公開機能の遷移・地図・タブ・コース／リフト畳み込み・比較モーダル・コンソール／失敗リクエストの監視，PC 1440 px とスマホ 375 px）．この監査は CI に含まれず，配備後に手動で行う．

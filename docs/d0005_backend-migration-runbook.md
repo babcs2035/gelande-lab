@@ -36,10 +36,12 @@ Settings → Secrets and variables → Actions で設定する．
 | --- | --- | --- |
 | `INITIALIZE_CANONICAL_DATA` | `true` | 初回成功後 `false` |
 | `ENABLE_CRAWL_LATEST_SCHEDULER` | 未設定または `true` で有効 | 停止時だけ `false` として再デプロイ |
-| `API_BASE_URL` | 必須．ベースパスを含む本番 HTTPS URL | URL 変更時だけ更新 |
+| `API_BASE_URL` | `https://gelande-lab.com` | URL 変更時だけ更新 |
+| `NEXT_PUBLIC_APP_ORIGIN` | `https://gelande-lab.com` | 公開オリジンを変更したときだけ更新 |
+| `NEXT_PUBLIC_BASE_PATH` | `/` でルート配信 | 公開パスを変更したときだけ更新 |
 
 `API_BASE_URL` を配備時の公開 URL として使い，`AUTH_URL` はそのオリジンに揃える．
-未設定・無効な URL・未知の path・HTTP は拒否する．
+未設定・無効な URL・HTTP は拒否する．
 
 ### 任意のログイン設定 Secrets
 
@@ -65,7 +67,7 @@ Secrets/Variables の保存だけでは VPS は変わらず，次の CI/CD 実�
 8. DB/app が同じ project の db/app であり，PostgreSQL 16 の named volume であること，DB と app の接続情報が一致することを確認する．
 9. GitHub 設定を合成した `pending.env.sh` を 0600 で生成する．値を安全にシェル引用し，改行・不正キーを拒否する．
 10. `.env` を上書きせず，生成した環境変数で Compose を展開する．DB volume は external とし，存在確認する．空 volume の自動作成を防ぐ．
-11. 新しいアプリ環境から既存 DB へ接続し，スキー場マスターがあることを確認する．
+11. DB が停止中なら，既存コンテナを作り直さずに起動する．新しいアプリ環境から既存 DB へ接続し，スキー場マスターがあることを確認する．
 12. 通常配備では Service Worker を運用領域に確定し，アプリへ読み取り専用でマウントする．app/scheduler 専用の DOM volume の権限も準備する．
 13. app と scheduler を停止し，DB を健康確認して `prisma migrate deploy` を実行する．volume は削除しない．
 14. 初回指定時だけ，文書→短縮名の順で取り込む．
@@ -168,7 +170,7 @@ dump には PostgreSQL 内の投稿写真・施設情報が含まれる．診断
 `.env.local` には本番 API URL と `API_BEARER_TOKEN` を設定し，既存のローカル DATABASE_URL は保持する．
 
 ```dotenv
-API_BASE_URL="https://実際の本番ホスト/rusutsu"
+API_BASE_URL="https://gelande-lab.com"
 API_BEARER_TOKEN="GitHubと同じキー"
 ```
 

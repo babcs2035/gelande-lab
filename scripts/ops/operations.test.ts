@@ -38,6 +38,7 @@ if args[0]=='image' and args[1]=='inspect':
         else: print(args[-1].rsplit(':',1)[0]+'@sha256:'+'a'*64)
 elif args[0]=='inspect':
     if '--format' not in args: print((root/'containers.json').read_text())
+    elif '.State.Running' in args[args.index('--format')+1]: print('false' if mode=='stopped-db' else 'true')
     elif '.Image' in args[args.index('--format')+1]: print('sha256:'+'a'*64)
     elif 'Labels' in args[args.index('--format')+1]: print('test-project')
 elif args[0:2]==['container','inspect'] and mode=='legacy-names':
@@ -402,6 +403,21 @@ test("deployment discovers legacy containers in the existing Compose project", (
       calls,
       /docker inspect --format \{\{\.Image\}\} new-app-container-id/u,
     );
+  } finally {
+    f.clean();
+  }
+});
+
+test("deployment starts a stopped DB without recreating it before checking its data", () => {
+  const f = fixture();
+  try {
+    const result = f.run("deploy.sh", { OPS_TEST_FAILURE: "stopped-db" });
+    assert.equal(result.status, 0, result.stderr);
+    const calls = f.calls();
+    const verifyVolume = calls.indexOf("docker volume inspect existing-data");
+    const startDb = calls.indexOf("up -d --wait --no-recreate db");
+    const checkDb = calls.indexOf("check-existing-database.ts");
+    assert.ok(verifyVolume >= 0 && startDb > verifyVolume && checkDb > startDb);
   } finally {
     f.clean();
   }
