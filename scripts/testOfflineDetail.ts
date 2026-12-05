@@ -48,11 +48,11 @@ const waitExpandedStateStable = (page: Page, key: string) =>
     const value = sessionStorage.getItem(storedKey);
     if (!value) return false;
     const now = Date.now();
-    if (g.__expandedState === value && now - (g.__expandedStableAt ?? 0) > 400)
-      return true;
-    g.__expandedState = value;
-    g.__expandedStableAt = now;
-    return false;
+    if (g.__expandedState !== value) {
+      g.__expandedState = value;
+      g.__expandedStableAt = now;
+    }
+    return now - (g.__expandedStableAt ?? now) > 400;
   }, key);
 try {
   const context = await browser.newContext({
@@ -198,12 +198,10 @@ try {
     .getByRole("heading", { name: /^(公式リフト料金表|リフト券)$/ })
     .waitFor();
   await page.reload({ waitUntil: "domcontentloaded" });
-  assert.equal(
-    await page
-      .getByRole("tab", { name: "料金", exact: true })
-      .getAttribute("aria-selected"),
-    "true",
-  );
+  // 詳細のキャッシュを読み込む間は、仮のタブ行では「概要」が選択されている。
+  await page
+    .getByRole("tab", { name: "料金", exact: true, selected: true })
+    .waitFor();
   await page
     .getByRole("heading", { name: /^(公式リフト料金表|リフト券)$/ })
     .waitFor();
@@ -267,6 +265,12 @@ try {
   );
   await context.setOffline(true);
   await page.getByRole("tab", { name: "概要", exact: true }).click();
+  // 中段では一覧の下まで送れないため、取っ手で詳細シートを全開にする。
+  const detailSheet = page.getByRole("region", { name: "スキー場の詳細" });
+  await detailSheet
+    .getByRole("button", { name: "スキー場の詳細を広げる", exact: true })
+    .click();
+  await detailSheet.and(page.locator('[data-sheet-snap="full"]')).waitFor();
   // コース一覧は畳み込みセクション内（デフォルトで閉じている）。
   // <summary> は Chromium で role が DisclosureTriangle になるため
   // getByRole("button") では拾えず、aria-label で直接狙う。
