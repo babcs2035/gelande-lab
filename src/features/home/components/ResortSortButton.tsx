@@ -10,22 +10,43 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import type { ResortSortControls } from "../hooks/useResortSort";
 import {
   PREFECTURE_INNER_ORDERS,
+  type PrefectureInnerOrder,
   RESORT_SORT_OPTIONS,
 } from "../utils/sortResorts";
 
 const ITEM_CLASS = "min-h-9 whitespace-nowrap pl-2 text-xs font-medium";
 
-export function ResortSortButton({
+export type SortOption<TOrder extends string> = {
+  value: TOrder;
+  label: string;
+  shortLabel: string;
+};
+
+type Props<TOrder extends string> = {
+  order: TOrder;
+  onOrderChange: (order: TOrder) => void;
+  prefectureOrder: PrefectureInnerOrder;
+  onPrefectureOrderChange: (order: PrefectureInnerOrder) => void;
+  locating: boolean;
+  /** 選択肢。既定は一覧の並び替え。"prefecture" の行には県内の並びのボタンを添える */
+  options?: readonly SortOption<TOrder>[];
+  /** メニューを重ねる層。比較画面（z-[100]）の中では上げる */
+  menuLayerClassName?: string;
+};
+
+/** 並び替えのボタンとメニュー。一覧と比較画面で同じものを使う */
+export function ResortSortButton<TOrder extends string>({
   order,
   onOrderChange,
   prefectureOrder,
   onPrefectureOrderChange,
   locating,
-}: ResortSortControls) {
-  const selected = RESORT_SORT_OPTIONS.find(option => option.value === order);
+  options = RESORT_SORT_OPTIONS as unknown as readonly SortOption<TOrder>[],
+  menuLayerClassName,
+}: Props<TOrder>) {
+  const selected = options.find(option => option.value === order);
   const inner = PREFECTURE_INNER_ORDERS.find(
     option => option.value === prefectureOrder,
   );
@@ -42,7 +63,7 @@ export function ResortSortButton({
         <span className="min-w-0 truncate">
           {/* 都道府県別は県内の並びを添える（例: 都道府県・滑走距離順） */}
           {order === "prefecture"
-            ? `都道府県・${inner?.label}`
+            ? `${selected?.shortLabel.replace(/(別|順)$/u, "")}・${inner?.label}`
             : selected?.shortLabel}
         </span>
         <ChevronDown className="size-3 shrink-0" />
@@ -50,18 +71,17 @@ export function ResortSortButton({
       <DropdownMenuContent
         // 並び替えのボタンは行の左端にあるので、メニューも左端を揃えて開く
         align="start"
+        positionerClassName={menuLayerClassName}
         className="w-64 max-w-[calc(100vw-2rem)] text-xs font-medium text-gray-700"
       >
         <DropdownMenuRadioGroup
           value={order}
           onValueChange={value => {
-            const option = RESORT_SORT_OPTIONS.find(
-              item => item.value === value,
-            );
+            const option = options.find(item => item.value === value);
             if (option) onOrderChange(option.value);
           }}
         >
-          {RESORT_SORT_OPTIONS.map(option =>
+          {options.map(option =>
             option.value === "prefecture" ? (
               // 都道府県別の行の右に、県内の並び（距離順／名前順）を選ぶボタンを置く
               <div key={option.value} className="flex items-center gap-1">
@@ -89,7 +109,7 @@ export function ResortSortButton({
                         aria-label={`都道府県別（${innerOption.description}）`}
                         onClick={() => {
                           onPrefectureOrderChange(innerOption.value);
-                          onOrderChange("prefecture");
+                          onOrderChange(option.value);
                         }}
                         className={cn(
                           "h-full rounded-full px-2 py-0 text-xs font-medium whitespace-nowrap",

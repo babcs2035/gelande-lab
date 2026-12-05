@@ -8,9 +8,10 @@ import { EditCompareListButton } from "@/features/compare-lists/EditCompareListB
 import { SaveCompareListButton } from "@/features/compare-lists/SaveCompareListButton";
 import type { CompareSource } from "@/features/compare-lists/types";
 import { EditFavoritesButton } from "@/features/favorites/EditFavoritesButton";
-import { LiftTicketConditionsButton } from "@/features/lift-ticket/components/LiftTicketConditionsButton";
+import { isLiftTicketFilterActive } from "@/features/filters/utils/filterLabels";
 import { LiftTicketConditionsDialog } from "@/features/lift-ticket/components/LiftTicketConditionsDialog";
 import type { LiftTicketSearchInput } from "@/features/lift-ticket/types";
+import { conditionsLabel } from "@/features/lift-ticket/utils/priceText";
 import { FinalizedMapToolbar } from "@/features/map/components/FinalizedMapToolbar";
 import {
   MapCourseStatusControl,
@@ -27,6 +28,7 @@ import { PanelCloseButton } from "@/shared/components/PanelCloseButton";
 import { UnderlineTabs } from "@/shared/components/UnderlineTabs";
 import type { MapSkiResort } from "@/types/skiResorts";
 import { useHomeCompare } from "../compareContext";
+import { ConditionChip } from "./ConditionChip";
 import { CompareAccessTab } from "./compare/CompareAccessTab";
 import { CompareDataTab } from "./compare/CompareDataTab";
 import { CompareLiftTicketTab } from "./compare/CompareLiftTicketTab";
@@ -39,7 +41,11 @@ import {
   CompareSlopeMapTab,
 } from "./compare/CompareSlopeMapBoard";
 import { CompareWeatherTab } from "./compare/CompareWeatherTab";
+import { CompareXTimelineLink } from "./compare/CompareXTimelineLink";
+import { compareSortOptions, isReorderOnly } from "./compare/compareSort";
 import type { Resort } from "./compare/types";
+import { useCompareSort } from "./compare/useCompareSort";
+import { ResortSortButton } from "./ResortSortButton";
 
 type Props = {
   resorts: Resort[];
@@ -169,6 +175,41 @@ export const SkiResortCompareView = ({
         ? "p-3"
         : "p-4";
 
+  // 並び替えは全タブに効く。保存済みリストの順は変えない
+  const {
+    sortedResorts,
+    resetOrder,
+    buttonProps: sortButtonProps,
+  } = useCompareSort(resorts, mapResorts, liftTicketInput);
+  const sortButton = (
+    <ResortSortButton
+      {...sortButtonProps}
+      menuLayerClassName="z-[110]"
+      options={compareSortOptions(
+        source.kind === "selection" ? "選んだ順" : "並べた順",
+      )}
+    />
+  );
+  const conditionChip = (
+    // トップの検索欄の料金のチップと同じ見た目・同じ色分けにする
+    <ConditionChip
+      active={isLiftTicketFilterActive(liftTicketInput)}
+      open={isConditionsOpen}
+      label={conditionsLabel(liftTicketInput)}
+      title="料金の条件"
+      ariaLabel={`日程と利用者、レンタルの料金条件を編集：${conditionsLabel(liftTicketInput)}`}
+      className="shrink-0"
+      onClick={() => setConditionsOpen(true)}
+    />
+  );
+  // スマホは概要の一番上に「並び替え｜X」を並べる（X は文字の長さの幅。PC と同じ）
+  const overviewHeader = (
+    <div className="flex min-w-0 items-center gap-2">
+      {sortButton}
+      <CompareXTimelineLink resorts={resorts} className="shrink-0" />
+    </div>
+  );
+
   const toolbar: ReactNode = (() => {
     switch (activeTab) {
       case "ゲレンデ":
@@ -189,14 +230,18 @@ export const SkiResortCompareView = ({
           />
         );
       case "概要":
-      case "料金":
-        return (
-          <LiftTicketConditionsButton
-            input={liftTicketInput}
-            onClick={() => setConditionsOpen(true)}
-            className="w-full @[80rem]/compare-header:w-max @[80rem]/compare-header:min-w-32 @[80rem]/compare-header:max-w-md"
-          />
+        // PC は「日付・並び替え・X」を 1 列に（スマホと同じ順）。スマホは日付だけで、残りは概要の一番上
+        return isSidePanel ? (
+          <div className="flex min-w-0 items-center gap-2">
+            {conditionChip}
+            {sortButton}
+            <CompareXTimelineLink resorts={resorts} className="shrink-0" />
+          </div>
+        ) : (
+          conditionChip
         );
+      case "料金":
+        return conditionChip;
       default:
         return null;
     }
@@ -223,7 +268,8 @@ export const SkiResortCompareView = ({
       case "概要":
         return (
           <CompareOverviewTab
-            resorts={resorts}
+            resorts={sortedResorts}
+            header={isSidePanel ? null : overviewHeader}
             onSelectResort={onSelectResort}
             liftTicketInput={liftTicketInput}
           />
@@ -231,7 +277,7 @@ export const SkiResortCompareView = ({
       case "ゲレンデ":
         return isSidePanel ? (
           <CompareSlopeMapBoard
-            resorts={resorts}
+            resorts={sortedResorts}
             DynamicMap={DynamicMap}
             mapResorts={mapResorts}
             courseColorMode={courseColorMode}
@@ -250,7 +296,7 @@ export const SkiResortCompareView = ({
           />
         ) : (
           <CompareSlopeMapTab
-            resorts={resorts}
+            resorts={sortedResorts}
             DynamicMap={DynamicMap}
             mapResorts={mapResorts}
             onMapResortsNeeded={onMapResortsNeeded}
@@ -268,7 +314,7 @@ export const SkiResortCompareView = ({
       case "データ":
         return (
           <CompareDataTab
-            resorts={resorts}
+            resorts={sortedResorts}
             statusFilter={courseStatusFilter}
             // 詳細のコースタブと同じ「営業中のみ」と、絞り込み中の ○△ の選択
             courseStatusControl={
@@ -297,7 +343,7 @@ export const SkiResortCompareView = ({
       case "料金":
         return (
           <CompareLiftTicketTab
-            resorts={resorts}
+            resorts={sortedResorts}
             input={liftTicketInput}
             onSelectResort={onSelectResort}
           />
@@ -305,7 +351,7 @@ export const SkiResortCompareView = ({
       case "リンク集":
         return (
           <CompareLinksTab
-            resorts={resorts}
+            resorts={sortedResorts}
             isSidePanel={isSidePanel}
             onSelectResort={onSelectResort}
           />
@@ -313,7 +359,7 @@ export const SkiResortCompareView = ({
       case "天気":
         return (
           <CompareWeatherTab
-            resorts={resorts}
+            resorts={sortedResorts}
             isSidePanel={isSidePanel}
             onSelectResort={onSelectResort}
           />
@@ -321,7 +367,7 @@ export const SkiResortCompareView = ({
       case "アクセス":
         return (
           <CompareAccessTab
-            resorts={resorts}
+            resorts={sortedResorts}
             DynamicMap={DynamicMap}
             mapResorts={mapResorts}
             onSelectResort={onSelectResort}
@@ -342,30 +388,53 @@ export const SkiResortCompareView = ({
       <EditCompareListButton
         listId={source.id}
         resorts={mapResorts}
-        onSaved={list => homeCompare?.onListSaved(list)}
+        onSaved={list => {
+          if (isReorderOnly(compareIds, list.resortIds)) resetOrder();
+          homeCompare?.onListSaved(list);
+        }}
         className={className}
       />
     ) : source.kind === "favorites" ? (
       <EditFavoritesButton
         resorts={mapResorts}
-        onSaved={ids => homeCompare?.onFavoritesSaved(ids)}
+        onSaved={ids => {
+          if (isReorderOnly(compareIds, ids)) resetOrder();
+          homeCompare?.onFavoritesSaved(ids);
+        }}
         className={className}
       />
     ) : null;
+
+  // 通常の比較は「リストに保存」、保存済みリスト・お気に入りは「編集」。どちらも同じ場所に出す
+  const listButton = (className?: string) =>
+    source.kind === "selection" ? (
+      <SaveCompareListButton
+        resortIds={compareIds}
+        source={source}
+        onSaved={list => homeCompare?.onListSaved(list)}
+        className={className}
+      />
+    ) : (
+      editButton(className)
+    );
 
   const comparePanelContent = (
     // タブ行は固定し、タブの中身だけスクロールさせる
     <div className="relative flex h-full min-h-0 flex-col">
       <div className="@container/compare-header shrink-0 border-b border-gray-200 bg-white">
         <div className="flex items-center gap-2 pr-2 pl-1.5 md:gap-3 md:pr-3 md:pl-2">
-          <UnderlineTabs
-            tabs={TABS}
-            activeTab={activeTab}
-            onTabChange={handleTabChange}
-            className="min-w-0 flex-1 border-b-0 md:w-auto md:flex-none"
-            compact
-            fill={false}
-          />
+          {/* UnderlineTabs の外側は w-full なので、幅はここで決める。
+              PC はタブの幅だけを取り、残りをタブ固有の操作（料金の条件など）に回す */}
+          <div className="min-w-0 flex-1 md:flex-initial">
+            <UnderlineTabs
+              tabs={TABS}
+              activeTab={activeTab}
+              onTabChange={handleTabChange}
+              className="border-b-0"
+              compact
+              fill={false}
+            />
+          </div>
           {toolbar && (
             <div className="hidden min-w-0 flex-1 items-center justify-end @[80rem]/compare-header:flex">
               {toolbar}
@@ -392,27 +461,15 @@ export const SkiResortCompareView = ({
           >
             {compareIds.length}件
           </span>
-          {source.kind === "selection" && (
-            <div className="ml-auto shrink-0 md:ml-0">
-              <SaveCompareListButton
-                resortIds={compareIds}
-                source={source}
-                onSaved={list => homeCompare?.onListSaved(list)}
-              />
-            </div>
-          )}
           {/* スマホは概要・料金の条件の行に置き、タブの行は×だけにする */}
-          {source.kind !== "selection" && (
-            <div className="hidden shrink-0 md:block">{editButton()}</div>
-          )}
+          <div className="hidden shrink-0 md:block">{listButton()}</div>
           <PanelCloseButton label="比較画面を閉じる" onClose={onClose} />
         </div>
         {toolbar && (
           <div className="flex items-center gap-2 border-t border-gray-100 px-2 py-1.5 @[80rem]/compare-header:hidden md:px-3">
             <div className="flex min-w-0 flex-1 items-center">{toolbar}</div>
-            {source.kind !== "selection" &&
-              (activeTab === "概要" || activeTab === "料金") &&
-              editButton("md:hidden")}
+            {(activeTab === "概要" || activeTab === "料金") &&
+              listButton("md:hidden")}
           </div>
         )}
       </div>

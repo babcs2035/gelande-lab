@@ -276,8 +276,11 @@ export const CompareOverviewTab = ({
   resorts,
   onSelectResort,
   liftTicketInput,
+  header,
 }: {
   resorts: Resort[];
+  /** カードの上に置く行（スマホの「並び替え｜X」） */
+  header?: ReactNode;
   /** 「詳細」で開くスキー場。渡さなければボタンを出さない */
   onSelectResort?: (id: string) => void;
   liftTicketInput: LiftTicketSearchInput;
@@ -287,7 +290,8 @@ export const CompareOverviewTab = ({
     [resorts, liftTicketInput],
   );
   return (
-    <div className="@container w-full">
+    <div className="@container flex w-full flex-col gap-2">
+      {header}
       <div className={COMPARE_CARD_GRID_CLASS}>
         {resorts.map((resort, index) => (
           <ResortCard

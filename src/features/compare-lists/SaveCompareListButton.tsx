@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useFavorites } from "@/features/favorites/FavoritesProvider";
+import { cn } from "@/lib/utils";
 import { LoadingSpinner } from "@/shared/components/LoadingSpinner";
 import { ModalHeader } from "@/shared/components/ModalHeader";
 import { useCompareLists } from "./CompareListsProvider";
@@ -20,10 +21,12 @@ export function SaveCompareListButton({
   resortIds,
   source,
   onSaved,
+  className,
 }: {
   resortIds: string[];
   source: CompareSource;
   onSaved: (list: CompareListSummary) => void;
+  className?: string;
 }) {
   const compareLists = useCompareLists();
   const favorites = useFavorites();
@@ -66,7 +69,11 @@ export function SaveCompareListButton({
       <Button
         type="button"
         variant="outline"
-        className="size-7 shrink-0 rounded-md border-blue-600 p-0 text-blue-700 hover:bg-blue-50 hover:text-blue-800 md:h-8 md:w-auto md:gap-1 md:px-2"
+        // 保存済みリストの「編集」と同じ形（同じ場所に出す）
+        className={cn(
+          "h-8 shrink-0 gap-1 rounded-md border-blue-600 px-2.5 text-sm font-semibold text-blue-700 hover:bg-blue-50 hover:text-blue-800",
+          className,
+        )}
         aria-label="この比較をリストに保存"
         title="リストに保存"
         disabled={resortIds.length === 0}
@@ -76,9 +83,7 @@ export function SaveCompareListButton({
         }}
       >
         <ListPlus className="size-4" />
-        <span className="hidden text-xs font-semibold md:inline md:text-sm">
-          リストに保存
-        </span>
+        リストに保存
       </Button>
       <Dialog
         open={open}

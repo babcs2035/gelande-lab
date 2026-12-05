@@ -1,6 +1,5 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,6 +23,7 @@ import { SEARCH_RENTAL_OPTIONS } from "@/features/lift-ticket/utils/rental";
 import { cn } from "@/lib/utils";
 import { PanelCloseButton } from "@/shared/components/PanelCloseButton";
 import type { MapSkiResort } from "@/types/skiResorts";
+import { ConditionChip } from "./ConditionChip";
 
 type ConditionKind = "area" | "price" | "filter";
 
@@ -73,58 +73,6 @@ const clearedFilters = (filters: Filters, kind: ConditionKind): Filters => {
     maxPrice: filters.maxPrice,
   };
 };
-
-const ConditionChip = ({
-  active,
-  open,
-  floating,
-  light,
-  label,
-  title,
-  ariaLabel,
-  className,
-  onClick,
-}: {
-  active: boolean;
-  open: boolean;
-  floating: boolean;
-  light: boolean;
-  label: string;
-  /** 固定の操作名。hover の tooltip とモーダルのタイトルを同じにする */
-  title: string;
-  ariaLabel: string;
-  className?: string;
-  onClick: () => void;
-}) => (
-  <button
-    type="button"
-    aria-label={ariaLabel}
-    aria-expanded={open}
-    aria-haspopup="dialog"
-    title={title}
-    className={cn(
-      "flex h-8 min-w-0 items-center gap-0.5 rounded-full border pr-1.5 pl-3 text-xs font-semibold whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40",
-      // 地図の上でも白い一覧の上でも埋もれないよう、濃い色で塗る。
-      // 条件を選んだチップだけ青にして、選んでいないチップと見分ける
-      active
-        ? "border-primary bg-primary text-primary-foreground hover:bg-primary/90"
-        : light
-          ? // 暗い航空写真の上では白にして浮き立たせる
-            "border-white bg-white text-gray-950 hover:bg-gray-100"
-          : "border-gray-950 bg-gray-950 text-white hover:bg-gray-800",
-      floating && "shadow-[0_2px_8px_rgba(15,23,42,0.45)]",
-      open && "ring-2 ring-ring/50 ring-offset-1",
-      className,
-    )}
-    onClick={onClick}
-  >
-    <span className="min-w-0 truncate">{label}</span>
-    <ChevronDown
-      className="size-3.5 shrink-0 opacity-80 max-[359px]:hidden"
-      aria-hidden
-    />
-  </button>
-);
 
 /**
  * 検索条件の入口。「エリア」「料金」「絞り込み」のチップを1行に並べ、
@@ -181,15 +129,12 @@ export const SearchConditionBar = ({
     setOpenKind(kind);
   };
 
-  // 条件を変えるまでは「日付・人数」とだけ出す（一覧の料金は今日・大人1人・1日券のまま）。
-  // 変えたら、その内容をそのまま出す
-  const priceLabel = isPriceActive
-    ? `${conditionsLabel(liftTicket)}${
-        hasNumericFilterValue(filters.maxPrice)
-          ? `　〜¥${filters.maxPrice.toLocaleString("ja-JP")}`
-          : ""
-      }`
-    : "日付・人数";
+  // 初期値（今日・大人1名）のときもその内容を出す。変えたらチップを青にする
+  const priceLabel = `${conditionsLabel(liftTicket)}${
+    hasNumericFilterValue(filters.maxPrice)
+      ? `　〜¥${filters.maxPrice.toLocaleString("ja-JP")}`
+      : ""
+  }`;
 
   return (
     <div
@@ -219,9 +164,7 @@ export const SearchConditionBar = ({
           light={light}
           label={priceLabel}
           title={TITLES.price}
-          ariaLabel={`日程と利用者、レンタル、予算の料金条件を編集：${
-            isPriceActive ? priceLabel : "指定なし"
-          }`}
+          ariaLabel={`日程と利用者、レンタル、予算の料金条件を編集：${priceLabel}`}
           className="shrink"
           onClick={() => toggle("price")}
         />

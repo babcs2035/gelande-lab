@@ -41,7 +41,14 @@ const SOCIAL_ICONS: Record<string, { src: string; className?: string }> = {
   facebook: { src: "facebook.png" },
 };
 
-function TypeIcon({ type }: { type: string }) {
+export function TypeIcon({
+  type,
+  onDark = false,
+}: {
+  type: string;
+  /** 黒い背景に置くとき。X の白い原画をそのまま出す */
+  onDark?: boolean;
+}) {
   const icon = SOCIAL_ICONS[type];
   if (!icon) return null;
   return (
@@ -52,7 +59,10 @@ function TypeIcon({ type }: { type: string }) {
       width={16}
       height={16}
       unoptimized
-      className={cn("size-4 shrink-0 object-contain", icon.className)}
+      className={cn(
+        "size-4 shrink-0 object-contain",
+        !onDark && icon.className,
+      )}
     />
   );
 }
