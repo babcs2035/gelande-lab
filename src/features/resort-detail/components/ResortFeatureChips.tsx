@@ -133,7 +133,10 @@ function FeatureDialog({
       </DialogTrigger>
       <DialogContent
         showCloseButton={false}
-        className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-sm"
+        // 比較画面（z-[100]）や詳細パネル（z-[60]〜z-[420]）より前に出す。
+        // 他のモーダルと同じ重なり順（オーバーレイ z-[999]・本体 z-[1000]）
+        overlayClassName="z-[999]"
+        className="z-[1000] flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-sm"
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>
         <ModalHeader title={title} />
