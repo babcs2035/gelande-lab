@@ -316,7 +316,9 @@ export const JapanResortMap = memo(function JapanResortMap({
     setMapDisplaySettings: setPersistedMapDisplaySettings,
     mapTileVariant: persistedMapTileVariant,
     setMapTileVariant: setPersistedMapTileVariant,
-  } = usePersistentMapSettings();
+  } = usePersistentMapSettings(
+    interactionMode === "detail" ? "resort" : "overview",
+  );
   const mapTileVariant = controlledMapTileVariant ?? persistedMapTileVariant;
   const setMapTileVariant = useCallback(
     (variant: MapTileVariant) => {

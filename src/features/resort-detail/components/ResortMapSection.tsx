@@ -169,7 +169,8 @@ export const ResortMapSection = ({
   const blockedPanelPointer = useRef<number | null>(null);
   // 表示設定（コース表示・タイル・色分け・営業中のみ）はグローバルな
   // localStorage（usePersistentMapSettings）で保持し、スキー場を切り替えても
-  // リロードしても同じ好みになる。viewport（地図の位置）だけリゾート別に
+  // リロードしても同じ好みになる。背景（タイル・白黒）はコースの地図どうしで
+  // 共有し、一覧の地図とは分ける。viewport（地図の位置）だけリゾート別に
   // セッションへ保存する（下段の effect が担当）。
   const {
     mapDisplaySettings: persistedMapDisplaySettings,
@@ -180,7 +181,7 @@ export const ResortMapSection = ({
     setCourseColorMode: setPersistedCourseColorMode,
     showOpenOnly: persistedShowOpenOnly,
     setShowOpenOnly: setPersistedShowOpenOnly,
-  } = usePersistentMapSettings();
+  } = usePersistentMapSettings("resort");
   const mapDisplaySettings =
     controlledMapDisplaySettings ?? persistedMapDisplaySettings;
   const setMapDisplaySettings = (settings: MapDisplaySettings) => {

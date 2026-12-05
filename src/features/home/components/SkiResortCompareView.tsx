@@ -130,7 +130,7 @@ export const SkiResortCompareView = ({
     setCourseColorMode,
     showOpenOnly,
     setShowOpenOnly,
-  } = usePersistentMapSettings();
+  } = usePersistentMapSettings("resort");
   // PC で選んだコース・リフト。詳細は右端に 1 枚だけ出すので比較全体で 1 つ
   const [slopeSelection, setSlopeSelection] =
     useState<CompareSlopeSelection | null>(null);

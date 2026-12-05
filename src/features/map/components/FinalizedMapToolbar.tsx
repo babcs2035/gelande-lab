@@ -127,6 +127,12 @@ export const FinalizedMapToolbar = ({
     // 個別選択はプリセットと区別し、営業中のみを自動でオンにしない。
     onShowOpenOnlyChange(false);
   };
+  const courseControls = {
+    onChange: changeSettings,
+    onStatusChange: changeStatus,
+    courseColorMode: mode,
+    onCourseColorModeChange: onModeChange,
+  };
   // 浮かせるときは地図の右下に寄せる。帯に並べるときは左のボタンの続きにする
   const rowAlignClass =
     presentation === "bar" ? "justify-start" : "justify-end";
@@ -146,13 +152,11 @@ export const FinalizedMapToolbar = ({
     );
   const settingsControl = (
     <MapSettingsDialog
+      scope="resort"
       settings={mapDisplaySettings}
-      onChange={changeSettings}
       variant={mapTileVariant}
       onBackgroundChange={changeBackground}
-      onStatusChange={changeStatus}
-      courseColorMode={mode}
-      onCourseColorModeChange={onModeChange}
+      courseControls={courseControls}
     />
   );
   const wrapContent = (content: React.ReactNode) =>
@@ -251,13 +255,11 @@ export const FinalizedMapToolbar = ({
           ariaLabel={option => `${option.label}に切り替え`}
         />
         <MapSettingsDialog
+          scope="resort"
           settings={mapDisplaySettings}
-          onChange={changeSettings}
           variant={mapTileVariant}
           onBackgroundChange={changeBackground}
-          onStatusChange={changeStatus}
-          courseColorMode={mode}
-          onCourseColorModeChange={onModeChange}
+          courseControls={courseControls}
           triggerClassName="h-7 px-2 text-sm md:h-7 md:text-sm [&_svg]:size-4"
         />
       </div>

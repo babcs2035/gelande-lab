@@ -108,7 +108,6 @@ import {
 } from "./session/storage";
 import type {
   CourseColorMode,
-  FinalizedFeatureStatus,
   JapanResortMapProps,
   MapProjection,
   MapTileVariant,
@@ -375,10 +374,11 @@ function MapLibreResortMapContent({
   );
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   const [isInteracting, setIsInteracting] = useState(false);
-  // 地図の表示設定（タイル種別・営業中のみ・表示項目・色分け・単色）はすべて
-  // グローバルな localStorage（usePersistentMapSettings）に一元管理し、スキー場を
-  // 切り替えてもリロードしても同じ好みになる。viewport（地図の位置）だけリゾート
-  // 別にセッションへ保存する。
+  // 地図の表示設定（営業中のみ・表示項目・色分け）は全地図で 1 つの保存値を使い、
+  // スキー場を切り替えてもリロードしても同じ好みになる。背景（タイル種別・白黒）
+  // だけは一覧の地図とコースの地図で別々に保存する。この地図が一覧と詳細を
+  // 行き来するときは、最初のフレームからそれぞれの保存値に替わる。
+  // viewport（地図の位置）だけリゾート別にセッションへ保存する。
   const {
     mapDisplaySettings: persistedMapDisplaySettings,
     setMapDisplaySettings: setPersistedMapDisplaySettings,
@@ -388,7 +388,7 @@ function MapLibreResortMapContent({
     setCourseColorMode: setPersistedCourseColorMode,
     showOpenOnly: persistedShowOpenOnly,
     setShowOpenOnly: setPersistedShowOpenOnly,
-  } = usePersistentMapSettings();
+  } = usePersistentMapSettings(isDetailMap ? "resort" : "overview");
   const [uncontrolledSelected, setUncontrolledSelected] =
     useState<SelectedMapFeature | null>(null);
   const [openActionPopupResortId, setOpenActionPopupResortId] = useState<
@@ -411,8 +411,7 @@ function MapLibreResortMapContent({
     },
     [onCourseColorModeChange, setPersistedCourseColorMode],
   );
-  // 白黒/カラーはホーム・詳細・比較の全地図でグローバルな保存値を共有し、
-  // 詳細地図でも設定ダイアログから切り替え可能にする。
+  // 白黒/カラーもタイル種別と同じく、一覧の地図とコースの地図で別々の保存値を使う
   const mapDisplaySettings =
     controlledMapDisplaySettings ?? persistedMapDisplaySettings;
   const setMapDisplaySettings = useCallback(
@@ -430,38 +429,14 @@ function MapLibreResortMapContent({
     },
     [onShowOpenOnlyChange, setPersistedShowOpenOnly],
   );
-  // 未選択のホーム地図の右下の設定ボタン（MapSettingsDialog）用。
-  // 詳細地図の FinalizedMapToolbar と同じく、背景種別と白黒/カラーを
-  // 1 つの操作で更新し、コース表示の ON/OFF で「営業中のみ」を解除する
-  const changeHomeMapSettings = useCallback(
-    (settings: MapDisplaySettings) => {
-      setMapDisplaySettings(settings);
-      if (settings.showCourses !== mapDisplaySettings.showCourses) {
-        setShowOpenOnly(false);
-      }
-    },
-    [mapDisplaySettings.showCourses, setMapDisplaySettings, setShowOpenOnly],
-  );
-  const changeHomeMapBackground = useCallback(
+  // 一覧の地図の右下の設定ボタン（MapSettingsDialog）用。一覧の地図はコースを
+  // 出さないので、背景種別と白黒/カラーだけを変える
+  const changeOverviewBackground = useCallback(
     (variant: MapTileVariant, monochrome: boolean) => {
       setMapTileVariant(variant);
-      changeHomeMapSettings({ ...mapDisplaySettings, monochrome });
+      setMapDisplaySettings({ ...mapDisplaySettings, monochrome });
     },
-    [changeHomeMapSettings, mapDisplaySettings, setMapTileVariant],
-  );
-  const changeHomeMapCourseStatus = useCallback(
-    (status: FinalizedFeatureStatus, checked: boolean) => {
-      changeHomeMapSettings({
-        ...mapDisplaySettings,
-        courseStatuses: {
-          ...mapDisplaySettings.courseStatuses,
-          [status]: checked,
-        },
-      });
-      // 個別選択はプリセットと区別し、営業中のみを自動でオンにしない
-      setShowOpenOnly(false);
-    },
-    [changeHomeMapSettings, mapDisplaySettings, setShowOpenOnly],
+    [mapDisplaySettings, setMapDisplaySettings, setMapTileVariant],
   );
   // 呼び出し側が値を持っているときは、地図側の既定（詳細なら写真＋斜度）で
   // 上書きしない。複数の地図で 1 つの設定を共有しているときに、
@@ -1531,17 +1506,14 @@ function MapLibreResortMapContent({
               </>
             ) : undefined
           }
-          // 未選択のホーム地図の右下に出す設定ボタン。白黒/カラーの切替が
+          // 一覧の地図の右下に出す設定ボタン。標準/航空写真と白黒/カラーの切替が
           // 選択中と同じ場所（右下）からできるようにする
           settingsControl={
             <MapSettingsDialog
+              scope="overview"
               settings={mapDisplaySettings}
-              onChange={changeHomeMapSettings}
               variant={mapTileVariant}
-              onBackgroundChange={changeHomeMapBackground}
-              onStatusChange={changeHomeMapCourseStatus}
-              courseColorMode={courseColorMode}
-              onCourseColorModeChange={setCourseColorMode}
+              onBackgroundChange={changeOverviewBackground}
             />
           }
         />

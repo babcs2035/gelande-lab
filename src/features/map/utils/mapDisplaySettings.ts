@@ -24,7 +24,8 @@ export const OPEN_COURSE_STATUSES = {
   closed: false,
   unknown: false,
 };
-// デフォルトは航空写真＋カラー（ユーザー指定）。
+// monochrome の既定は地図の用途ごとに mapSettingsStore の DEFAULT_MAP_BACKGROUNDS が持つ。
+// ここの値は、保存値を使わない地図（共有画像など）の既定。
 export const DEFAULT_MAP_DISPLAY_SETTINGS: MapDisplaySettings = {
   showCourses: true,
   showLifts: true,

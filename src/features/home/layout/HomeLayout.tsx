@@ -29,12 +29,12 @@ import {
   priceColumnLabel,
   priceText,
 } from "@/features/lift-ticket/utils/priceText";
+import { usePersistentMapSettings } from "@/features/map/hooks/usePersistentMapSettings";
 import { waitForDetailSaved } from "@/features/map/session/prepareDetail";
 import { useScreenState } from "@/features/map/session/useScreenState";
 import type {
   ElevationProfileMapPoint,
   JapanResortMapProps,
-  MapTileVariant,
   MapViewRestoreRequest,
   SelectedMapFeature,
 } from "@/features/map/types";
@@ -362,8 +362,8 @@ export const HomeLayout = ({
     return labels;
   }, [isPriceActive, liftTicketResults, visibleResorts]);
   const priceLabel = priceColumnLabel(liftTicketInput);
-  // 地図が標準か航空写真か。航空写真の上では、重ねるチップとボタンを白にする
-  const [mapTileVariant, setMapTileVariant] = useState<MapTileVariant>("pale");
+  // 一覧の地図が標準か航空写真か。航空写真の上では、重ねるチップとボタンを白にする
+  const { mapTileVariant } = usePersistentMapSettings("overview");
   // 比較中の地図はデスクトップの背景地図だけ。モバイルは比較タブの中で完結する
   const mapSearchResultResortIds = hasActiveFilters ? visibleResortIds : [];
   const shouldShowMobileSearchScreen =
@@ -395,7 +395,6 @@ export const HomeLayout = ({
     filteredResortIdSet: visibleResortIdSet,
     isFilterActive: hasActiveFilters,
     resortLabelSuffixById: resortPriceLabels,
-    onMapTileVariantChange: setMapTileVariant,
     // 条件なしで検索結果を閉じる時に、全スキー場へ fit して地図位置が動くのを防ぐ。
     searchResultResortIds: mapSearchResultResortIds,
     searchViewportRequestKey,
