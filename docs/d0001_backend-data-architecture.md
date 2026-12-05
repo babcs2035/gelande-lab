@@ -33,7 +33,7 @@ flowchart LR
     productionBrowser["本番の管理画面<br/>ブラウザー"] --> productionApp["本番 Next.js"]
     localBrowser["ローカルの管理画面<br/>ブラウザー"] --> localApp["ローカル Next.js"]
     localApp -->|"HTTPS + API_BEARER_TOKEN"| productionApp
-    crawler["本番の crawl_latest 専用 scheduler<br/>毎日 14:00 JST"] -->|"HTTPS + API_BEARER_TOKEN"| productionApp
+    crawler["本番の crawl_latest 専用 scheduler<br/>3時間ごと (0・3・…・21時 JST)"] -->|"HTTPS + API_BEARER_TOKEN"| productionApp
     cli["診断 DOM を取得する CLI"] -->|"HTTPS + API_BEARER_TOKEN"| productionApp
     productionApp --> postgres["本番 PostgreSQL"]
 ```
@@ -250,9 +250,10 @@ Cookie，Authorization，API key，フォーム値等は DOM 保存前に除去�
   外部の単一 scheduler へ移す．
 - 雪マジは取得・検証がすべて成功したときだけ DB を更新する．0 件，取得失敗，形式異常なら
   既存 DB を変更しない．
-- 各スキー場の `crawl_latest` は別系統である．現在の 93 本は，本番デプロイで標準で `crawlers` profile を有効化した
-  `crawl-latest-scheduler` コンテナが毎日 14:00 (JST) に実行し，結果を内部 API へ送る．
-  scheduler は起動直後には実行せず，同日二重実行と前回バッチへの重複を避ける．
+- 各スキー場の `crawl_latest` は別系統である．現在の約 310 本は，本番デプロイで標準で `crawlers` profile を有効化した
+  `crawl-latest-scheduler` コンテナが 3 時間ごと (0・3・6・9・12・15・18・21 時 JST) に実行し，結果を内部 API へ送る．
+  1 回の一括実行は約 2 時間かかる．scheduler は起動直後には実行せず，同じ枠の二重実行と前回バッチへの重複
+  （前回が終わっていなければ今回の枠を省略）を避ける．
 - 実行対象は `resorts/*.ts` から自動列挙し，`template.ts`，`*_before.ts`，テストファイルは
   除外する．現在 93 本だが，条件を満たすクローラーを追加すれば対象数も増える．
 

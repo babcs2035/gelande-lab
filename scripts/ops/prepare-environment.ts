@@ -102,8 +102,8 @@ export function prepareEnvironment(
     AUTH_URL: new URL(baseUrl).origin,
     AUTH_TRUST_HOST: appEnv.AUTH_TRUST_HOST || "true",
     API_BASE_URL: baseUrl,
-    // Deploy the daily 14:00 JST schedule even if an old app had a different cron.
-    CRAWL_LATEST_CRON: "0 14 * * *",
+    // Deploy the every-3-hours JST schedule even if an old app had a different cron.
+    CRAWL_LATEST_CRON: "0 */3 * * *",
   };
   for (const key of loginKeys) {
     if (!updates[key] && !appEnv[key])

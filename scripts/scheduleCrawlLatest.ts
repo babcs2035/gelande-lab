@@ -8,7 +8,8 @@ import { normalizeInternalDataApiBaseUrl } from "@/lib/internalDataApiBaseUrl";
 dotenv.config({ path: path.resolve(process.cwd(), ".env.local"), quiet: true });
 dotenv.config({ path: path.resolve(process.cwd(), ".env"), quiet: true });
 
-const DEFAULT_SCHEDULE = "0 14 * * *";
+// 0・3・6・9・12・15・18・21時 (JST)。1回の一括実行は約2時間かかる。
+const DEFAULT_SCHEDULE = "0 */3 * * *";
 const TIME_ZONE = "Asia/Tokyo";
 const batchScript = path.resolve(
   process.cwd(),
@@ -55,28 +56,31 @@ const validateConfiguration = (): string => {
   return schedule;
 };
 
-const dateInTokyo = (date: Date): string => {
+/** 実行枠の名前（例: 2026-12-05T15）。同じ枠の二重実行を防ぐ鍵に使う */
+const slotInTokyo = (date: Date): string => {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: TIME_ZONE,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
+    hour: "2-digit",
+    hourCycle: "h23",
   }).formatToParts(date);
   const value = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find(part => part.type === type)?.value ?? "";
-  return `${value("year")}-${value("month")}-${value("day")}`;
+  return `${value("year")}-${value("month")}-${value("day")}T${value("hour")}`;
 };
 
-const acquireDailyRun = async (
-  date: string,
+const acquireRun = async (
+  slot: string,
 ): Promise<{ lockPath: string; acquired: boolean }> => {
   await fs.mkdir(scheduleDirectory, { recursive: true, mode: 0o700 });
-  const lockPath = path.join(scheduleDirectory, `${date}.json`);
+  const lockPath = path.join(scheduleDirectory, `${slot}.json`);
   try {
     const handle = await fs.open(lockPath, "wx", 0o600);
     await handle.writeFile(
       `${JSON.stringify({
-        date,
+        slot,
         status: "RUNNING",
         startedAt: new Date().toISOString(),
         pid: process.pid,
@@ -92,7 +96,7 @@ const acquireDailyRun = async (
   }
 };
 
-const finishDailyRun = async (
+const finishRun = async (
   lockPath: string,
   status: "SUCCESS" | "FAILED",
   exitCode: number | null,
@@ -116,16 +120,16 @@ const runBatch = async (): Promise<void> => {
     return;
   }
 
-  const date = dateInTokyo(new Date());
-  const lock = await acquireDailyRun(date);
+  const slot = slotInTokyo(new Date());
+  const lock = await acquireRun(slot);
   if (!lock.acquired) {
-    console.warn(`⚠️ ${date}のcrawl_latestは開始済みのため省略します。`);
+    console.warn(`⚠️ ${slot}のcrawl_latestは開始済みのため省略します。`);
     return;
   }
   await fs.mkdir(reportDirectory, { recursive: true, mode: 0o700 });
-  const reportPath = path.join(reportDirectory, `${date}.json`);
+  const reportPath = path.join(reportDirectory, `${slot}.json`);
 
-  console.log(`🚠 ${date}のcrawl_latest一括実行を開始します。`);
+  console.log(`🚠 ${slot}のcrawl_latest一括実行を開始します。`);
   const exitCode = await new Promise<number | null>(resolve => {
     const child = spawn(
       process.execPath,
@@ -157,11 +161,11 @@ const runBatch = async (): Promise<void> => {
   });
 
   const status = exitCode === 0 ? "SUCCESS" : "FAILED";
-  await finishDailyRun(lock.lockPath, status, exitCode);
+  await finishRun(lock.lockPath, status, exitCode);
   console.log(
     status === "SUCCESS"
-      ? `✅ ${date}のcrawl_latest一括実行が完了しました。`
-      : `❌ ${date}のcrawl_latest一括実行が失敗しました（exit ${exitCode}）。`,
+      ? `✅ ${slot}のcrawl_latest一括実行が完了しました。`
+      : `❌ ${slot}のcrawl_latest一括実行が失敗しました（exit ${exitCode}）。`,
   );
 };
 
@@ -181,7 +185,7 @@ async function main(): Promise<void> {
       }
     },
     {
-      name: "crawl-latest-daily",
+      name: "crawl-latest",
       noOverlap: true,
       timezone: TIME_ZONE,
     },

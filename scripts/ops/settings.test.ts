@@ -23,14 +23,14 @@ test("bootstrap preserves DB identity/credentials, OAuth and ports and normalize
   assert.equal(output.DB_PORT, "15432");
   assert.equal(output.AUTH_URL, "https://example.test");
   assert.equal(output.API_BASE_URL, "https://example.test/rusutsu");
-  assert.equal(output.CRAWL_LATEST_CRON, "0 14 * * *");
+  assert.equal(output.CRAWL_LATEST_CRON, "0 */3 * * *");
 });
 
-test("deployment replaces an old app cron with the daily 14:00 JST schedule", () => {
+test("deployment replaces an old app cron with the every-3-hours JST schedule", () => {
   const containers = existingContainers();
   containers[1].Config.Env.push("CRAWL_LATEST_CRON=0 7 * * *");
   const output = prepareEnvironment(containers, settings);
-  assert.equal(output.CRAWL_LATEST_CRON, "0 14 * * *");
+  assert.equal(output.CRAWL_LATEST_CRON, "0 */3 * * *");
 });
 
 test("community moderation settings survive deploys and explicit updates", () => {

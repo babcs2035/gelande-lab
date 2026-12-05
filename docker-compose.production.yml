@@ -48,7 +48,7 @@ services:
         condition: service_healthy
 
   # アプリとは別の専用scheduler。起動時にはクロールせず、
-  # 次の14:00 (JST)まで待機する。
+  # 次の3時間ごとの枠（0・3・6…21時 JST）まで待機する。
   crawl-latest-scheduler:
     profiles: ["crawlers"]
     image: ${APP_IMAGE:-ghcr.io/babcs2035/gelande-lab:latest}
@@ -59,7 +59,7 @@ services:
       - TZ=Asia/Tokyo
       - API_BASE_URL=${API_BASE_URL:?API_BASE_URL is required for crawl_latest scheduler}
       - API_BEARER_TOKEN=${API_BEARER_TOKEN:?API_BEARER_TOKEN is required}
-      - CRAWL_LATEST_CRON=${CRAWL_LATEST_CRON:-0 14 * * *}
+      - CRAWL_LATEST_CRON=${CRAWL_LATEST_CRON:-0 */3 * * *}
       - CRAWL_LATEST_CONCURRENCY=${CRAWL_LATEST_CONCURRENCY:-1}
       - CRAWL_LATEST_TIMEOUT_MS=${CRAWL_LATEST_TIMEOUT_MS:-1200000}
       - CRAWLER_ARTIFACT_ROOT=/app/var/crawler-worker-artifacts

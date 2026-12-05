@@ -469,7 +469,7 @@ test("deployment starts the scheduler when the GitHub flag is unset", () => {
       path.join(f.stateRoot, "runtime.env.sh"),
       "utf8",
     );
-    assert.ok(saved.includes("export CRAWL_LATEST_CRON='0 14 * * *'"));
+    assert.ok(saved.includes("export CRAWL_LATEST_CRON='0 */3 * * *'"));
   } finally {
     f.clean();
   }

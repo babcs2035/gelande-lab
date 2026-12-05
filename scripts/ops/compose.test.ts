@@ -48,7 +48,7 @@ test("production Compose isolates tokens and waits for DB/API health", {
   assert.equal(worker.environment.DATABASE_URL, undefined);
   assert.equal(worker.environment.API_BEARER_TOKEN, required.API_BEARER_TOKEN);
   assert.equal(worker.depends_on.app.condition, "service_healthy");
-  assert.equal(worker.environment.CRAWL_LATEST_CRON, "0 14 * * *");
+  assert.equal(worker.environment.CRAWL_LATEST_CRON, "0 */3 * * *");
   assert.equal(worker.environment.TZ, "Asia/Tokyo");
   assert.equal(worker.restart, "unless-stopped");
   assert.equal(app.depends_on.db.condition, "service_healthy");
