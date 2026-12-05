@@ -351,6 +351,31 @@ model LiftTicketSeason {
   @@map("lift_ticket_seasons")
 }
 
+// リフト券の券（offer）ごとに、料金がいまも公式の出典ページに載っているかを毎日確かめた記録。
+// 「前は載っていた → 今は無い」が続いた Web・前売・早割の券は、公開時に販売終了として扱う
+// （lift_ticket_seasons の本文は書き換えない）。本文を保存し直すと、そのシーズンの記録は消して数え直す。
+// 判定の規則は src/server/lift-tickets/sourceCheck.ts
+model LiftTicketOfferCheck {
+  skiResortId   String
+  seasonId      String    @db.VarChar(9)
+  offerId       String    @db.VarChar(200)
+  amount        Int // 確かめた金額（本文の金額が変わったら記録をやり直す）
+  status        String    @db.VarChar(20) // found / missing / unverifiable（最後の点検の結果）
+  lastFoundAt   DateTime? @db.Timestamptz(3) // 出典に金額が見えた最後の日時
+  missingSince  DateTime? @db.Timestamptz(3) // 見えなくなった最初の日時
+  missingCount  Int       @default(0) // 続けて見えなかった回数（20時間以上空けた点検だけ数える）
+  lastMissingAt DateTime? @db.Timestamptz(3) // 見えなかった回を最後に数えた日時
+  excludedAt    DateTime? @db.Timestamptz(3) // 公開時に販売終了として扱い始めた日時
+  checkedAt     DateTime  @db.Timestamptz(3)
+  headline      Boolean   @default(false) // 計算結果そのものになる Web・前売・早割の券か
+  name          String    @default("")
+  urls          Json      @default("[]") @db.Json
+
+  @@id([skiResortId, seasonId, offerId])
+  @@index([excludedAt])
+  @@map("lift_ticket_offer_checks")
+}
+
 /// シーズン券・キッズパスなどのサービスが公開している対象スキー場一覧の1件。
 /// programId は src/shared/passPrograms.ts の id。クローラーが毎日取り直し、
 /// 一覧から消えた行は removedAt を付けて残す（追加・削除を管理画面で知らせるため）

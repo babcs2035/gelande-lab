@@ -287,6 +287,12 @@ src/private/data/resorts-temporary/tmp/lift-ticket-discovery/{resort-id}/
   照会日の時点で `sales_period` 内かつ `purchase_deadline` に間に合い、通常料金より
   安ければ計算結果に使う。販売期間を過ぎたら料金表にも計算にも出さないので、
   `sales_period` は公式の販売期間どおりに必ず記録する。
+  公式に販売期間が無い早割・前売は null のまま（取得時点で販売中として扱う）でよいが、
+  **出典（`source_refs`）には、その金額が本文の文字で載っている販売・料金のページを必ず含める。**
+  本番は毎日、各券の金額がいまも出典の本文にあるかを確かめ、前は載っていたのに続けて消えた
+  Web・前売・早割の券を販売終了として扱う（`src/server/lift-tickets/sourceCheckRules.ts`）。
+  画像・PDFだけを出典にした券はこの点検で確かめられず、販売が終わっても計算に残る
+  （ハンターマウンテン塩原の早割 4,200円が、販売終了後も計算結果に出続けた）。
 - `special_day` のうち、calendar・audienceだけで対象が確定し、追加資格・提示物・
   事前購入条件がない料金は自動適用する（例: 土曜日の小学生向けこどもデー）。
 

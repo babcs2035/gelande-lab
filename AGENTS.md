@@ -40,6 +40,7 @@ Rusutsu は、日本全国のスキー場情報（基本情報・コース/リ�
 - Prisma Studio: `mise run db:studio`
 - 個別クローラー: `mise run crawl:ski-areas` / `crawl:gelendes` / `crawl:weathers` / `crawl:forecasts`
 - 全クローラー一括: `mise run crawl:all`（上記4件 + snowDepths/snowFalls/latestReports/yukiMagi/amedas を順次実行）
+- リフト券の出典の点検: 本番アプリ内で毎日1時に自動実行（AIは使わない）。各券の金額がいまも公式の出典ページの本文にあるかを確かめ、前は載っていたのに20時間以上空けて2回続けて消えた Web・前売・早割の券を、公開時に販売終了として扱う（`lift_ticket_offer_checks`。保存し直すとそのシーズンは数え直し）。手元では `watch-ski-official-pages` の `offer-price-gone` / `offer-price-not-found` で同じ判定を見る
 - ツアー会社サイトのリンク収集: `mise run crawl:tour-links [-- <siteId...>]`（結果は `src/private/data/tour-links/<siteId>.json`。本番アプリ内では毎週月曜4時に自動実行）
 - リンクの本番反映: `mise run resort-links:publish -- --official <resortId...>` / `-- --source <siteId...>`（既定は差分の確認だけ、`--check` で形式のみ、`--apply` で `resort_links` へ反映）
 - データの定期点検: `mise run maintain:weekly [-- --only crawlers,pages,yukimaji,links,maps,listings]`（シーズン中は週1回。クローラーの失敗・料金ページの変化・リンク切れなどを点検して1枚の報告にする。本番へは書かない。直し方はスキル `maintain-ski-data-weekly`）。シーズン前の全スキー場の再調査はスキル `resurvey-ski-data-seasonal`（台帳は `mise run maintain:seasonal -- status`）

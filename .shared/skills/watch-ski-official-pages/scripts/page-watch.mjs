@@ -36,6 +36,7 @@ import {
   writeJson,
   writeResult,
 } from "../../maintain-ski-data-weekly/scripts/lib.mjs";
+import { amountsInText, judgeOffers, offersToVerify } from "../../../../src/lib/liftTicketSourceCheck.mjs";
 
 const STATE_DIR = path.join(PATHS.data, "page-watch");
 const TICKET_SKILL = "collect-ski-lift-ticket-pricing";
@@ -78,8 +79,23 @@ export function seasonsIn(text) {
 const PRICE = /\d[\d,]*\s*円|¥\s*\d/u;
 const normalizeLine = line => line.normalize("NFKC").replace(/\s+/gu, " ").trim();
 
+/**
+ * 「税込 / 5,800 / 円」「¥ / 5,800」のように、金額と通貨が別の要素に分かれて描画された行を1行に戻す。
+ * 戻さないと料金の行が1つも拾えず、そのページの変化を見逃す（SMART CLUB の販売ページがそうだった）
+ */
+export function joinSplitPrices(lines) {
+  const out = [];
+  for (const line of lines) {
+    const prev = out.at(-1);
+    if (prev !== undefined && /^(?:円|yen(?![a-z]))/iu.test(line) && /\d$/u.test(prev)) out[out.length - 1] = `${prev}${line}`;
+    else if (prev !== undefined && /^[¥￥]$/u.test(prev) && /^\d/u.test(line)) out[out.length - 1] = `${prev}${line}`;
+    else out.push(line);
+  }
+  return out;
+}
+
 export function fingerprint(text) {
-  const lines = text.split("\n").map(normalizeLine).filter(Boolean);
+  const lines = joinSplitPrices(text.split("\n").map(normalizeLine).filter(Boolean));
   const priceLines = [...new Set(lines.filter(l => PRICE.test(l)).map(l => l.slice(0, 160)))].slice(0, MAX_PRICE_LINES);
   // 料金以外の文面（お知らせ・日付・天気の埋め込み）は1時間でも変わるので、指紋に入れない
   return { priceHash: sha(priceLines.join("\n")), priceLines, seasons: seasonsIn(lines.join("\n")) };
@@ -88,7 +104,7 @@ export function fingerprint(text) {
 // ---------- 登録済みのURL ----------
 
 function readTicketData(id) {
-  const out = { urls: new Map(), season: null, capturedAt: null, hasRental: false, saleEnded: new Set() };
+  const out = { urls: new Map(), season: null, capturedAt: null, hasRental: false, saleEnded: new Set(), offers: [] };
   const sourceFile = path.join(PATHS.liftTicketSource, `${id}.json`);
   const watched = url => url && !NOT_WATCHED.test(hostOf(url));
   if (existsSync(sourceFile)) for (const u of JSON.parse(readFileSync(sourceFile, "utf8")).urls ?? []) if (watched(u.url)) out.urls.set(u.url, u.label_ja ?? "");
@@ -105,7 +121,8 @@ function readTicketData(id) {
       }
       // 早割などの告知・販売ページは、販売が終わると公式から消える。そのページを出典にする券が
       // すべて販売を終えていれば、消えても料金の変化ではないので「参考」に下げる
-      const today = new Date().toISOString().slice(0, 10);
+      const today = jstDate(new Date().toISOString());
+      out.offers = offersToVerify(json, today, watched);
       const entries = ["offers", "party_rules", "rentals"].flatMap(k => json[k] ?? []);
       for (const s of json.sources ?? []) {
         const users = entries.filter(e => (e.source_refs ?? []).includes(s.id));
@@ -176,6 +193,8 @@ async function checkResort(context, target, state, opts) {
   const changes = [];
   const collected = [];
   const tickets = state.tickets ?? {};
+  /** 料金ページの本文にある金額（開けなかった・PDFや画像のページは null）。券ごとの突き合わせに使う */
+  const pageAmounts = new Map();
   const accept = opts.accept.has(target.id) || opts.accept.has("all");
 
   if (opts.tickets) {
@@ -184,10 +203,12 @@ async function checkResort(context, target, state, opts) {
       const prev = tickets[url];
       let current;
       if (probe.sha256) {
+        pageAmounts.set(url, null);
         current = { type: probe.type, fileHash: probe.sha256, bytes: probe.bytes };
       } else {
         // 素の取得で失敗しても、販売サイトはクッキーが要るだけのことがあるので、ブラウザで開けるかで決める
         const page = /ENOTFOUND/u.test(probe.error ?? "") ? { error: probe.error, status: 0 } : await renderPage(context, url, { links: opts.pages });
+        pageAmounts.set(url, page.error || page.status >= 400 ? null : amountsInText(`${page.text}\n${page.fullText ?? ""}`));
         if (page.error || page.status >= 400) {
           const gone = [404, 410].includes(page.status) || /ENOTFOUND|ERR_NAME_NOT_RESOLVED/u.test(page.error ?? "");
           const blocked = [401, 403, 429].includes(page.status);
@@ -244,6 +265,7 @@ async function checkResort(context, target, state, opts) {
     }
     for (const url of Object.keys(tickets)) if (!target.ticket.urls.has(url)) delete tickets[url];
     state.tickets = tickets;
+    checkOffers(target, state, pageAmounts, { now, accept, flags, changes });
   }
 
   const newPages = [];
@@ -288,6 +310,49 @@ async function checkResort(context, target, state, opts) {
     }
   }
   return { flags, changes, newPages, leads };
+}
+
+/**
+ * 券ごとの突き合わせ: データの金額が、いまも出典のページの本文にあるか。
+ * ページの前回との差分と違って基準を持たないので、見張りを始めた時点ですでに消えていた料金
+ * （販売を終えた早割など）も見つかる。
+ *
+ * - `offer-price-gone`（高）: 前回の点検では出典に載っていた金額が、今はどの出典にも無い
+ * - `offer-price-not-found`: 出典のどこにも金額が無い。計算結果そのものになるWeb・前売・早割の券は高、それ以外は中。
+ *   画像の料金表から集めたなど、もともと本文に無い券は確かめたうえで `--accept` する（金額が変わるまで出さない）
+ */
+function checkOffers(target, state, pageAmounts, { now, accept, flags, changes }) {
+  const prevOffers = state.offers ?? {};
+  const offers = {};
+  const gone = [];
+  const notFound = [];
+  for (const offer of judgeOffers(target.ticket.offers, pageAmounts)) {
+    const prev = prevOffers[offer.id]?.amount === offer.amount ? prevOffers[offer.id] : null;
+    if (offer.status === "unverifiable") {
+      if (prev) offers[offer.id] = prev;
+      continue;
+    }
+    if (offer.status === "found") {
+      offers[offer.id] = { amount: offer.amount, lastFoundAt: now };
+      continue;
+    }
+    const entry = { amount: offer.amount, ...(prev?.lastFoundAt ? { lastFoundAt: prev.lastFoundAt } : {}), missingSince: prev?.missingSince ?? now };
+    if (accept || prev?.acceptedMissing) entry.acceptedMissing = true;
+    offers[offer.id] = entry;
+    if (entry.acceptedMissing) continue;
+    (prev?.lastFoundAt ? gone : notFound).push(offer);
+  }
+  state.offers = offers;
+  const describe = list => list.slice(0, 4).map(o => `${o.name} ${o.amount.toLocaleString("ja-JP")}円`).join("、") + (list.length > 4 ? ` ほか${list.length - 4}件` : "");
+  const report = (code, severity, list, message) => {
+    if (!list.length) return;
+    const since = jstDate(list.map(o => offers[o.id].missingSince).sort()[0]);
+    flags.push({ severity, code, message: `${message}: ${describe(list)}（${since}に検知）`, url: list[0].urls[0] });
+    changes.push({ url: list[0].urls[0], code, offers: list.map(o => ({ id: o.id, name: o.name, amount: o.amount, headline: o.headline, urls: o.urls })), since });
+  };
+  report("offer-price-gone", "high", gone, "前回は出典に載っていた料金が、今はどの出典のページにも無い（販売終了・値上げの可能性）");
+  report("offer-price-not-found", "high", notFound.filter(o => o.headline), "計算結果に使うWeb・前売・早割の料金が、出典のページに見当たらない");
+  report("offer-price-not-found", "medium", notFound.filter(o => !o.headline), "料金が出典のページに見当たらない");
 }
 
 /**
@@ -368,7 +433,7 @@ async function check(args) {
   const open = findings.filter(f => !f.known && f.severity !== "low");
   const idsOf = test => [...new Set(open.filter(f => test(f.code)).map(f => f.id))].sort();
   const handoff = [
-    { skill: TICKET_SKILL, what: "料金・レンタルを公式ページから確かめ直し、変わっていれば更新する（tasks.json に変わった行）", ids: idsOf(c => ["price-changed", "file-changed", "newer-season", "season-published", "ticket-page-gone", "new-page-ticket", "new-page-rental"].includes(c)) },
+    { skill: TICKET_SKILL, what: "料金・レンタルを公式ページから確かめ直し、変わっていれば更新する（tasks.json に変わった行）", ids: idsOf(c => ["offer-price-gone", "offer-price-not-found", "price-changed", "file-changed", "newer-season", "season-published", "ticket-page-gone", "new-page-ticket", "new-page-rental"].includes(c)) },
     { skill: CRAWLER_SKILL, what: "増えた営業情報のページを確かめ、クローラーの取得先を見直す", ids: idsOf(c => c === "new-page-status") },
     { skill: MAP_SKILL, what: "増えたマップのページを確かめる", ids: [...new Set(findings.filter(f => !f.known && f.code === "new-page-map").map(f => f.id))].sort() },
   ].filter(h => h.ids.length);

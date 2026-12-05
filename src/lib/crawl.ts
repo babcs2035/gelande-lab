@@ -15,6 +15,7 @@ const CRAWLER_LOCK_KEYS: Record<CrawlerName, number> = {
   yukiMagi: 8,
   amedas: 9,
   tourLinks: 10,
+  liftTicketSourceCheck: 11,
 };
 
 /**
@@ -35,8 +36,12 @@ export async function runCrawlerIfNeeded(
         message: `⏭️ ${crawlerName}: Already running in another process`,
       };
     }
-    await recordCrawlLog(crawlerName, "success");
-    return { ran: true, message: `✅ ${crawlerName}: Completed successfully` };
+    const summary = locked.value ?? undefined;
+    await recordCrawlLog(crawlerName, "success", summary);
+    return {
+      ran: true,
+      message: `✅ ${crawlerName}: Completed successfully${summary ? ` (${summary})` : ""}`,
+    };
   } catch (error) {
     const errorMessage =
       error instanceof Error ? error.message : "Unknown error";
@@ -48,7 +53,10 @@ export async function runCrawlerIfNeeded(
   }
 }
 
-async function executeCrawler(crawlerName: CrawlerName): Promise<void> {
+/** 実行記録に残す要約があれば返す */
+async function executeCrawler(
+  crawlerName: CrawlerName,
+): Promise<string | undefined> {
   switch (crawlerName) {
     case "skiAreas": {
       const { runCrawlSkiAreas } = await import(
@@ -117,6 +125,12 @@ async function executeCrawler(crawlerName: CrawlerName): Promise<void> {
       );
       await runCrawlTourLinks();
       break;
+    }
+    case "liftTicketSourceCheck": {
+      const { runLiftTicketSourceCheck } = await import(
+        "@/server/lift-tickets/sourceCheck"
+      );
+      return runLiftTicketSourceCheck();
     }
     default:
       throw new Error(`Unknown crawler: ${crawlerName}`);

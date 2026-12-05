@@ -13,6 +13,7 @@ import {
   mainLinkColumnsOfLiftTicket,
   statusOfLiftTicket,
 } from "./contract";
+import { applyOfferExclusions } from "./sourceCheckRules";
 
 const SERIALIZABLE_TRANSACTION_ATTEMPTS = 3;
 
@@ -68,17 +69,56 @@ export async function getLiftTicketSeasonDirect(
   return row === null ? null : toSeason(row);
 }
 
-/** 公開画面用。指定スキー場の全シーズンを新しい順に返す。 */
+/**
+ * 公開画面用。指定スキー場の全シーズンを新しい順に返す。
+ * 毎日の出典の点検で「前は公式に載っていたのに続けて消えた」Web・前売・早割の券は、
+ * 販売終了として扱った写しを返す（保存されている本文は書き換えない。sourceCheckRules.ts）
+ */
 export async function findLiftTicketSeasonsDirect(
   resortIds: readonly string[],
 ): Promise<LiftTicketSeason[]> {
   if (resortIds.length === 0) return [];
-  const rows = await prisma.liftTicketSeason.findMany({
-    where: { skiResortId: { in: [...resortIds] } },
-    select: seasonSelect,
-    orderBy: [{ skiResortId: "asc" }, { seasonId: "desc" }],
+  const [rows, excludedRows] = await Promise.all([
+    prisma.liftTicketSeason.findMany({
+      where: { skiResortId: { in: [...resortIds] } },
+      select: seasonSelect,
+      orderBy: [{ skiResortId: "asc" }, { seasonId: "desc" }],
+    }),
+    prisma.liftTicketOfferCheck.findMany({
+      where: {
+        skiResortId: { in: [...resortIds] },
+        excludedAt: { not: null },
+      },
+      select: {
+        skiResortId: true,
+        seasonId: true,
+        offerId: true,
+        excludedAt: true,
+      },
+    }),
+  ]);
+  const excluded = new Map<string, Map<string, Date>>();
+  for (const row of excludedRows) {
+    if (!row.excludedAt) continue;
+    const key = `${row.skiResortId}\u0000${row.seasonId}`;
+    const offers = excluded.get(key) ?? new Map<string, Date>();
+    offers.set(row.offerId, row.excludedAt);
+    excluded.set(key, offers);
+  }
+  return rows.map(row => {
+    const offers = excluded.get(`${row.skiResortId}\u0000${row.seasonId}`);
+    return toSeason(
+      offers
+        ? {
+            ...row,
+            data: applyOfferExclusions(
+              row.data as { offers?: Array<Record<string, unknown>> },
+              offers,
+            ) as Prisma.JsonValue,
+          }
+        : row,
+    );
   });
-  return rows.map(toSeason);
 }
 
 export async function writeLiftTicketSeasonInTransaction(
@@ -104,6 +144,8 @@ export async function writeLiftTicketSeasonInTransaction(
     update: { status, data, ...mainLinks, version: { increment: 1 } },
     select: seasonSelect,
   });
+  // 人が料金データを保存し直したら、出典の点検の記録は数え直す（販売終了として扱っていた券も戻る）
+  await transaction.liftTicketOfferCheck.deleteMany({ where: key });
   return toSeason(row);
 }
 

@@ -356,9 +356,18 @@ export async function renderPage(context, url, { timeout = 30_000, settle = 2_50
       const anchors = withLinks
         ? [...document.querySelectorAll("a[href]")].map(a => ({ url: a.href, text: (a.innerText || a.getAttribute("aria-label") || a.querySelector("img")?.alt || a.title || "").replace(/\s+/g, " ").trim().slice(0, 80) }))
         : [];
-      return { title: document.title, text, anchors };
+      // タブやボタンで切り替える料金表は、選ぶまで innerText に出ない。料金の突き合わせ用に、
+      // 非表示の要素も含めた文字を要素ごとに改行で区切って持つ（script・style は除く。HTMLのコメントは入らない）
+      const parts = [];
+      if (document.body) {
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+          acceptNode: node => (node.parentElement?.closest("script,style,noscript,template") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+        });
+        while (walker.nextNode()) parts.push(walker.currentNode.nodeValue);
+      }
+      return { title: document.title, text, fullText: parts.join("\n"), anchors };
     }, links);
-    return { url, status: response?.status() ?? 0, finalUrl: page.url(), title: data.title, text: data.text, links: data.anchors.filter(a => /^https?:/u.test(a.url)) };
+    return { url, status: response?.status() ?? 0, finalUrl: page.url(), title: data.title, text: data.text, fullText: data.fullText, links: data.anchors.filter(a => /^https?:/u.test(a.url)) };
   } catch (error) {
     return { url, status: 0, finalUrl: url, error: (error?.message ?? "error").split("\n")[0].slice(0, 120) };
   } finally {
