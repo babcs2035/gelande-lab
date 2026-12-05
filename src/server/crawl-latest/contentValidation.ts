@@ -374,8 +374,34 @@ const getRunOutcome = (
   return "SUCCESS";
 };
 
+const NOT_POSTED_KEYS = {
+  comment: "COMMENT",
+  weather: "WEATHER",
+} as const;
+
+/**
+ * クローラーが公式ページで「今日はこの欄が載っていない」と確かめた欄。
+ * `rawPayload.notPosted` に欄ごとの理由（開業前の告知・空の欄など）が入る。
+ * 理由が空のものは数えない。
+ */
+const notPostedCategories = (rawPayload: unknown): Set<string> => {
+  const notPosted =
+    isRecord(rawPayload) && isRecord(rawPayload.notPosted)
+      ? rawPayload.notPosted
+      : {};
+  const categories = new Set<string>();
+  for (const [key, category] of Object.entries(NOT_POSTED_KEYS)) {
+    const reason = notPosted[key];
+    if (typeof reason === "string" && reason.trim() !== "") {
+      categories.add(category);
+    }
+  }
+  return categories;
+};
+
 /**
  * 冬季に取得できると台帳が記録している項目が、今回の結果に無い場合の警告。
+ * クローラーが「公式に載っていない」と理由つきで示した欄は対象にしない。
  *
  * オフシーズンには掲載自体が消えるので、営業期間の実行だけを対象にする。台帳が
  * ないスキー場では何も出ないため、警告がないことを正常と読み替えてはいけない。
@@ -389,10 +415,12 @@ export const buildCapabilityGapIssues = (
   const month = new Date(input.observedAt).getUTCMonth() + 1;
   // JSTの12〜3月。春営業だけのスキー場は台帳側が false になるので対象外になる。
   if (month > 3 && month < 12) return [];
+  const notPosted = notPostedCategories(input.rawPayload);
   // 営業状況の欠損は、現在使っている対応表を基準に保存時に検証する。
   // 冬季の固定件数・名称一覧は、公式の掲載変更を障害と誤認するため使わない。
   return findCapabilityGaps(capability, input.rawPayload)
     .filter(gap => gap.category !== "COURSES" && gap.category !== "LIFTS")
+    .filter(gap => !notPosted.has(gap.category))
     .map(gap => ({
       categoryKind: gap.category,
       severity: "WARNING" as const,

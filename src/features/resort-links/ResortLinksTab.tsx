@@ -275,6 +275,59 @@ export function ResortLinksTab({ resort }: { resort: Resort }) {
   );
 }
 
+/** 概要タブに出す、よく開くリンクの種類（この順に並べる） */
+const QUICK_LINK_TYPES = ["officialTop", "news", "x", "instagram", "facebook"];
+
+/**
+ * 概要タブに置く、よく開くリンク（公式サイト・お知らせ・X・Instagram・Facebook）の1行。
+ * リンク集と同じ読み込み・同じボタンの形で出し、スマホでも1行に収める。
+ * 公式サイト・お知らせは1件目だけを名前で、SNS はアカウントごとにロゴだけで出す
+ * （名前は aria-label とツールチップに持たせる）。残りはリンク集にある。
+ * 読み込み中もボタン1段分の高さを先に取り、届いたときに下の表示が跳ねないようにする。
+ */
+export function ResortQuickLinks({ resort }: { resort: Resort }) {
+  const resorts = useMemo(() => [resort], [resort]);
+  const [entry] = useResortLinkGroups(resorts);
+  const types = entry?.groups.flatMap(group => group.types) ?? [];
+  const links = QUICK_LINK_TYPES.flatMap(type => {
+    const view = types.find(item => item.type === type);
+    if (!view) return [];
+    const own = ownLinks(view);
+    const isSocial = Boolean(SOCIAL_ICONS[type]);
+    return (isSocial ? own : own.slice(0, 1)).map(link => ({
+      link,
+      type,
+      isSocial,
+      name: `${view.label}${isSocial && link.label ? `（${link.label}）` : ""}`,
+    }));
+  });
+  if (entry && !entry.isLoading && links.length === 0) return null;
+  return (
+    <nav
+      aria-label="公式サイト・SNS"
+      className="flex min-h-[30px] flex-wrap gap-1"
+    >
+      {links.map(({ link, type, isSocial, name }) =>
+        isSocial ? (
+          <ExternalLinkComponent
+            key={linkKey(link)}
+            href={link.url}
+            tooltip={name}
+            aria-label={name}
+            // ロゴだけで外部サイトと分かるので、矢印は省いて1行に収める
+            iconClassName="hidden"
+            className={cn(chipClassName, "px-1.5")}
+          >
+            <TypeIcon type={type} />
+          </ExternalLinkComponent>
+        ) : (
+          <LinkChip key={linkKey(link)} link={link} text={name} />
+        ),
+      )}
+    </nav>
+  );
+}
+
 /** リンクのテーブルを読めなかったときの一言。詳細データが持つリンクは出ている */
 export function LinkLoadFailedNote() {
   return (

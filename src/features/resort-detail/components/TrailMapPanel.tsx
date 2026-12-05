@@ -6,6 +6,13 @@ import { ExternalLinkComponent } from "@/shared/components/ExternalLink";
 import type { TrailMapLinks } from "../utils/trailMapLinks";
 import { isTrailMapPdf, trailMapProxyUrl } from "../utils/trailMapUrl";
 
+/**
+ * 概要タブの先頭に置くので、縦長の図でも下の営業状況を押し出しすぎない高さで止める。
+ * 横長の図（幅375pxで高さ約250px）はそのままの大きさで出る。
+ * 上限で止めた図は枠の中に縮めて全体を見せ、細部は「マップ画像を開く」で見る。
+ */
+const TRAIL_MAP_HEIGHT = "max-h-[280px] md:max-h-[360px]";
+
 /** 画像の取得に失敗した場合は，拡張子なしの PDF や中継 API のエラーを表示する． */
 function TrailMapItem({ url }: { url: string }) {
   const [showDocument, setShowDocument] = useState(() => isTrailMapPdf(url));
@@ -15,7 +22,7 @@ function TrailMapItem({ url }: { url: string }) {
       <iframe
         src={`${src}#toolbar=0&navpanes=0&view=Fit`}
         title="ゲレンデマップ"
-        className="h-[400px] w-full border-0 bg-white"
+        className="h-[280px] w-full border-0 bg-white md:h-[360px]"
       />
     );
   }
@@ -28,14 +35,14 @@ function TrailMapItem({ url }: { url: string }) {
       height={0}
       unoptimized
       onError={() => setShowDocument(true)}
-      className="h-auto w-full"
+      className={`h-auto w-full object-contain ${TRAIL_MAP_HEIGHT}`}
     />
   );
 }
 
 /**
  * 公式のゲレンデマップ画像（またはPDF）と、その出典をそのまま見せるパネル。
- * スマホは地図の「ゲレンデマップ」タブの中身、PCは「ゲレンデ」タブの先頭に置く。
+ * 詳細の「概要」タブの先頭に置く。
  */
 export function TrailMapPanel({
   links,

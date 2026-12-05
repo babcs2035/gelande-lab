@@ -40,10 +40,11 @@ async function assertMinimumTextSize(page: Page): Promise<void> {
         return [];
       }
       const size = Number.parseFloat(getComputedStyle(element).fontSize);
-      return size < 15 ? [{ size, text: element.textContent?.trim() }] : [];
+      return size < 13 ? [{ size, text: element.textContent?.trim() }] : [];
     }),
   );
-  assert.deepEqual(tooSmall, [], "visible text must be at least 15px");
+  // スマホで文字サイズ設定が標準のときの最小．設定が最大のときと PC は 15px
+  assert.deepEqual(tooSmall, [], "visible text must be at least 13px");
 }
 
 /** 読み仮名は親文字と重ならず，小さい文字で上に添える． */
@@ -62,9 +63,11 @@ async function assertRubyFits(page: Page): Promise<void> {
       weight: Number.parseInt(getComputedStyle(element).fontWeight, 10),
     };
   });
-  // ルビの下限（CSS の 0.7rem = 11.2px）以上で，親文字より小さいこと
+  // ルビの下限（CSS の 8px）以上で，親文字の半分ほどに収まること
   assert.ok(
-    layout.parentSize && layout.size >= 11.2 && layout.size < layout.parentSize,
+    layout.parentSize &&
+      layout.size >= 8 &&
+      layout.size <= layout.parentSize * 0.62,
   );
   assert.equal(layout.weight, 500);
 }
@@ -198,8 +201,8 @@ async function assertWeatherLinksFit(page: Page): Promise<void> {
 
   const labels = ["Snow Forecast", "tenki.jp", "ウェザーニュース", "Windy"];
   assert.ok(
-    layout.items.every(item => item.fontSize >= 15 && item.fitsText),
-    "weather link text must fit at 15px or larger",
+    layout.items.every(item => item.fontSize >= 13 && item.fitsText),
+    "weather link text must fit at 13px or larger",
   );
   assert.deepEqual(
     layout.items.map(item => item.accessibleName),

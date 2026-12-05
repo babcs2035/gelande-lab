@@ -526,3 +526,52 @@ test("winter capability gaps still report weather, comment, and news", () => {
     ],
   );
 });
+
+test("公式に載っていないと理由つきで示した欄だけ、冬季台帳との差分を出さない", () => {
+  const input = validInput();
+  input.sourceMode = "LIVE";
+  input.observedAt = "2026-12-05T00:00:00.000Z";
+  const capability: LatestStatusCapabilityFile = {
+    ...coursesOnlyCapability,
+    conditions: {
+      comment: true,
+      news: true,
+      points: ["mountain"],
+      fields: {
+        update: false,
+        weather: false,
+        temperature: true,
+        snowDepth: false,
+        snowfall: false,
+        condition: false,
+        windSpeed: false,
+      },
+    },
+  };
+
+  input.rawPayload = {
+    resortName: "sample-resort",
+    notPosted: {
+      comment: "2026-12-19オープン予定の告知だけで当日欄が無い",
+      weather: "2026-12-19オープン予定の告知だけで当日欄が無い",
+    },
+  };
+  assert.deepEqual(
+    buildCapabilityGapIssues(input, capability).map(issue => issue.code),
+    ["CAPABILITY.MISSING_NEWS"],
+  );
+
+  // 理由の無い欄・空の理由は従来どおり警告する。
+  input.rawPayload = {
+    resortName: "sample-resort",
+    notPosted: { comment: "PICK UP欄が空", weather: " " },
+  };
+  assert.deepEqual(
+    buildCapabilityGapIssues(input, capability).map(issue => issue.code),
+    [
+      "CAPABILITY.MISSING_WEATHER_FIELD",
+      "CAPABILITY.MISSING_WEATHER_POINT",
+      "CAPABILITY.MISSING_NEWS",
+    ],
+  );
+});

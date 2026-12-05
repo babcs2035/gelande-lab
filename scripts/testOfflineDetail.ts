@@ -92,7 +92,7 @@ try {
   const errors: string[] = [];
   page.on("pageerror", e => errors.push(e.message));
   await page.goto(`${base}?resort=rusutsu-resort`);
-  await page.getByRole("tab", { name: "ゲレンデ", exact: true }).waitFor();
+  await page.getByRole("tab", { name: "概要", exact: true }).waitFor();
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   // 展開・他の詳細タブを一度も開かずに自動保存の完了を待つ。
   let retries = 0;
@@ -210,7 +210,7 @@ try {
   await page.getByRole("tab", { name: "天気", exact: true }).click();
   // 天気タブのサイトリンク行はキャッシュ済み詳細データから同期描画される。
   await page.locator(".weather-links").waitFor();
-  await page.getByRole("tab", { name: "ゲレンデ", exact: true }).click();
+  await page.getByRole("tab", { name: "概要", exact: true }).click();
   // 全画面の地図は常に操作できる。詳細シートに隠れない上部で操作する。
   const canvas = page.locator(mapCanvas).first();
   await canvas.waitFor();
@@ -266,7 +266,7 @@ try {
     "offline reload, unopened tabs, first map interaction, map reload, reconnect OK",
   );
   await context.setOffline(true);
-  await page.getByRole("tab", { name: "ゲレンデ", exact: true }).click();
+  await page.getByRole("tab", { name: "概要", exact: true }).click();
   // コース一覧は畳み込みセクション内（デフォルトで閉じている）。
   // <summary> は Chromium で role が DisclosureTriangle になるため
   // getByRole("button") では拾えず、aria-label で直接狙う。

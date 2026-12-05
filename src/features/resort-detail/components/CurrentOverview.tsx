@@ -3,7 +3,6 @@ import {
   type ResortOperationStatus,
 } from "@/features/resort-detail/utils/operationStatus";
 import type { CourseStatusSummary } from "@/lib/courseStatusSummary";
-import { ExternalLinkComponent } from "@/shared/components/ExternalLink";
 import type { Resort } from "../types";
 import { removeGeneratedCommentLinks } from "../utils/commentContent";
 import {
@@ -17,7 +16,6 @@ import { NotFetchedBadge, SourceLine } from "./CompactInfo";
 import { ConditionTable } from "./ConditionTable";
 import { ObservationTimes } from "./ObservationTimes";
 import { ResortComment } from "./ResortComment";
-import { ResortElevation } from "./ResortElevation";
 import { useSimultaneousView } from "./SimultaneousToggle";
 
 /** 出典がないときは営業状況が分からないので、地図のコース数だけを「不明」として出す。 */
@@ -47,7 +45,6 @@ export function CurrentOverview({
   operationStatus?: ResortOperationStatus;
   summaryOnly?: boolean;
 }) {
-  const newsLinks = resort.newsLinks ?? [];
   // 地図があればそこから、無ければサーバーで集計済みの operationStatus を使う
   const status = resort.finalizedMapData
     ? createResortOperationStatus(resort.finalizedMapData)
@@ -102,11 +99,9 @@ export function CurrentOverview({
       aria-label="営業・気象情報"
       className="@container/overview space-y-2"
     >
-      {/* 山頂・山麓は営業の前提になる固定の情報なので、営業状況の見出しの上に1行で添える */}
-      {!summaryOnly && <ResortElevation resort={resort} />}
       {/*
-        ゲレンデタブ（summaryOnly=false）では「営業状況」見出しと取得日時は
-        OverviewTab がコース畳み込みの直前に出すので、ここでは出さない。
+        概要タブ（summaryOnly=false）では「営業状況」見出しと取得日時・
+        山頂と山麓の標高・お知らせのリンクは OverviewTab が出すので、ここでは出さない。
         比較カード（summaryOnly=true）だけ、取得日時（未取得ならバッジ）を右寄せで出す。
       */}
       {summaryOnly && (
@@ -119,22 +114,6 @@ export function CurrentOverview({
             <NotFetchedBadge title="営業状況はまだ取得できていません" />
           )}
         </div>
-      )}
-      {/* コース・リフトの営業状況はゲレンデタブの畳み込み見出しに出すため、ここでは出さない */}
-      {!summaryOnly && newsLinks.length > 0 && (
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-700">
-          <span className="font-semibold text-slate-900">お知らせ</span>
-          {newsLinks.map((link, index) => (
-            <ExternalLinkComponent
-              key={link.url}
-              href={link.url}
-              tooltip={link.url}
-              className="min-h-6 font-medium md:min-h-8"
-            >
-              お知らせ一覧{newsLinks.length > 1 ? ` ${index + 1}` : ""}
-            </ExternalLinkComponent>
-          ))}
-        </p>
       )}
       {!summaryOnly && (
         <>

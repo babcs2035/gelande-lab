@@ -45,7 +45,8 @@
   --text-xs--line-height: 1.25;
   --text-sm: var(--minimum-font-size);
   --text-sm--line-height: 1.25;
-  --text-base: max(16px, 1rem);
+  --text-base: var(--body-font-size);
+  --text-lg: var(--heading-font-size);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -98,8 +99,20 @@
   --color-black: #111827;
 }
 
+/* === 文字サイズ ===
+   端末やブラウザーの文字サイズ設定に合わせて，文字を 3 段階の変数で決める．
+   --os-text-size は設定を「iPhone の本文サイズ」に換算した値で，標準が 17px，
+   iPhone の最大（135%）が 23px．PC と Android はブラウザーの文字サイズ（rem）と
+   OS の文字倍率から求め，iPhone・iPad は下の @supports で実際の設定値に置き換える．
+   <length> として登録しているので，body で決めた値が px のまま子孫へ伝わる． */
+@property --os-text-size {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 17px;
+}
+
 :root {
-  --minimum-font-size: max(15px, 0.9375rem);
+  --os-text-size: calc(1.0625rem * env(preferred-text-scale, 1));
   /* フォントは Murecho（本文）・Zen Kaku Gothic New（見出し）・Barlow（数値）の
      3 種の Google Fonts のみを使う。日本語の字形は Murecho・Zen Kaku Gothic New が持つ。 */
   --font-sans: "Murecho", sans-serif;
@@ -214,8 +227,21 @@ html {
   overscroll-behavior: none;
 }
 
+/* 文字サイズの変数は body で定義する．:root に置くと，iPhone で body に入る
+   --os-text-size より先に計算が確定してしまう．
+   15px・16px・18px は文字サイズ設定が最大のときの大きさで，画面の幅はこの大きさで
+   収まるように作ってある．スマホは設定が標準のとき --text-size-reduction（2px）だけ
+   小さくし，設定を上げると 0 まで減る．最大より大きくはならない．
+   地図の上に描く名前（スキー場名・コース名・リフト名）は --map-label-font-size で
+   別に決める．コース名・リフト名は幅を JS で測るので，lineOverlayLayout.ts の
+   MAP_LABEL_FONT_SIZE と同じ値にする． */
 body {
-  font-size: max(16px, 1rem);
+  --text-size-reduction: clamp(0px, calc((23px - var(--os-text-size)) / 3), 2px);
+  --minimum-font-size: calc(15px - var(--text-size-reduction));
+  --body-font-size: calc(16px - var(--text-size-reduction));
+  --heading-font-size: calc(18px - var(--text-size-reduction));
+  --map-label-font-size: 14px;
+  font-size: var(--body-font-size);
   padding: 0;
   margin: 0;
   min-height: 100%;
@@ -224,6 +250,42 @@ body {
   background-color: var(--bg-light);
   background-image: var(--bg-gradient);
   color: var(--text-primary);
+}
+
+/* PC は文字サイズ設定に関係なく最大の大きさで出す．
+   48em はサイドパネル表示に切り替わる幅（SIDE_PANEL_MEDIA_QUERY）と同じ */
+@media (min-width: 48em) {
+  body {
+    --text-size-reduction: 0px;
+  }
+}
+
+/* iPhone・iPad の「テキストサイズ」設定は rem に反映されない．Safari では
+   font: -apple-system-body の文字サイズだけが設定に連動するので，body をその
+   大きさにして 1em を --os-text-size へ写す．body の文字サイズは計測用になるため，
+   実際の文字サイズは body の直下の要素で決め直す． */
+@supports (font: -apple-system-body) and (-webkit-touch-callout: none) {
+  body {
+    font: -apple-system-body;
+    font-family: var(--font-body);
+    line-height: inherit;
+    --os-text-size: 1em;
+  }
+
+  /* iOS は 16px 未満の入力欄にフォーカスすると画面を拡大する */
+  :is(
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]),
+    textarea,
+    select
+  ) {
+    font-size: 16px;
+  }
+}
+
+@layer base {
+  body > * {
+    font-size: var(--body-font-size);
+  }
 }
 
 /* Base leaflet overrides for light theme */
@@ -466,7 +528,7 @@ html body .resort-name-label {
   /* 地図ライブラリの既定フォントを継がせない。幅を測る要素（body 直下）と
      同じフォントにしないと、英数字の幅がずれてラベルの右に隙間が出る */
   font-family: var(--font-body);
-  font-size: max(16px, 1rem);
+  font-size: var(--map-label-font-size);
   font-weight: 700;
   line-height: 1.2;
   padding: 4px 8px;
@@ -943,16 +1005,27 @@ html body .resort-action-popup::after {
 
 /* Text truncation utility - two lines */
 /*
-  中身に <ruby>（スキー場名のふりがな）が入る。-webkit-line-clamp は打ち切り
-  高さを行ボックスだけで決めてルビの高さを数えないため、iOS WebKit では
-  ベース文字が枠の外へ押し出され overflow:hidden に切り取られて、ふりがな
-  だけが残る（macOS の WebKit では再現しない）。行数ではなく、ルビの高さを
-  含めた実測値で打ち切ることで、この差を避ける。省略記号は出なくなる。
+  中身に <ruby>（スキー場名のふりがな）が入る。iOS の WebKit では
+  -webkit-line-clamp が打ち切り高さを行ボックスだけで決めてルビの高さを
+  数えないため、ベース文字が枠の外へ押し出され overflow:hidden に切り取られて、
+  ふりがなだけが残る（macOS の WebKit と Chromium では再現しない）。
+  iOS だけは行数ではなく、ルビの高さを含めた実測値で打ち切る。省略記号は出ない。
+  ルビ込みの行の高さはエンジンで違うので、この実測値は iOS 以外には使わない。
 */
 .truncate-2 {
+  display: -webkit-box;
   overflow: hidden;
   line-height: 1.375; /* Tailwind leading-snug 相当 */
-  max-height: 4.5em; /* ルビ込み 2 行は実測 3.31em、3 行目は約 4.95em */
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+@supports (-webkit-touch-callout: none) {
+  .truncate-2 {
+    display: block;
+    -webkit-line-clamp: none;
+    max-height: 3.9em; /* WebKit の実測でルビ込み 2 行は 3.88em、3 行は 5.75em */
+  }
 }
 
 /* Smooth transition for interactive elements */
@@ -1049,7 +1122,7 @@ html body .resort-action-popup::after {
 /* === Section heading consistency === */
 
 .section-heading {
-  font-size: max(var(--minimum-font-size), 1.125rem);
+  font-size: var(--heading-font-size);
   font-weight: 600;
   color: hsl(222.2 84% 4.9%);
 }
@@ -1088,14 +1161,25 @@ html body .resort-action-popup::after {
 }
 
 .ruby-text rt {
-  /* 親文字より小さく保つ。12px 固定では詳細ヘッダー（18px）に対して
-     やや大きすぎるため、下限を 11.2px に下げる */
-  font-size: max(0.7rem, 0.6em);
+  /* 親文字の半分．本文に添える旧名称などで小さくなりすぎないよう 8px を下限にする */
+  font-size: max(8px, 0.5em);
   font-weight: 500;
   line-height: 1.2;
   letter-spacing: 0.02em;
   color: var(--muted-foreground);
-  margin-bottom: 0.08em;
+  /* ルビと親文字の字面の間を約 1px にする．ルビの置き方はエンジンで違い，
+     Chromium は字面の近くに置くので，ほぼそのままでよい． */
+  margin-bottom: -0.05em;
+}
+
+/* WebKit（Safari・iPhone の全ブラウザー）はフォントが字面の上下に持つ余白ごと
+   積むので，そのままだと字面どうしがルビ 1 文字分ほど離れる．ルビの位置は
+   line-height や position/top では動かせず，margin-bottom だけが効く．
+   font: -apple-system-body に対応するのは WebKit だけなので，判定に使う． */
+@supports (font: -apple-system-body) {
+  .ruby-text rt {
+    margin-bottom: -0.6em;
+  }
 }
 
 /* コース比較で、選択中のコースの周りに薄く添えるほかの名前。

@@ -48,12 +48,16 @@ const withoutHoursPool = (data: LiftTicketData): LiftTicketData => ({
   ),
 });
 
+const PLAN_TODAY = "2026-11-01";
+
 const plan = (
   file: string,
   days: Array<[string, TicketDayDuration]>,
   transform: (data: LiftTicketData) => LiftTicketData = data => data,
 ) =>
   calculateLiftTicketPlan(transform(load(file)), {
+    // 販売期間のある券（早割など）が実行日で外れないよう、照会日を固定する
+    today: PLAN_TODAY,
     visitDate: days[0][0],
     usePreference: "full_day",
     party: PARTY,

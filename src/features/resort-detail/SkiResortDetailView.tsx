@@ -1,7 +1,7 @@
 "use client";
 
 import { Portal } from "@radix-ui/react-portal";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import {
   useCallback,
   useEffect,
@@ -76,7 +76,6 @@ import {
   SimultaneousToggle,
   useSimultaneousView,
 } from "./components/SimultaneousToggle";
-import { TrailMapPanel } from "./components/TrailMapPanel";
 import { useBodyScrollLock } from "./hooks/useBodyScrollLock";
 import {
   InfoSection,
@@ -126,9 +125,9 @@ type Props = {
   liftTicketInput?: LiftTicketSearchInput;
 };
 
-const tabSchema = z.enum(["ゲレンデ", "料金", "天気", "リンク集", "投稿"]);
+const tabSchema = z.enum(["概要", "料金", "天気", "リンク集", "投稿"]);
 
-const TABS = ["ゲレンデ", "料金", "天気", "リンク集", "投稿"];
+const TABS = ["概要", "料金", "天気", "リンク集", "投稿"];
 /** 全開にしたスマホの下シートの上端。地図をわずかに残し、シートだと分かるようにする */
 const MOBILE_SHEET_TOP = "calc(env(safe-area-inset-top, 0px) + 0.5rem)";
 const noop = () => undefined;
@@ -245,7 +244,7 @@ export const SkiResortDetailView = ({
       );
     }
   }, []);
-  // ゲレンデタブのコース・リフト畳み込みの開閉状態。詳細パネル表示で
+  // 概要タブのコース・リフト畳み込みの開閉状態。詳細パネル表示で
   // OverviewTab がアンマウントされても失われないよう、親（こちら）で保持する。
   const [slopeCollapsibleOpen, setSlopeCollapsibleOpen] = useState({
     course: false,
@@ -718,8 +717,6 @@ export const SkiResortDetailView = ({
   const tabs = TABS;
   // 保存されたタブが今の一覧に無いときは先頭を出す
   const activeTab = tabs.includes(storedTab) ? storedTab : tabs[0];
-  const trailMapLinks = resort.trailMapLinks;
-  const hasTrailMap = (trailMapLinks?.mapUrls.length ?? 0) > 0;
   const resortInfo = {
     id: resort.id,
     nameJa: resort.nameJa,
@@ -743,8 +740,19 @@ export const SkiResortDetailView = ({
     />
   ) : null;
   // リンク集は同時表示で中身が変わらないので出さない
+  const showsSimultaneousBar =
+    activeTab !== "リンク集" && Boolean(simultaneousControl);
+  // 概要タブで開いたコース・リフトの見出しを貼り付ける位置（OverviewTab が読む）。
+  // PC はタブ（40px）の下、スマホは送る領域の上端。「〇〇も同時に表示」の帯
+  // （PC は h-8＋上下 6px＋線 1px で 45px、スマホは h-7 で 41px）があればその下にする
+  const stickyTopStyle = (base: string, bar: string) =>
+    ({
+      "--detail-sticky-top": showsSimultaneousBar
+        ? `calc(${base} + ${bar})`
+        : base,
+    }) as CSSProperties;
   const simultaneousBar = (stickyClassName: string) =>
-    activeTab !== "リンク集" && simultaneousControl ? (
+    showsSimultaneousBar ? (
       <div
         className={cn(
           "sticky z-10 border-b border-gray-200 bg-white px-3 py-1.5",
@@ -775,7 +783,7 @@ export const SkiResortDetailView = ({
           lift => lift.id === selectedFinalizedFeature.id,
         ) ?? null)
       : null;
-  // 一覧はゲレンデタブに常時表示されるので、詳細を閉じたら選択を解除するだけでよい
+  // 一覧は概要タブに常時表示されるので、詳細を閉じたら選択を解除するだけでよい
   const closeFeatureDetail = () => {
     onSelectedFinalizedFeatureChange(null);
     onSelectedElevationProfilePointChange(null);
@@ -805,23 +813,9 @@ export const SkiResortDetailView = ({
         onClose={closeFeatureDetail}
       />
     ) : null;
-  // 地図とは別に、公式のゲレンデマップ（画像・PDF）を「ゲレンデ」タブの先頭に置く。
-  // 高さ上限を設けず中身の大きさにフィットさせ、縦スクロールを生じない。
-  const trailMapSection = hasTrailMap ? (
-    <section aria-label="ゲレンデマップ" className="mb-4 space-y-1.5">
-      <h2 className="text-base font-semibold text-slate-900 font-heading">
-        ゲレンデマップ
-      </h2>
-      <div className="overflow-hidden rounded-xl border border-slate-200">
-        <TrailMapPanel links={trailMapLinks} />
-      </div>
-    </section>
-  ) : null;
-
   const renderTabPanels = () => (
     <div className="relative">
-      {activeTab === "ゲレンデ" && trailMapSection}
-      {activeTab === "ゲレンデ" && (
+      {activeTab === "概要" && (
         <OverviewTab
           resort={resort}
           selectedFinalizedFeature={selectedFinalizedFeature}
@@ -931,7 +925,10 @@ export const SkiResortDetailView = ({
           {/* タブ（PC は高さ 40px）のすぐ下に貼り付ける */}
           {simultaneousBar("top-10 @min-[30rem]/resort-detail:px-4")}
           {/* 右下に浮く「＋比較」に最後の行が隠れないよう、その高さ分だけ下を空ける */}
-          <div className="p-3 pb-[calc(0.75rem+var(--floating-actions-space,0px))] @min-[30rem]/resort-detail:p-4 @min-[30rem]/resort-detail:pb-[calc(1rem+var(--floating-actions-space,0px))] text-gray-700">
+          <div
+            style={stickyTopStyle("2.5rem", "45px")}
+            className="p-3 pb-[calc(0.75rem+var(--floating-actions-space,0px))] @min-[30rem]/resort-detail:p-4 @min-[30rem]/resort-detail:pb-[calc(1rem+var(--floating-actions-space,0px))] text-gray-700"
+          >
             {renderTabPanels()}
           </div>
         </div>
@@ -974,7 +971,12 @@ export const SkiResortDetailView = ({
         >
           {/* スマホのタブは送る範囲の外にあるので、送る範囲の上端に貼り付ける */}
           {simultaneousBar("top-0")}
-          <div className="p-3 text-gray-700">{renderTabPanels()}</div>
+          <div
+            style={stickyTopStyle("0px", "41px")}
+            className="p-3 text-gray-700"
+          >
+            {renderTabPanels()}
+          </div>
         </div>
       </div>
     ))

@@ -12,15 +12,19 @@ import {
   requestDetailCourseStatus,
   useDetailCourseStatus,
 } from "@/features/map/utils/detailCourseStatusFilter";
-import { NotFetchedBadge } from "../components/CompactInfo";
-import { CourseStatusTable } from "../components/CourseStatusTable";
+import { ResortQuickLinks } from "@/features/resort-links/ResortLinksTab";
+import { NotFetchedBadge, SourceLine } from "../components/CompactInfo";
 import {
   CurrentOverview,
   createMapCourseSummary,
 } from "../components/CurrentOverview";
 import { ObservationTimes } from "../components/ObservationTimes";
+import { OperationHeadline } from "../components/OperationHeadline";
+import { ResortElevation } from "../components/ResortElevation";
 import { useDisplayedResortMapData } from "../components/SimultaneousToggle";
+import { TrailMapPanel } from "../components/TrailMapPanel";
 import type { Resort } from "../types";
+import { createCourseDistance } from "../utils/courseChartColumns";
 import { createMapCourseStatusSummary } from "../utils/courseStatusSummary";
 import { hasSourceUrl } from "../utils/currentConditions";
 import { createLiftStatusSummary } from "../utils/liftStatusSummary";
@@ -28,9 +32,30 @@ import { CoursesTab } from "./CoursesTab";
 import { LiftsTab } from "./LiftsTab";
 
 /**
- * 見出し（取得状況・件数を含む）を押して中身を開閉する畳み込みセクション。
+ * 閉じた見出しが、送った先から上へ外れていたら、見出しが見える位置まで戻す。
+ * 開いている間は見出しを上端に貼り付けているので、閉じた瞬間に中身が消えて
+ * 下の別の場所が出るのを防ぐ。シート（transform で動く）には触れず、
+ * 詳細の中身を送る領域（data-session-scroll）だけを動かす。
+ */
+const keepSummaryInView = (details: HTMLDetailsElement) => {
+  const summary = details.querySelector("summary");
+  const container = details.closest<HTMLElement>("[data-session-scroll]");
+  if (!summary || !container) return;
+  // 貼り付く位置（タブ・同時表示の帯の下）は scroll-margin-top に持たせている
+  const margin = Number.parseFloat(getComputedStyle(summary).scrollMarginTop);
+  const offset =
+    summary.getBoundingClientRect().top -
+    (container.getBoundingClientRect().top + (margin || 0));
+  if (offset < 0) container.scrollTop += offset;
+};
+
+/**
+ * 見出し（件数・距離・出典を含む）を押して中身を開閉する畳み込みセクション。
  * <details> を使うので、閉じても中身（絞り込み・並び順の状態）は保持される。
  * 中身は左の罫線で「見出しの内側」であることを示す。
+ *
+ * 開いている間は見出しを送る領域の上端（タブ・同時表示の帯の下。
+ * 親が --detail-sticky-top で渡す）に貼り付け、長い一覧の途中からでもすぐ閉じられるようにする。
  *
  * 開閉は親が制御する（open / onToggle）。<details> はブラウザがネイティブに
  * 開閉を管理するため、summary クリックで発火する toggle イベントで親 state
@@ -58,16 +83,20 @@ function CollapsibleSection({
     <details
       className="group"
       open={open}
-      onToggle={event => onToggle((event.target as HTMLDetailsElement).open)}
+      onToggle={event => {
+        const details = event.currentTarget;
+        onToggle(details.open);
+        if (!details.open) keepSummaryInView(details);
+      }}
     >
       <summary
         aria-label={ariaLabel}
-        className="flex cursor-pointer list-none items-center gap-1.5 py-1 select-none [&::-webkit-details-marker]:hidden"
+        className="flex scroll-mt-[var(--detail-sticky-top,0px)] cursor-pointer list-none items-center gap-1.5 bg-white py-0.5 select-none group-open:sticky group-open:top-[var(--detail-sticky-top,0px)] group-open:z-[5] [&::-webkit-details-marker]:hidden"
       >
         <ChevronDown className="size-4 shrink-0 text-slate-500 transition-transform group-not-open:-rotate-90" />
         {summary}
       </summary>
-      <div className="ml-[5px] mt-1.5 border-l-2 border-slate-200 pl-3">
+      <div className="mt-1.5 mb-3 ml-[5px] border-l-2 border-slate-200 pl-3">
         {children}
       </div>
     </details>
@@ -75,9 +104,10 @@ function CollapsibleSection({
 }
 
 /**
- * 「ゲレンデ」タブ。営業・気象の概要の下に、コース一覧とリフト一覧を
- * 畳み込みセクションで並べる。見出しは取得状況・件数を含み、
- * デフォルトでは畳み込まれている。一覧の名前を押すと詳細が開き、× で一覧へ戻る。
+ * 「概要」タブ。上から、公式のゲレンデマップ → 営業状況（コース・リフト）→
+ * 公式サイト・SNS のリンク → コンディション → コメントの順に並べる。
+ * コース・リフトは見出しに距離・本数を出し、押すと一覧が開く（既定は畳む）。
+ * 一覧の名前を押すと詳細が開き、× で一覧へ戻る。
  */
 export function OverviewTab({
   resort: sourceResort,
@@ -122,9 +152,9 @@ export function OverviewTab({
       liftSection?.features?.length ?? resort.lifts?.length ?? 0,
     );
   const hasLiftSource = hasSourceUrl(liftSection?.sourceUrls);
+  const courseDistance = createCourseDistance(courseSection);
   // 「営業状況」見出しに添えるコース・リフトの取得日時。
-  // 見出しをコース畳み込みの直前に出すため、CurrentOverview ではなくここで出す。
-  // コンディションの取得日時は CurrentOverview のコンディション見出し側に残す。
+  // コンディションの取得日時は CurrentOverview のコンディション見出し側に出す。
   const operationEntries = [
     ...(hasCourseSource
       ? [
@@ -138,78 +168,125 @@ export function OverviewTab({
       ? [{ label: "リフト", time: liftSection?.observedAt }]
       : []),
   ];
+  const trailMapLinks = sourceResort.trailMapLinks;
+  const hasTrailMap = (trailMapLinks?.mapUrls.length ?? 0) > 0;
+  const elevation = <ResortElevation resort={sourceResort} />;
   return (
-    <div className="space-y-4">
-      {/* 「営業中のみ」は地図の状態をそのまま使うので、一覧の上で切り替える */}
-      {courseStatusState?.enabled && (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <MapCourseStatusControl
-            inline
-            bare
-            enabled
-            checked={courseStatusState.showOpenOnly}
-            settings={courseStatusState.settings}
-            onCheckedChange={showOpenOnly =>
-              requestDetailCourseStatus(resort.id, { showOpenOnly })
-            }
-            onSettingsChange={settings =>
-              requestDetailCourseStatus(resort.id, { settings })
-            }
-          />
-          {courseStatusFilter && (
-            <MapCourseStatusOptions
-              className="w-auto justify-start gap-2"
-              settings={courseStatusState.settings}
-              onChange={settings =>
-                requestDetailCourseStatus(resort.id, { settings })
-              }
-            />
+    <div className="space-y-3">
+      {/* 公式のゲレンデマップ（画像・PDF）。山頂・山麓の標高は見出しの右に添えて行を増やさない */}
+      {trailMapLinks && hasTrailMap && (
+        <section aria-label="ゲレンデマップ" className="space-y-1.5">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+            <h2 className="text-base font-semibold text-slate-900 font-heading">
+              ゲレンデマップ
+            </h2>
+            {elevation}
+          </div>
+          <div className="overflow-hidden rounded-xl border border-slate-200">
+            <TrailMapPanel links={trailMapLinks} />
+          </div>
+        </section>
+      )}
+      <section aria-label="営業状況" className="space-y-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <h2 className="text-base font-semibold text-slate-900 font-heading">
+            営業状況
+          </h2>
+          {operationEntries.length > 0 ? (
+            <div className="min-w-0">
+              <ObservationTimes align="left" entries={operationEntries} />
+            </div>
+          ) : (
+            <NotFetchedBadge title="営業状況はまだ取得できていません" />
           )}
         </div>
-      )}
+        <CollapsibleSection
+          open={collapsibleOpen.course}
+          onToggle={open => onCollapsibleToggle("course", open)}
+          ariaLabel="コース一覧"
+          summary={
+            <OperationHeadline
+              kind="course"
+              summary={courseStatus}
+              distance={courseDistance}
+              unavailable={!hasCourseSource}
+              source={
+                hasCourseSource && (
+                  <SourceLine
+                    compact
+                    label="コース"
+                    showLabel={false}
+                    showFetched={false}
+                    showPublished={false}
+                    urls={courseStatus?.sourceUrls ?? courseSection?.sourceUrls}
+                    urlLabels={
+                      resort.finalizedMapData?.courseStatusSummary?.sourceLabels
+                    }
+                  />
+                )
+              }
+            />
+          }
+        >
+          {/* 「営業中のみ」は地図の状態をそのまま使い、コース一覧の集計にも効く */}
+          {courseStatusState?.enabled && (
+            <div className="mb-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <MapCourseStatusControl
+                inline
+                bare
+                enabled
+                checked={courseStatusState.showOpenOnly}
+                settings={courseStatusState.settings}
+                onCheckedChange={showOpenOnly =>
+                  requestDetailCourseStatus(resort.id, { showOpenOnly })
+                }
+                onSettingsChange={settings =>
+                  requestDetailCourseStatus(resort.id, { settings })
+                }
+              />
+              {courseStatusFilter && (
+                <MapCourseStatusOptions
+                  className="w-auto justify-start gap-2"
+                  settings={courseStatusState.settings}
+                  onChange={settings =>
+                    requestDetailCourseStatus(resort.id, { settings })
+                  }
+                />
+              )}
+            </div>
+          )}
+          <CoursesTab {...listProps} hideStatusTable />
+        </CollapsibleSection>
+        <CollapsibleSection
+          open={collapsibleOpen.lift}
+          onToggle={open => onCollapsibleToggle("lift", open)}
+          ariaLabel="リフト一覧"
+          summary={
+            <OperationHeadline
+              kind="lift"
+              summary={liftStatus}
+              unavailable={!hasLiftSource}
+              source={
+                hasLiftSource && (
+                  <SourceLine
+                    compact
+                    label="リフト"
+                    showLabel={false}
+                    showFetched={false}
+                    showPublished={false}
+                    urls={liftSection?.sourceUrls}
+                  />
+                )
+              }
+            />
+          }
+        >
+          <LiftsTab {...listProps} hideStatusTable />
+        </CollapsibleSection>
+      </section>
+      <ResortQuickLinks resort={sourceResort} />
+      {!hasTrailMap && elevation}
       <CurrentOverview resort={resort} />
-      {/* 営業状況見出しはコース・リフト畳み込みの直前に置く（CurrentOverview から移動） */}
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <h2 className="text-base font-semibold text-slate-900 font-heading">
-          営業状況
-        </h2>
-        {operationEntries.length > 0 ? (
-          <div className="min-w-0">
-            <ObservationTimes align="left" entries={operationEntries} />
-          </div>
-        ) : (
-          <NotFetchedBadge title="営業状況はまだ取得できていません" />
-        )}
-      </div>
-      <CollapsibleSection
-        open={collapsibleOpen.course}
-        onToggle={open => onCollapsibleToggle("course", open)}
-        ariaLabel="コース一覧"
-        summary={
-          <CourseStatusTable
-            inline
-            summary={courseStatus}
-            unavailable={!hasCourseSource}
-          />
-        }
-      >
-        <CoursesTab {...listProps} hideStatusTable />
-      </CollapsibleSection>
-      <CollapsibleSection
-        open={collapsibleOpen.lift}
-        onToggle={open => onCollapsibleToggle("lift", open)}
-        ariaLabel="リフト一覧"
-        summary={
-          <CourseStatusTable
-            inline
-            kind="lift"
-            summary={liftStatus}
-            unavailable={!hasLiftSource}
-          />
-        }
-      >
-        <LiftsTab {...listProps} hideStatusTable />
-      </CollapsibleSection>
     </div>
   );
 }

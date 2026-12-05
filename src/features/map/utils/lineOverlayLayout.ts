@@ -119,7 +119,10 @@ const shiftAwayFromPoints = ({
   return options[0] ?? null;
 };
 
-export const getLabelFontSize = (_zoom: number) => 16;
+/** コース名・リフト名の文字サイズ。globals.css の --map-label-font-size と揃える */
+export const MAP_LABEL_FONT_SIZE = 14;
+
+export const getLabelFontSize = (_zoom: number) => MAP_LABEL_FONT_SIZE;
 
 export const getLabelFont = (fontSize: number) =>
   `700 ${fontSize}px "Murecho", sans-serif`;
