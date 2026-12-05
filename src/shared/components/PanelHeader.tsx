@@ -25,7 +25,11 @@ export function PanelHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-3 py-2.5 md:px-4">
+    <div
+      // スマホの下シートを畳んだとき、この見出しまでが残る
+      data-sheet-peek="true"
+      className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-3 py-2.5 md:px-4"
+    >
       <div className="flex min-w-0 items-center gap-2">
         {onBack && (
           <Button

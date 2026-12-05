@@ -54,6 +54,8 @@ export function ResortSortButton<TOrder extends string>({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
+        // スマホの下シートを畳んだまま押したら、メニューを出しつつ一覧を広げる
+        data-sheet-raise="true"
         aria-label={`並び替え：${order === "prefecture" ? `${selected?.label}（${inner?.description}）` : selected?.label}`}
         className="flex h-8 min-w-0 shrink items-center justify-center gap-1 whitespace-nowrap rounded-full border border-gray-200 bg-white px-2 text-xs font-medium text-gray-700 shadow-sm hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/30"
       >

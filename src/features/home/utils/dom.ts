@@ -13,25 +13,3 @@ export const isEventInsideMapZoomSurface = (event: Event) => {
       target.closest(MAP_ZOOM_SURFACE_SELECTOR) !== null,
   );
 };
-
-export const getSearchResultListScrollElement = () =>
-  typeof document === "undefined"
-    ? null
-    : ([
-        ...document.querySelectorAll<HTMLElement>(
-          '[data-ski-resort-list-scroll-container="true"], [data-ski-resort-list-scroll="true"]',
-        ),
-      ].find(element => element.scrollHeight > element.clientHeight) ?? null);
-
-const restoreSearchResultListScroll = (scrollTop: number) => {
-  const scrollElement = getSearchResultListScrollElement();
-  if (!scrollElement) return;
-
-  scrollElement.scrollTop = scrollTop;
-};
-
-export const scheduleRestoreSearchResultListScroll = (scrollTop: number) => {
-  window.requestAnimationFrame(() => restoreSearchResultListScroll(scrollTop));
-  window.setTimeout(() => restoreSearchResultListScroll(scrollTop), 0);
-  window.setTimeout(() => restoreSearchResultListScroll(scrollTop), 120);
-};

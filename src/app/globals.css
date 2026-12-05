@@ -1107,3 +1107,41 @@ html body .finalized-line-label.is-context {
   pointer-events: none;
   cursor: default;
 }
+
+/* スマホの下シート（BottomSheet）。全開になるまでは中身を縦に送らせず、
+   指の動きはシートを動かすのに使う。送った位置はそのまま残す。
+   地図を見ながら送る画面（位置の修正・投稿）だけは，中段でも送れる． */
+.bottom-sheet[data-sheet-scrolls="false"]
+  :is(.overflow-y-auto, .overflow-auto, .overflow-y-scroll) {
+  /* overflow を切り替えると段が変わるたびに中身を描き直すので，
+     縦に送る指の動きだけを止める（ホイールはシート側で止める）． */
+  touch-action: pan-x;
+}
+
+/* 全開で先頭まで戻したあとの引っ張りは、中身を弾ませずにシートを下げる。 */
+.bottom-sheet :is(.overflow-y-auto, .overflow-auto, .overflow-y-scroll) {
+  overscroll-behavior-y: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bottom-sheet,
+  .map-sheet-lift {
+    transition-duration: 0s !important;
+  }
+}
+
+/* 地図の下端に置く操作（凡例・縮尺・設定）を，下シートの上端まで持ち上げる．
+   高さは地図が --map-sheet-lift に書く（下シートを重ねない地図では 0）．
+   シートは画面下の安全領域も覆うので，その分は持ち上げない． */
+.map-sheet-lift {
+  translate: 0
+    calc(
+      -1 *
+        max(
+          0px,
+          var(--map-sheet-lift, 0px) - env(safe-area-inset-bottom, 0px)
+        )
+    );
+  transition: translate var(--map-sheet-lift-duration, 0s)
+    cubic-bezier(0.32, 0.72, 0, 1);
+}

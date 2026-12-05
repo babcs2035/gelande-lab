@@ -1,7 +1,5 @@
 "use client";
 
-import { ChevronLeft } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { CommunityFeed } from "@/features/community/CommunityFeed";
 import type { ElevationProfileMapPoint } from "@/features/map/types";
 import type {
@@ -18,10 +16,11 @@ import { SelectedLiftDetail } from "./SelectedLiftDetail";
 /**
  * 選択中のコース・リフトの詳細。
  *
- * 地図の下（モバイル・比較）と、スキー場説明パネルの上（デスクトップ）で
+ * スキー場の詳細（PC は右パネル、スマホは下シート）と比較で、
  * 同じ見た目・同じ情報順にする。
- * `onBack` を渡すと左に「←」を出し、選ぶ前の画面（一覧・タブ）へ戻る。
- * 渡さなければ従来どおり「×」（選択の解除）を出す。
+ * 見出しの右の「×」で選択を解除し、選ぶ前の画面（一覧・タブ）へ戻る。
+ * 詳細の中では、スキー場の見出しを出さずにこの見出しだけにする
+ * （×が2つ並ぶと、スキー場の方を押して詳細ごと閉じてしまうため）。
  */
 export const FinalizedFeatureDetail = ({
   resortId,
@@ -35,7 +34,6 @@ export const FinalizedFeatureDetail = ({
   selectedElevationProfilePoint,
   onSelectedElevationProfilePointChange,
   onClose,
-  onBack,
 }: {
   resortId?: string;
   /** 表示中のスキー場の地図データ。コース比較の地図に使い回す */
@@ -56,8 +54,6 @@ export const FinalizedFeatureDetail = ({
     point: ElevationProfileMapPoint | null,
   ) => void;
   onClose: () => void;
-  /** 指定すると「×」の代わりに左に「←」を出し、選ぶ前の画面へ戻る */
-  onBack?: () => void;
 }) => {
   if (!courseGroup && !lift) return null;
 
@@ -65,43 +61,28 @@ export const FinalizedFeatureDetail = ({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-white">
-      <div className="flex shrink-0 items-start justify-between gap-2 border-b border-border px-3 py-2.5 md:px-4">
-        <div className="flex min-w-0 items-start gap-1">
-          {/* 「←」はスキー場ヘッダーの下段として、名前の先頭に置く（PanelHeader と同じ形） */}
-          {onBack && (
-            <Button
-              type="button"
-              aria-label="前の画面に戻る"
-              variant="ghost"
-              className="-ml-1.5 mt-0.5 size-7 min-w-7 shrink-0 rounded-full p-0 text-muted-foreground md:size-8 md:min-w-8"
-              onClick={onBack}
-            >
-              <ChevronLeft size={20} strokeWidth={2.5} />
-            </Button>
-          )}
-          {/* 長い名前は折り返し、チップは名前の文末にそのまま続ける */}
-          <div className="min-w-0 pt-0.5 leading-7 [&>span]:mr-1">
-            <h2 className="mr-1.5 inline break-words align-middle text-base leading-snug font-semibold text-gray-900 font-heading">
-              {title}
-            </h2>
-            {courseGroup ? (
-              <FeatureTags {...getCourseGroupTags(courseGroup)} />
-            ) : lift ? (
-              <FeatureTags
-                tags={[
-                  lift.properties.type ?? "リフト",
-                  ...(lift.properties.speed ? [lift.properties.speed] : []),
-                ]}
-              />
-            ) : null}
-          </div>
+      <div
+        // スマホの下シートを畳んだとき、この見出しまでが残る
+        data-sheet-peek="true"
+        className="flex shrink-0 items-start justify-between gap-2 border-b border-border px-3 py-2.5 md:px-4"
+      >
+        {/* 長い名前は折り返し、チップは名前の文末にそのまま続ける */}
+        <div className="min-w-0 pt-0.5 leading-7 [&>span]:mr-1">
+          <h2 className="mr-1.5 inline break-words align-middle text-base leading-snug font-semibold text-gray-900 font-heading">
+            {title}
+          </h2>
+          {courseGroup ? (
+            <FeatureTags {...getCourseGroupTags(courseGroup)} />
+          ) : lift ? (
+            <FeatureTags
+              tags={[
+                lift.properties.type ?? "リフト",
+                ...(lift.properties.speed ? [lift.properties.speed] : []),
+              ]}
+            />
+          ) : null}
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {/* 「←」を出すときは「×」を出さず、戻り先を一つに絞る */}
-          {!onBack && (
-            <PanelCloseButton label="選択を解除する" onClose={onClose} />
-          )}
-        </div>
+        <PanelCloseButton label="選択を解除する" onClose={onClose} />
       </div>
 
       {/* 上余白は内側に置き、sticky タブがスクロール領域の上端まで届くようにする。 */}

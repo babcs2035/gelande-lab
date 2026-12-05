@@ -62,8 +62,6 @@ type Props = {
   showResultCount?: boolean;
   /** 親が計算した料金。渡すと一覧では計算しない（地図・予算と同じ結果を使う） */
   liftTicketResults?: ListLiftTicketResults;
-  /** 料金欄の名前。条件が初期のままなら「大人1日料金」、変えたら「合計料金」 */
-  priceLabel?: string;
 };
 
 /**
@@ -296,7 +294,6 @@ export const SkiResortList = ({
   liftTicketPaused = false,
   showResultCount = true,
   liftTicketResults: providedLiftTicketResults,
-  priceLabel = "料金",
 }: Props) => {
   const listRef = useRef<HTMLUListElement>(null);
   const [isConditionsOpen, setConditionsOpen] = useState(false);
@@ -395,7 +392,6 @@ export const SkiResortList = ({
       onToggleCompare={handleToggleCompare}
       onHoverResortChange={onHoverResortChange}
       liftTicketResults={liftTicketResults}
-      priceLabel={priceLabel}
       operatingCounts={operatingCounts}
       showYukiMagi={featureLines?.yukiMagi ?? false}
       showEvCharger={featureLines?.evCharger ?? false}
@@ -425,7 +421,11 @@ export const SkiResortList = ({
         </div>
       )}
 
-      <div className="@container/sort-row flex min-w-0 shrink-0 items-center gap-1.5 border-b border-gray-100 px-3 pb-2 md:px-4">
+      <div
+        // スマホの下シートを畳んだとき、この行までが残る
+        data-sheet-peek="true"
+        className="@container/sort-row flex min-w-0 shrink-0 items-center gap-1.5 border-b border-gray-100 px-3 pb-2 md:px-4"
+      >
         <ResortSortButton {...sortControls} />
         {showResultCount && (
           <span className="ml-auto">
@@ -481,7 +481,8 @@ export const SkiResortList = ({
 
       {/* スクロール可能なリスト本体 */}
       {resorts.length === 0 ? (
-        <div className="flex flex-grow items-center justify-center px-6 py-12 text-center">
+        // スマホの下シートは下が画面の外に出るので、縦の中央ではなく上に置く
+        <div className="flex flex-grow items-start justify-center px-6 py-12 text-center md:items-center">
           <p className="text-sm font-semibold text-gray-500">
             条件に合うスキー場がありません
           </p>
@@ -528,7 +529,6 @@ const SkiResortListItem = memo(
     onToggleCompare,
     onHoverResortChange,
     liftTicketResults,
-    priceLabel,
     operatingCounts,
     showYukiMagi,
     showEvCharger,
@@ -542,7 +542,6 @@ const SkiResortListItem = memo(
     onToggleCompare: (id: string, selected: boolean) => void;
     onHoverResortChange?: (id: string | null) => void;
     liftTicketResults: ListLiftTicketResults;
-    priceLabel: string;
     operatingCounts: Record<string, ResortOperatingCounts> | null;
     showYukiMagi: boolean;
     showEvCharger: boolean;
@@ -690,7 +689,8 @@ const SkiResortListItem = memo(
                 fallbackTotal={resort.numberOfLifts}
               />
               <ListMetric
-                label={priceLabel}
+                // 何の料金かは上の条件チップ（日付・人数）が常に示す
+                label="料金"
                 value={
                   liftTicketResults.status === "done"
                     ? priceText(priceSummary, { compact: true })

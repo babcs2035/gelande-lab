@@ -28,12 +28,9 @@ type Props = {
   sortControls: ResortSortControls;
   selectedCompareIdSet: Set<string>;
   liftTicketResults: ListLiftTicketResults;
-  priceLabel: string;
   /** パネルの下端に浮かせる操作（「N件を比較」） */
   floatingActions?: ReactNode;
   onFilterChange: (filters: Filters) => void;
-  onKeyboardInputBlur: () => void;
-  onKeyboardInputFocus: () => void;
   onCompareFavorites: () => void;
   onSearch: () => void;
   onSelectResort: (id: string) => void;
@@ -49,11 +46,8 @@ export const DesktopSearchPanel = ({
   sortControls,
   selectedCompareIdSet,
   liftTicketResults,
-  priceLabel,
   floatingActions,
   onFilterChange,
-  onKeyboardInputBlur,
-  onKeyboardInputFocus,
   onCompareFavorites,
   onSearch,
   onSelectResort,
@@ -136,8 +130,6 @@ export const DesktopSearchPanel = ({
               onChange={event =>
                 onFilterChange({ ...filters, keyword: event.target.value })
               }
-              onFocus={onKeyboardInputFocus}
-              onBlur={onKeyboardInputBlur}
             />
             {filters.keyword && (
               <Button
@@ -185,7 +177,6 @@ export const DesktopSearchPanel = ({
               onFilterChange({ ...filters, liftTicket })
             }
             liftTicketResults={liftTicketResults}
-            priceLabel={priceLabel}
             featureLines={{
               yukiMagi: filters.yukiMagi,
               evCharger: filters.evCharger,

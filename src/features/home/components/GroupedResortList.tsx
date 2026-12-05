@@ -64,7 +64,11 @@ export function GroupedResortList<T>({
         }
       >
         <div className="sticky top-0 z-20 bg-white">
-          <CollapsibleTrigger className="group flex h-9 w-full items-center gap-1.5 rounded-md bg-slate-100 px-2 text-left text-sm font-bold text-slate-800 hover:bg-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/30">
+          <CollapsibleTrigger
+            // スマホの下シートを畳んだまま押したら、開閉しつつ一覧を広げる
+            data-sheet-raise="true"
+            className="group flex h-9 w-full items-center gap-1.5 rounded-md bg-slate-100 px-2 text-left text-sm font-bold text-slate-800 hover:bg-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/30"
+          >
             <ChevronRight className="size-4 shrink-0 transition-transform group-aria-expanded:rotate-90 motion-reduce:transition-none" />
             <span className="min-w-0 flex-1 truncate">{region.name}</span>
             <span className="shrink-0 text-xs font-semibold tabular-nums text-slate-500">
@@ -94,7 +98,10 @@ export function GroupedResortList<T>({
                   }
                 >
                   <div className="sticky top-9 z-10 bg-white">
-                    <CollapsibleTrigger className="group flex h-8 w-full items-center gap-1.5 border-b border-gray-200 border-l-4 border-l-sky-300 bg-white pr-2 pl-2 text-left text-sm font-bold text-gray-900 hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/30 aria-expanded:border-l-sky-600 aria-expanded:bg-sky-200 aria-expanded:hover:bg-sky-300">
+                    <CollapsibleTrigger
+                      data-sheet-raise="true"
+                      className="group flex h-8 w-full items-center gap-1.5 border-b border-gray-200 border-l-4 border-l-sky-300 bg-white pr-2 pl-2 text-left text-sm font-bold text-gray-900 hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/30 aria-expanded:border-l-sky-600 aria-expanded:bg-sky-200 aria-expanded:hover:bg-sky-300"
+                    >
                       <ChevronRight className="size-3.5 shrink-0 text-gray-500 transition-transform group-aria-expanded:rotate-90 motion-reduce:transition-none" />
                       <span className="min-w-0 flex-1 truncate">
                         {prefecture.name}

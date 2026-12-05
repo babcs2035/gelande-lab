@@ -10,12 +10,15 @@ export function MapLocationControl({
   interactive,
   expanded,
   rightOffset = 0,
+  getSheetInset,
 }: {
   map: MapLibreMap | null;
   interactive: boolean;
   expanded: boolean;
   /** 詳細パネルが地図の右側に被っている幅（px） */
   rightOffset?: number;
+  /** スマホの下シートが地図を隠している高さ。現在地をシートの上の中央に出す */
+  getSheetInset?: () => number;
 }) {
   const location = useMapSession();
   const position = location?.position;
@@ -87,12 +90,14 @@ export function MapLocationControl({
   }, [map, position]);
   useEffect(() => {
     if (!centerPending || !map || !position) return;
-    map.jumpTo({
+    map.easeTo({
       center: [position.longitude, position.latitude],
       zoom: Math.max(map.getZoom(), 13),
+      offset: [0, -(getSheetInset?.() ?? 0) / 2],
+      duration: 0,
     });
     setCenterPending(false);
-  }, [centerPending, map, position]);
+  }, [centerPending, getSheetInset, map, position]);
   if (!location || !interactive) return null;
   return (
     <div

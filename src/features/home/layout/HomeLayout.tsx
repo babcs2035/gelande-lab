@@ -10,14 +10,17 @@ import type {
   TouchEvent as ReactTouchEvent,
   RefObject,
 } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { COMPOSE_STATE_EVENT } from "@/features/community/composerEvents";
+import {
+  COMPOSE_STATE_EVENT,
+  MAP_HIGHLIGHT_EVENT,
+  MAP_PICK_MODE_EVENT,
+} from "@/features/community/composerEvents";
 import { CORRECTION_STATE_EVENT } from "@/features/corrections/correctionEvents";
-import { FavoriteButton } from "@/features/favorites/FavoriteButton";
 import type { Filters } from "@/features/filters/types";
 import {
   hasNumericFilterValue,
@@ -25,10 +28,7 @@ import {
 } from "@/features/filters/utils/filterLabels";
 import type { LiftTicketSearchInput } from "@/features/lift-ticket/types";
 import { DEFAULT_LIFT_TICKET_SEARCH_INPUT } from "@/features/lift-ticket/utils/calculateLiftTicket";
-import {
-  priceColumnLabel,
-  priceText,
-} from "@/features/lift-ticket/utils/priceText";
+import { priceText } from "@/features/lift-ticket/utils/priceText";
 import { usePersistentMapSettings } from "@/features/map/hooks/usePersistentMapSettings";
 import { waitForDetailSaved } from "@/features/map/session/prepareDetail";
 import { useScreenState } from "@/features/map/session/useScreenState";
@@ -38,11 +38,7 @@ import type {
   MapViewRestoreRequest,
   SelectedMapFeature,
 } from "@/features/map/types";
-import {
-  ResortFeatureChips,
-  type ResortFeatureData,
-  resortFeatureDataOf,
-} from "@/features/resort-detail/components/ResortFeatureChips";
+import { setMapSheetInset } from "@/features/map/utils/mapSheetInset";
 import {
   SimultaneousToggle,
   useDisplayedResortMapData,
@@ -50,20 +46,14 @@ import {
 import {
   type DetailHeaderActions,
   DetailHeaderActionsContext,
-  useDetailHeaderActions,
 } from "@/features/resort-detail/detailHeaderActions";
 import { SkiResortDetailView } from "@/features/resort-detail/SkiResortDetailView";
 import { cn } from "@/lib/utils";
 import { AnimatedPanel } from "@/shared/components/AnimatedPanel";
-import { CopyResortNameButton } from "@/shared/components/CopyResortNameButton";
-import { FormerResortNames } from "@/shared/components/FormerResortNames";
-import { PanelCloseButton } from "@/shared/components/PanelCloseButton";
-import { RubyText } from "@/shared/components/RubyText";
-import type {
-  ResortFormerName,
-  ResortRubySegment,
-} from "@/shared/types/resortReading";
-import { getDisplayFormerNames } from "@/shared/utils/displayFormerNames";
+import {
+  collapseBottomSheets,
+  type SheetSnap,
+} from "@/shared/components/BottomSheet";
 import type {
   MapSkiResort,
   NullableSkiResortDetail,
@@ -75,7 +65,6 @@ import {
   CompareAddButton,
   CompareTray,
   FloatingActions,
-  ViewToggleButton,
 } from "../components/FloatingActions";
 import { MobileResultsSheet } from "../components/MobileResultsSheet";
 import {
@@ -92,6 +81,9 @@ import { useResortSort } from "../hooks/useResortSort";
 const MOBILE_CONDITION_BAR_HEIGHT = "2.5rem";
 // 下に浮くボタンの高さ（h-11）と上下の余白。一覧・詳細の下の余白に使う
 const FLOATING_ACTIONS_SPACE = "4.5rem";
+
+/** 地図の上で指がこれだけ動いたら、地図を動かし始めたとみなしてシートを畳む */
+const MAP_GESTURE_SLOP = 6;
 
 const expandedSchema = z.boolean();
 
@@ -112,8 +104,6 @@ type Props = {
    * 比較から詳細を開いているか。比較は作り直さないよう、詳細の裏に隠して残す
    */
   isCompareBehindDetail: boolean;
-  /** リストから詳細を開いているか。リストも詳細の裏に隠して残す */
-  isListBehindDetail: boolean;
   /** 比較のゲレンデで見えているスキー場。地図データを先に取る */
   onCompareMapResortsNeeded: (ids: string[]) => void;
   isFilterEditorOpen: boolean;
@@ -121,11 +111,11 @@ type Props = {
   isPending: boolean;
   isSidePanelLayout: boolean;
   listSheetContentRef: RefObject<HTMLDivElement | null>;
-  listSheetSnapPoint: number | string | null;
+  /** スマホの下シートの段。一覧と詳細で別々に持ち、詳細を閉じたら一覧は元の段に戻る */
+  listSheetSnap: SheetSnap;
+  detailSheetSnap: SheetSnap;
   mapInteractionMode: JapanResortMapProps["interactionMode"];
-  mobileContentTab: "info" | "map";
   mobileFilterOverlayRef: RefObject<HTMLDivElement | null>;
-  mobileListSheetSnapPoints: (number | string)[];
   mobileDraftFilteredResortCount: number;
   mobileDraftHasChanges: boolean;
   mobileDraftFilters: Filters;
@@ -143,14 +133,11 @@ type Props = {
   selectedResortId: string | null;
   /** 詳細の取得待ちでも名前と所在地を出すための一覧側データ */
   selectedResortSummary: MapSkiResort | null;
-  shouldRenderMobileListSheet: boolean;
   onCloseCompare: () => void;
   onClearCompare: () => void;
   onCloseDetail: () => void;
   onCloseMobileFilterOverlay: () => void;
   onFilterChange: (filters: Filters) => void;
-  onFilterKeyboardInputBlur: () => void;
-  onFilterKeyboardInputFocus: () => void;
   onMainPointerDownCapture: (event: ReactPointerEvent<HTMLElement>) => void;
   onMapViewChange: JapanResortMapProps["onViewChange"];
   onMobileFilterAreaPointerDown: (
@@ -163,7 +150,6 @@ type Props = {
   onMobileSearchButtonPointerDown: (
     event: ReactPointerEvent<HTMLButtonElement>,
   ) => void;
-  onMobileContentTabChange: (tab: "info" | "map") => void;
   onMobileSearchFilterInputBlur: () => void;
   onMobileSearchFilterInputFocus: () => void;
   onMobileSearchSubmit: (event: ReactFormEvent<HTMLElement>) => void;
@@ -181,8 +167,8 @@ type Props = {
   ) => void;
   onSetFilterEditorOpen: (isOpen: boolean) => void;
   onSetHoveredResortId: (id: string | null) => void;
-  onSetListSheetOpen: (isOpen: boolean) => void;
-  onSetListSheetSnapPoint: (snapPoint: number | string | null) => void;
+  onListSheetSnapChange: (snap: SheetSnap) => void;
+  onDetailSheetSnapChange: (snap: SheetSnap) => void;
   onToggleCompare: (id: string, selected: boolean) => void;
   onUserMapInteraction: JapanResortMapProps["onUserMapInteraction"];
   onUserMapZoomInteraction: JapanResortMapProps["onUserMapZoomInteraction"];
@@ -201,16 +187,14 @@ export const HomeLayout = ({
   isCompareLoading,
   isCompareOpen,
   isCompareBehindDetail,
-  isListBehindDetail,
   onCompareMapResortsNeeded,
   isMobileFilterOverlayOpen,
   isPending,
   isSidePanelLayout,
   listSheetContentRef,
-  listSheetSnapPoint,
+  listSheetSnap,
+  detailSheetSnap,
   mapInteractionMode,
-  mobileContentTab,
-  mobileListSheetSnapPoints,
   restoreViewRequest,
   searchViewportBottomPaddingRatio,
   searchViewportRequestKey,
@@ -221,17 +205,13 @@ export const HomeLayout = ({
   selectedResortData,
   selectedResortId,
   selectedResortSummary,
-  shouldRenderMobileListSheet,
   onCloseCompare,
   onClearCompare,
   onCloseDetail,
   onFilterChange,
-  onFilterKeyboardInputBlur,
-  onFilterKeyboardInputFocus,
   onMainPointerDownCapture,
   onMapViewChange,
   onMobileSearchButtonKeywordClear,
-  onMobileContentTabChange,
   onOpenCompare,
   onCompareFavorites,
   onSearch,
@@ -239,8 +219,8 @@ export const HomeLayout = ({
   onSelectedFinalizedFeatureChange,
   onSelectedElevationProfilePointChange,
   onSetHoveredResortId,
-  onSetListSheetOpen,
-  onSetListSheetSnapPoint,
+  onListSheetSnapChange,
+  onDetailSheetSnapChange,
   onToggleCompare,
   onUserMapInteraction,
   onUserMapZoomInteraction,
@@ -272,6 +252,119 @@ export const HomeLayout = ({
       window.removeEventListener(CORRECTION_STATE_EVENT, handle);
     };
   }, []);
+  // --- スマホの下シートと地図の連動 ----------------------------------------
+  const isEditingDetail =
+    Boolean(selectedResortId) && selectedResortId === composingResortId;
+  const sheetControl = useRef({
+    detailSheetSnap,
+    isEditingDetail,
+    isSidePanelLayout,
+    selectedResortId,
+    onDetailSheetSnapChange,
+    onUserMapInteraction,
+  });
+  sheetControl.current = {
+    detailSheetSnap,
+    isEditingDetail,
+    isSidePanelLayout,
+    selectedResortId,
+    onDetailSheetSnapChange,
+    onUserMapInteraction,
+  };
+  // 地図を指で動かしたら（移動・ピンチ・回転）、シートを見出しだけに畳んで
+  // 地図を広く見せる。投稿・修正の入力中は、入力欄を畳まない。
+  // シートは React の更新を待たずにその場で動かす（collapseBottomSheets）。
+  // 地図を動かしている最中に画面全体を描き直すと、シートの動き出しが遅れる
+  const handleUserMapGesture = useCallback(() => {
+    const control = sheetControl.current;
+    control.onUserMapInteraction?.();
+    if (control.isSidePanelLayout) return;
+    if (control.selectedResortId && control.isEditingDetail) return;
+    collapseBottomSheets();
+  }, []);
+  // 2本の指が地図に乗ったとき（拡大縮小）と、1本の指が少し動いたとき（移動）に畳む。
+  // 押しただけ（スキー場やコースを選ぶ）では畳まない。
+  // タッチの「動いた」イベントは指がある程度動くまで届かないので、
+  // 1px 目から届くポインターイベントで見る
+  const mapPointers = useRef(new Map<number, { x: number; y: number }>());
+  const mapGestureDone = useRef(false);
+  const handleMapPointerDown = useCallback(
+    (event: ReactPointerEvent<HTMLElement>) => {
+      if (event.pointerType !== "touch") return;
+      const pointers = mapPointers.current;
+      if (
+        !(event.target instanceof Element) ||
+        !event.target.closest(".maplibregl-canvas-container")
+      ) {
+        pointers.clear();
+        return;
+      }
+      if (pointers.size === 0) mapGestureDone.current = false;
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (pointers.size < 2 || mapGestureDone.current) return;
+      mapGestureDone.current = true;
+      handleUserMapGesture();
+    },
+    [handleUserMapGesture],
+  );
+  const handleMapPointerMove = useCallback(
+    (event: ReactPointerEvent<HTMLElement>) => {
+      if (mapGestureDone.current) return;
+      const start = mapPointers.current.get(event.pointerId);
+      if (!start) return;
+      if (
+        Math.hypot(event.clientX - start.x, event.clientY - start.y) <
+        MAP_GESTURE_SLOP
+      )
+        return;
+      mapGestureDone.current = true;
+      handleUserMapGesture();
+    },
+    [handleUserMapGesture],
+  );
+  const handleMapPointerEnd = useCallback(
+    (event: ReactPointerEvent<HTMLElement>) => {
+      mapPointers.current.delete(event.pointerId);
+    },
+    [],
+  );
+  // 全開のシートは地図を隠す。地図で見せるもの（投稿の場所、投稿する場所の指定）が
+  // あるときは、中段へ下げて地図を出す
+  const revealMapBehindDetail = useCallback(() => {
+    const control = sheetControl.current;
+    if (control.isSidePanelLayout || control.detailSheetSnap !== "full") return;
+    control.onDetailSheetSnapChange("half");
+  }, []);
+  // コース・リフトを選んだら、地図で選んでも一覧で選んでも中段にする。
+  // 上半分の地図に選んだ線、下半分にその詳細が出る。投稿・修正の入力中は動かさない
+  const handleFeatureChange = useCallback(
+    (feature: SelectedMapFeature | null) => {
+      onSelectedFinalizedFeatureChange(feature);
+      const control = sheetControl.current;
+      if (!feature || control.isSidePanelLayout || control.isEditingDetail)
+        return;
+      if (control.detailSheetSnap !== "half")
+        control.onDetailSheetSnapChange("half");
+    },
+    [onSelectedFinalizedFeatureChange],
+  );
+  useEffect(() => {
+    const handleHighlight = (event: Event) => {
+      const detail = (event as CustomEvent<{ highlight: unknown }>).detail;
+      if (detail?.highlight) revealMapBehindDetail();
+    };
+    const handlePickMode = (event: Event) => {
+      const detail = (event as CustomEvent<{ mode: unknown }>).detail;
+      if (detail?.mode) revealMapBehindDetail();
+    };
+    window.addEventListener(MAP_HIGHLIGHT_EVENT, handleHighlight);
+    window.addEventListener(MAP_PICK_MODE_EVENT, handlePickMode);
+    return () => {
+      window.removeEventListener(MAP_HIGHLIGHT_EVENT, handleHighlight);
+      window.removeEventListener(MAP_PICK_MODE_EVENT, handlePickMode);
+    };
+  }, [revealMapBehindDetail]);
+
   // デスクトップの詳細で、左の地図を画面いっぱいに広げているか
   const [isDesktopMapExpanded, setIsDesktopMapExpanded] = useScreenState(
     `rusutsu:panel:v1:${selectedResortId}:desktopExpanded`,
@@ -316,14 +409,13 @@ export const HomeLayout = ({
     isLiftTicketFilterActive(liftTicketInput) ||
     hasNumericFilterValue(filters.maxPrice);
   const isHomeVisible = !selectedResortId && !isCompareOpen;
-  const isHomeListVisible =
-    isHomeVisible && (isSidePanelLayout || mobileContentTab === "info");
   // 一覧・地図のラベル・予算の絞り込みが同じ計算結果を使う。
-  // 見えていない間や、地図だけで料金を出さない間は計算しない
+  // 一覧は PC では右パネル、スマホでは下シートに常に出ているので、
+  // 詳細・比較を開いている間だけ計算を止める
   const liftTicketResults = useListLiftTicketResults(
     filteredResorts,
     liftTicketInput,
-    !(isHomeListVisible || (isHomeVisible && isPriceActive)),
+    !isHomeVisible,
   );
   const maxPrice = filters.maxPrice;
   // 予算は料金の計算結果で絞る。料金が出ないスキー場は外す
@@ -361,35 +453,22 @@ export const HomeLayout = ({
     }
     return labels;
   }, [isPriceActive, liftTicketResults, visibleResorts]);
-  const priceLabel = priceColumnLabel(liftTicketInput);
   // 一覧の地図が標準か航空写真か。航空写真の上では、重ねるチップとボタンを白にする
   const { mapTileVariant } = usePersistentMapSettings("overview");
   // 比較中の地図はデスクトップの背景地図だけ。モバイルは比較タブの中で完結する
   const mapSearchResultResortIds = hasActiveFilters ? visibleResortIds : [];
-  const shouldShowMobileSearchScreen =
-    !isSidePanelLayout && isMobileFilterOverlayOpen;
-  // モバイルの比較は専用画面（比較タブ）で完結させるので、
-  // 上部のコンテキストヘッダーも背景地図も出さない
+  // スマホは、地図を画面いっぱいに出したまま、一覧と詳細を下シートで重ねる。
+  // 比較だけは専用の全画面（比較タブ）で完結させるので、その間は地図を隠す
   const isMobileCompare = !isSidePanelLayout && isCompareOpen;
-  const shouldShowMobileContextHeader =
+  const isMobileSearchScreen = !isSidePanelLayout && isMobileFilterOverlayOpen;
+  // ホームの検索欄と条件チップ。詳細・比較では出さない
+  const shouldShowMobileHomeChrome =
     !isSidePanelLayout &&
     !isMobileFilterOverlayOpen &&
     !isCompareOpen &&
-    selectedResortId !== composingResortId &&
-    Boolean(selectedResortId);
-  const shouldShowMobileSearchButton =
-    !isCompareOpen && !isMobileFilterOverlayOpen && !selectedResortId;
-  const shouldShowMobileTopChrome =
-    !isSidePanelLayout &&
-    !isMobileFilterOverlayOpen &&
-    (shouldShowMobileSearchButton || shouldShowMobileContextHeader);
+    !selectedResortId;
   const shouldRenderMap =
-    isSidePanelLayout ||
-    (!isMobileCompare &&
-      (mobileContentTab === "map" ||
-        (!selectedResortId &&
-          !shouldShowMobileTopChrome &&
-          !shouldShowMobileSearchScreen)));
+    isSidePanelLayout || (!isMobileCompare && !isMobileSearchScreen);
   const mapProps: JapanResortMapProps = {
     resorts: initialResorts,
     filteredResortIdSet: visibleResortIdSet,
@@ -407,7 +486,7 @@ export const HomeLayout = ({
     onToggleCompare,
     onBoundsChange: () => undefined,
     onViewChange: onMapViewChange,
-    onUserMapInteraction,
+    onUserMapInteraction: handleUserMapGesture,
     onUserMapZoomInteraction,
     restoreViewRequest,
     finalizedMapData: selectedMapData,
@@ -419,9 +498,10 @@ export const HomeLayout = ({
       />
     ) : undefined,
     selectedFinalizedFeature,
-    onSelectedFinalizedFeatureChange,
+    onSelectedFinalizedFeatureChange: handleFeatureChange,
     selectedElevationProfilePoint,
     onSelectedElevationProfilePointChange,
+    followsBottomSheet: !isSidePanelLayout,
   };
   // 隠している間は最後に表示した状態のまま止め、裏で地図を動かさない。
   // 一度も表示していない（URL から詳細を開いた）ときは全国の表示で作る。
@@ -491,7 +571,8 @@ export const HomeLayout = ({
     />
   );
   // 詳細では右下に「＋比較」、左下に「N件を比較」を浮かせる。
-  // 投稿・修正の入力中、コースやリフトを選んでいる間、地図を広げている間は出さない
+  // 投稿・修正の入力中、コースやリフトを選んでいる間、地図を広げている間は出さない。
+  // スマホで下シートを見出しだけに畳んでいる間も、見出しのボタンに重なるので出さない
   const isDetailFloatingVisible =
     Boolean(selectedResortId) &&
     !isCompareOpen &&
@@ -499,7 +580,16 @@ export const HomeLayout = ({
     selectedResortId !== composingResortId &&
     !selectedFinalizedFeature &&
     !isDesktopDetailMapExpanded &&
+    (isSidePanelLayout || detailSheetSnap !== "peek") &&
     (detailHeaderActions.compare || selectedCompareIds.length > 0);
+  // 下シートが無い画面（PC・スマホの比較）では、地図のボタンを持ち上げない
+  const hasMobileSheet = !isSidePanelLayout && shouldRenderMap;
+  useEffect(() => {
+    if (!hasMobileSheet) setMapSheetInset(0, true);
+  }, [hasMobileSheet]);
+  const isMobileListSheetHidden =
+    Boolean(selectedResortId) || isCompareOpen || isCompareBehindDetail;
+  const hasCompareSelection = selectedCompareIds.length > 0;
   const detailResortName =
     selectedResortData?.nameJa ?? selectedResortSummary?.nameJa ?? "";
   // PCの詳細パネルは <main> の外（body 直下）に出るので、浮かせるボタンも body 直下に出し、
@@ -517,6 +607,28 @@ export const HomeLayout = ({
     };
   }, [isDetailFloatingVisible]);
 
+  const detailView = selectedResortId && (
+    <SkiResortDetailView
+      resortData={selectedResortData}
+      resortSummary={selectedResortSummary}
+      isLoading={isPending}
+      isCompareSelected={selectedCompareIdSet.has(selectedResortId)}
+      onToggleCompare={onToggleCompare}
+      selectedFinalizedFeature={selectedFinalizedFeature}
+      selectedElevationProfilePoint={selectedElevationProfilePoint}
+      onSelectedFinalizedFeatureChange={handleFeatureChange}
+      onSelectedElevationProfilePointChange={
+        onSelectedElevationProfilePointChange
+      }
+      onClose={onCloseDetail}
+      onSelectResort={onSelectResort}
+      mobileSheetSnap={detailSheetSnap}
+      onMobileSheetSnapChange={onDetailSheetSnapChange}
+      isDesktopMapExpanded={isDesktopDetailMapExpanded}
+      liftTicketInput={filters.liftTicket ?? undefined}
+    />
+  );
+
   return (
     <DetailHeaderActionsContext.Provider value={detailHeaderActions}>
       <main
@@ -531,10 +643,10 @@ export const HomeLayout = ({
           )}
         >
           {/*
-          検索画面では検索欄と条件のチップを地図に重ねる。
+          スマホのホームでは検索欄と条件のチップを地図に重ねる。
           詳細・比較画面ではこの検索用の操作を出さない。
         */}
-          {shouldShowMobileTopChrome && shouldShowMobileSearchButton && (
+          {shouldShowMobileHomeChrome && (
             <div
               data-map-top-controls="true"
               className="pointer-events-none fixed top-0 right-0 left-0 z-[150] hide-desktop flex-col"
@@ -550,8 +662,8 @@ export const HomeLayout = ({
               />
               <SearchConditionBar
                 className="mx-4 pb-2"
-                floating={shouldRenderMap}
-                light={shouldRenderMap && mapTileVariant === "photo"}
+                floating
+                light={mapTileVariant === "photo"}
                 filters={filters}
                 resorts={initialResorts}
                 resultCount={sortedResorts.length}
@@ -560,202 +672,136 @@ export const HomeLayout = ({
               />
             </div>
           )}
-          {/*
-          地図は検索欄の背後まで描画する。リストだけは検索欄と比較チップの
-          高さを空け、先頭のスキー場が固定操作に隠れないようにする。
-        */}
+          {!isSidePanelLayout && Boolean(selectedResortId) && (
+            // 詳細の地図は画面の上端まで出る。ステータスバーの下に
+            // コース・リフトが潜らないよう、寄せるときの余白として読ませる
+            <div
+              data-map-top-controls="true"
+              aria-hidden="true"
+              className="pointer-events-none fixed inset-x-0 top-0 h-[env(safe-area-inset-top,0px)]"
+            />
+          )}
+          {/* 地図は検索欄の背後まで、画面いっぱいに描画する。 */}
           <div
-            className="flex-1 min-h-0 flex flex-col"
+            className="relative min-h-0 flex-1"
             style={
-              !isSidePanelLayout &&
-              shouldShowMobileSearchButton &&
-              !shouldRenderMap
-                ? { paddingTop: mobileSearchChromeHeight }
-                : undefined
+              isSidePanelLayout
+                ? undefined
+                : ({
+                    // 地図の上端のボタン（現在地・リセット）を、検索欄や
+                    // ステータスバーの下へ逃がす
+                    "--mobile-map-top-offset": shouldShowMobileHomeChrome
+                      ? mobileSearchChromeHeight
+                      : "env(safe-area-inset-top, 0px)",
+                  } as CSSProperties)
             }
           >
-            {shouldShowMobileContextHeader && (
-              <MobileContextHeader
-                detailTitle={
-                  selectedResortData?.nameJa ??
-                  selectedResortSummary?.nameJa ??
-                  "読み込み中"
-                }
-                detailNameRuby={
-                  selectedResortData?.nameRuby ??
-                  selectedResortSummary?.nameRuby ??
-                  null
-                }
-                detailFormerNames={
-                  selectedResortData?.formerNames ??
-                  selectedResortSummary?.formerNames ??
-                  []
-                }
-                detailPrefecture={
-                  selectedResortData?.prefecture ??
-                  selectedResortSummary?.prefecture ??
-                  ""
-                }
-                detailTown={
-                  selectedResortData?.town ?? selectedResortSummary?.town ?? ""
-                }
-                detailYukiMagi={Boolean(
-                  selectedResortData?.yukiMagi ??
-                    selectedResortSummary?.yukiMagiId,
-                )}
-                detailHasEvCharger={Boolean(
-                  selectedResortData?.evChargers?.length ??
-                    selectedResortSummary?.evChargerSummary,
-                )}
-                detailFeatures={
-                  selectedResortData
-                    ? resortFeatureDataOf(selectedResortData)
-                    : null
-                }
-                detailResortId={selectedResortId}
-                onCloseDetail={onCloseDetail}
-              />
-            )}
-            <div
-              className="flex-1 min-h-0 relative"
-              style={
-                !isSidePanelLayout && shouldShowMobileSearchButton
-                  ? ({
-                      "--mobile-map-top-offset": mobileSearchChromeHeight,
-                    } as CSSProperties)
-                  : undefined
-              }
-            >
-              {isSidePanelLayout &&
-                Boolean(selectedResortId) &&
-                !isCompareOpen && (
-                  <Button
-                    type="button"
-                    aria-label={
-                      isDesktopMapExpanded ? "地図を元に戻す" : "地図を拡大"
-                    }
-                    onClick={() => setIsDesktopMapExpanded(current => !current)}
-                    className="absolute top-3 left-3 z-[90] h-10 w-10 min-w-10 rounded-md border border-gray-200 bg-white p-0 text-gray-700 shadow-sm hover:bg-gray-50 hover:text-gray-900 focus-visible:border-blue-600 focus-visible:ring-2 focus-visible:ring-blue-600/10"
-                  >
-                    {isDesktopMapExpanded ? (
-                      <Minimize2 size={17} strokeWidth={2.5} />
-                    ) : (
-                      <Maximize2 size={17} strokeWidth={2.5} />
-                    )}
-                  </Button>
-                )}
-              {renderMainMap && (
-                // スマホで詳細・比較・検索を開いている間も地図は破棄せず隠す。
-                // 閉じたときに地図を作り直さず、前の画面をすぐ出すため。
-                <div
-                  className={
-                    shouldRenderMap
-                      ? "absolute inset-0"
-                      : "invisible pointer-events-none absolute inset-0"
+            {isSidePanelLayout &&
+              Boolean(selectedResortId) &&
+              !isCompareOpen && (
+                <Button
+                  type="button"
+                  aria-label={
+                    isDesktopMapExpanded ? "地図を元に戻す" : "地図を拡大"
                   }
-                  aria-hidden={!shouldRenderMap}
-                  inert={!shouldRenderMap}
+                  onClick={() => setIsDesktopMapExpanded(current => !current)}
+                  className="absolute top-3 left-3 z-[90] h-10 w-10 min-w-10 rounded-md border border-gray-200 bg-white p-0 text-gray-700 shadow-sm hover:bg-gray-50 hover:text-gray-900 focus-visible:border-blue-600 focus-visible:ring-2 focus-visible:ring-blue-600/10"
                 >
-                  <DynamicMap {...mainMapProps} />
-                </div>
+                  {isDesktopMapExpanded ? (
+                    <Minimize2 size={17} strokeWidth={2.5} />
+                  ) : (
+                    <Maximize2 size={17} strokeWidth={2.5} />
+                  )}
+                </Button>
               )}
-              {!isSidePanelLayout &&
-                (isCompareBehindDetail ||
-                  isListBehindDetail ||
-                  (!shouldRenderMap &&
-                    !selectedResortId &&
-                    shouldRenderMobileListSheet)) && (
-                  // 比較・リストから詳細を開いている間も破棄せず隠す。
-                  // 詳細を閉じたときに、タブ・開閉・スクロール・地図をそのまま出すため
-                  <div
-                    className={
-                      isCompareBehindDetail || isListBehindDetail
-                        ? "invisible pointer-events-none absolute inset-0"
-                        : "absolute inset-0"
-                    }
-                    aria-hidden={isCompareBehindDetail || isListBehindDetail}
-                    inert={isCompareBehindDetail || isListBehindDetail}
-                  >
-                    <MobileResultsSheet
-                      DynamicMap={DynamicMap}
-                      mapResorts={initialResorts}
-                      compareResorts={compareResortData}
-                      filteredResorts={sortedResorts}
-                      sortControls={sortControls}
-                      isCompareLoading={isCompareLoading}
-                      isCompareOpen={isCompareOpen || isCompareBehindDetail}
-                      onCompareMapResortsNeeded={onCompareMapResortsNeeded}
-                      listSheetContentRef={listSheetContentRef}
-                      listSheetSnapPoint={listSheetSnapPoint}
-                      snapPoints={mobileListSheetSnapPoints}
-                      selectedCompareIdSet={selectedCompareIdSet}
-                      liftTicketInput={liftTicketInput}
-                      featureLines={{
-                        yukiMagi: filters.yukiMagi,
-                        evCharger: filters.evCharger,
-                      }}
-                      liftTicketResults={liftTicketResults}
-                      priceLabel={priceLabel}
-                      onCloseCompare={onCloseCompare}
-                      onLiftTicketInputChange={changeLiftTicketInput}
-                      onHoverResortChange={onSetHoveredResortId}
-                      onOpenChange={open => {
-                        onSetListSheetOpen(open && mobileContentTab === "info");
-                        if (!open && isCompareOpen) {
-                          onCloseCompare();
-                        }
-                      }}
-                      onSelectResort={onSelectResort}
-                      onSetSnapPoint={onSetListSheetSnapPoint}
-                      onToggleCompare={onToggleCompare}
-                    />
-                  </div>
+            {renderMainMap && (
+              // スマホで比較を開いている間も地図は破棄せず隠す。
+              // 閉じたときに地図を作り直さず、前の画面をすぐ出すため。
+              <div
+                className={
+                  shouldRenderMap
+                    ? "absolute inset-0"
+                    : "invisible pointer-events-none absolute inset-0"
+                }
+                aria-hidden={!shouldRenderMap}
+                inert={!shouldRenderMap}
+                // 地図が「動き始めた」と判定するのを待つと、指がかなり動いてから
+                // シートが下がり始める。指の動きを自分で見て、すぐ畳み始める
+                onPointerDownCapture={handleMapPointerDown}
+                onPointerMoveCapture={handleMapPointerMove}
+                onPointerUpCapture={handleMapPointerEnd}
+                onPointerCancelCapture={handleMapPointerEnd}
+              >
+                <DynamicMap {...mainMapProps} />
+              </div>
+            )}
+            {!isSidePanelLayout && (isCompareOpen || isCompareBehindDetail) && (
+              // スマホの比較は全画面。比較から詳細を開いている間も破棄せず隠し、
+              // 詳細を閉じたときにタブ・スクロール・地図をそのまま出す
+              <div
+                className={cn(
+                  "absolute inset-0 z-[310] bg-white",
+                  isCompareBehindDetail && "invisible pointer-events-none",
                 )}
-              {!shouldRenderMap && selectedResortId && (
-                <SkiResortDetailView
+                aria-hidden={isCompareBehindDetail}
+                inert={isCompareBehindDetail}
+              >
+                <SkiResortCompareView
+                  resorts={compareResortData}
+                  isLoading={isCompareLoading}
+                  onMapResortsNeeded={onCompareMapResortsNeeded}
+                  liftTicketInput={liftTicketInput}
+                  onLiftTicketInputChange={changeLiftTicketInput}
+                  onClose={onCloseCompare}
+                  presentation="inline"
+                  canScrollContent
                   DynamicMap={DynamicMap}
                   mapResorts={initialResorts}
-                  resortData={selectedResortData}
-                  resortSummary={selectedResortSummary}
-                  isLoading={isPending}
-                  isCompareSelected={selectedCompareIdSet.has(selectedResortId)}
-                  onToggleCompare={onToggleCompare}
-                  selectedFinalizedFeature={selectedFinalizedFeature}
-                  selectedElevationProfilePoint={selectedElevationProfilePoint}
-                  onSelectedFinalizedFeatureChange={
-                    onSelectedFinalizedFeatureChange
-                  }
-                  onSelectedElevationProfilePointChange={
-                    onSelectedElevationProfilePointChange
-                  }
-                  onClose={onCloseDetail}
                   onSelectResort={onSelectResort}
-                  mobileContentTab="info"
-                  mobilePresentation="inline"
-                  hideMobileInfoSection
-                  liftTicketInput={filters.liftTicket ?? undefined}
                 />
-              )}
-            </div>
+              </div>
+            )}
           </div>
+          {!isSidePanelLayout && !isMobileSearchScreen && (
+            // スマホのホームの一覧。詳細・比較の間も破棄せず隠し、閉じたときに
+            // 地方・都道府県の開閉とスクロール位置をそのまま出す
+            <MobileResultsSheet
+              snap={listSheetSnap}
+              onSnapChange={onListSheetSnapChange}
+              top={mobileSearchChromeHeight}
+              hidden={isMobileListSheetHidden}
+              above={
+                // 畳んでいる間は、見出しの行に重ならないようシートのすぐ上に出す
+                listSheetSnap === "peek" && hasCompareSelection ? (
+                  <FloatingActions className="pb-2" left={compareTray} />
+                ) : undefined
+              }
+              contentRef={listSheetContentRef}
+              filteredResorts={sortedResorts}
+              sortControls={sortControls}
+              selectedCompareIdSet={selectedCompareIdSet}
+              liftTicketInput={liftTicketInput}
+              featureLines={{
+                yukiMagi: filters.yukiMagi,
+                evCharger: filters.evCharger,
+              }}
+              liftTicketResults={liftTicketResults}
+              onLiftTicketInputChange={changeLiftTicketInput}
+              onHoverResortChange={onSetHoveredResortId}
+              onSelectResort={onSelectResort}
+              onToggleCompare={onToggleCompare}
+            />
+          )}
           {/*
-          スマホのホームは、右下で「リスト／地図」を切り替え、
-          1件以上選んだときだけ左下に「N件を比較」を出す。
+          スマホのホームは、1件以上選んだときだけ左下に「N件を比較」を出す。
+          一覧を広げている間は画面の下端（一覧の上）に浮かせる。
         */}
-          {!isSidePanelLayout &&
-            shouldShowMobileTopChrome &&
-            shouldShowMobileSearchButton && (
+          {shouldShowMobileHomeChrome &&
+            listSheetSnap !== "peek" &&
+            hasCompareSelection && (
               <FloatingActions
-                className="fixed inset-x-0 bottom-0 z-[140] md:hidden"
+                className="fixed inset-x-0 bottom-0 z-[320] md:hidden"
                 left={compareTray}
-                right={
-                  <ViewToggleButton
-                    view={mobileContentTab}
-                    resultCount={sortedResorts.length}
-                    light={shouldRenderMap && mapTileVariant === "photo"}
-                    onChange={onMobileContentTabChange}
-                  />
-                }
               />
             )}
         </div>
@@ -774,7 +820,6 @@ export const HomeLayout = ({
             sortControls={sortControls}
             selectedCompareIdSet={selectedCompareIdSet}
             liftTicketResults={liftTicketResults}
-            priceLabel={priceLabel}
             floatingActions={
               <FloatingActions
                 className="absolute inset-x-0 bottom-0 z-10"
@@ -782,8 +827,6 @@ export const HomeLayout = ({
               />
             }
             onFilterChange={onFilterChange}
-            onKeyboardInputBlur={onFilterKeyboardInputBlur}
-            onKeyboardInputFocus={onFilterKeyboardInputFocus}
             onCompareFavorites={onCompareFavorites}
             onSearch={onSearch}
             onSelectResort={onSelectResort}
@@ -792,42 +835,22 @@ export const HomeLayout = ({
           />
         )}
 
-        <AnimatedPanel
-          visible={Boolean(
-            selectedResortId && (isSidePanelLayout || shouldRenderMap),
-          )}
-          rootClassName={cn(
-            "fixed inset-0 md:flex pointer-events-none",
-            // 全画面地図のときは、その上に選択中のコースを重ねる
-            isDesktopDetailMapExpanded ? "z-[420]" : "z-[60]",
-          )}
-        >
-          {selectedResortId && (isSidePanelLayout || shouldRenderMap) && (
-            <SkiResortDetailView
-              DynamicMap={DynamicMap}
-              mapResorts={initialResorts}
-              resortData={selectedResortData}
-              resortSummary={selectedResortSummary}
-              isLoading={isPending}
-              isCompareSelected={selectedCompareIdSet.has(selectedResortId)}
-              onToggleCompare={onToggleCompare}
-              selectedFinalizedFeature={selectedFinalizedFeature}
-              selectedElevationProfilePoint={selectedElevationProfilePoint}
-              onSelectedFinalizedFeatureChange={
-                onSelectedFinalizedFeatureChange
-              }
-              onSelectedElevationProfilePointChange={
-                onSelectedElevationProfilePointChange
-              }
-              onClose={onCloseDetail}
-              onSelectResort={onSelectResort}
-              mobileContentTab="info"
-              hideMobileInfoSection
-              isDesktopMapExpanded={isDesktopDetailMapExpanded}
-              liftTicketInput={filters.liftTicket ?? undefined}
-            />
-          )}
-        </AnimatedPanel>
+        {isSidePanelLayout ? (
+          <AnimatedPanel
+            visible={Boolean(selectedResortId)}
+            rootClassName={cn(
+              "fixed inset-0 md:flex pointer-events-none",
+              // 全画面地図のときは、その上に選択中のコースを重ねる
+              isDesktopDetailMapExpanded ? "z-[420]" : "z-[60]",
+            )}
+          >
+            {detailView}
+          </AnimatedPanel>
+        ) : (
+          // スマホの詳細は下シート。transform を持つ枠の中に入れると
+          // 画面基準の固定配置が崩れるので、枠の外に置く
+          detailView
+        )}
 
         {isDetailFloatingVisible &&
           selectedResortId &&
@@ -895,7 +918,7 @@ const MobileSearchHeader = ({
   <MobileSearchTopBarShell
     floating
     showAccount
-    // 「リスト／地図」は右下のボタンへ移した。ここは保存したもの（お気に入り・比較リスト）の入口
+    // 検索欄の右は、保存したもの（お気に入り・比較リスト）の入口
     action={<SavedCompareButton onCompareFavorites={onCompareFavorites} />}
     onSubmit={event => {
       event.currentTarget.querySelector("input")?.blur();
@@ -936,84 +959,3 @@ const MobileSearchHeader = ({
     </div>
   </MobileSearchTopBarShell>
 );
-
-type MobileContextHeaderProps = {
-  detailTitle: string;
-  detailNameRuby: ResortRubySegment[] | null;
-  detailFormerNames: ResortFormerName[];
-  detailPrefecture: string;
-  detailTown: string;
-  detailYukiMagi: boolean;
-  detailHasEvCharger: boolean;
-  /** 詳細の読み込み前は null（雪マジ・EV充電のチップは押せない） */
-  detailFeatures: ResortFeatureData | null;
-  detailResortId: string | null;
-  onCloseDetail: () => void;
-};
-
-const MobileContextHeader = ({
-  detailTitle,
-  detailNameRuby,
-  detailFormerNames,
-  detailPrefecture,
-  detailTown,
-  detailYukiMagi,
-  detailHasEvCharger,
-  detailFeatures,
-  detailResortId,
-  onCloseDetail,
-}: MobileContextHeaderProps) => {
-  const actions = useDetailHeaderActions();
-  const displayFormerNames = getDisplayFormerNames(
-    { nameJa: detailTitle, nameRuby: detailNameRuby },
-    detailFormerNames,
-  );
-  const detailLocation = [detailPrefecture, detailTown]
-    .filter(Boolean)
-    .join("・");
-
-  return (
-    <div className="relative z-10 pointer-events-auto md:hidden">
-      {/*
-        名前・所在地の右に、お気に入り・閉じるを1行で並べる。
-        ボタンを縦に積むとヘッダーが2段分の高さになり、地図が下に押し出される。
-        「＋比較」は画面の右下に浮かせて出す。
-      */}
-      <div className="flex items-center gap-2 px-3 py-2">
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate-2 font-heading text-lg font-bold leading-snug text-foreground">
-            <RubyText segments={detailNameRuby} fallback={detailTitle} />
-            {/* 名前のすぐ後ろに置く。行ボックスを広げないよう行送りより小さくする */}
-            <CopyResortNameButton
-              name={detailTitle}
-              className="ml-1 size-5 align-middle"
-            />
-          </h2>
-          {displayFormerNames.length > 0 && (
-            <p className="mt-0.5 truncate text-xs leading-snug text-muted-foreground">
-              旧称: <FormerResortNames names={displayFormerNames} />
-            </p>
-          )}
-          <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium leading-snug text-muted-foreground">
-            {/* 県・市町村のどちらかが未取得のときに区切り文字だけが残らないようにする */}
-            {detailLocation && (
-              <span className="truncate">{detailLocation}</span>
-            )}
-            <ResortFeatureChips
-              hasYukiMagi={detailYukiMagi}
-              hasEvCharger={detailHasEvCharger}
-              data={detailFeatures}
-              size="sm"
-            />
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {detailResortId && actions.favorite && (
-            <FavoriteButton resortId={detailResortId} name={detailTitle} />
-          )}
-          <PanelCloseButton label="詳細を閉じる" onClose={onCloseDetail} />
-        </div>
-      </div>
-    </div>
-  );
-};

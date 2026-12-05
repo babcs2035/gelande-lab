@@ -8,6 +8,7 @@ interface OverviewMapState {
 interface OverviewHomeState {
   filters: { keyword: string };
   mobileContentTab: string;
+  listSheetSnapPoint: string;
 }
 
 const browserType =
@@ -102,15 +103,36 @@ try {
   });
   assert.equal(after.home.filters.keyword, "ニセコ");
   assert.deepEqual(after.map, before.map);
-  await page.getByRole("button", { name: "リストを表示", exact: true }).click();
-  await page.waitForTimeout(300);
+  const listSheet = page.locator(
+    '[data-bottom-sheet="true"][aria-label="スキー場の一覧"]',
+  );
+  await listSheet.waitFor();
+  const listSheetSnap = () => listSheet.getAttribute("data-sheet-snap");
+  // 一覧シートは peek から始まり，ハンドルで half へ広げる。
+  if ((await listSheetSnap()) === "peek")
+    await listSheet.locator('[data-sheet-handle="true"]').click();
+  await page.waitForFunction(() => {
+    const home = sessionStorage.getItem("rusutsu:home:v1");
+    return home
+      ? (JSON.parse(home) as OverviewHomeState).listSheetSnapPoint === "half"
+      : false;
+  });
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => {
     const home = sessionStorage.getItem("rusutsu:home:v1");
     return home
-      ? (JSON.parse(home) as OverviewHomeState).mobileContentTab === "info"
+      ? (JSON.parse(home) as OverviewHomeState).listSheetSnapPoint === "half"
       : false;
   });
+  await listSheet.waitFor();
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector(
+          '[data-bottom-sheet="true"][aria-label="スキー場の一覧"]',
+        )
+        ?.getAttribute("data-sheet-snap") === "half",
+  );
   assert.ok(
     (await page.locator('[data-ski-resort-list-item="true"]').count()) > 0,
   );
@@ -147,6 +169,7 @@ try {
   });
   assert.equal(fresh.home.filters.keyword, "");
   assert.equal(fresh.home.mobileContentTab, "map");
+  assert.equal(fresh.home.listSheetSnapPoint, "peek");
   assert.equal(fresh.map.viewport.zoom, 4);
   assert.equal(fresh.legacy, null);
   assert.equal(fresh.draft, "keep");

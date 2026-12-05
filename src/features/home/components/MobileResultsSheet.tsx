@@ -1,101 +1,88 @@
 "use client";
 
-import type { ComponentType, RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import type { LiftTicketSearchInput } from "@/features/lift-ticket/types";
-import type { JapanResortMapProps } from "@/features/map/types";
-import type { MapSkiResort, SkiResortDetail } from "@/types/skiResorts";
+import { setMapSheetInset } from "@/features/map/utils/mapSheetInset";
+import { BottomSheet, type SheetSnap } from "@/shared/components/BottomSheet";
+import type { MapSkiResort } from "@/types/skiResorts";
 import type { ListLiftTicketResults } from "../hooks/useListLiftTicketResults";
 import type { ResortSortControls } from "../hooks/useResortSort";
-import { SkiResortCompareView } from "./SkiResortCompareView";
 import { type ResortFeatureLines, SkiResortList } from "./SkiResortList";
 
 type Props = {
-  DynamicMap: ComponentType<JapanResortMapProps>;
-  mapResorts: MapSkiResort[];
-  compareResorts: SkiResortDetail[];
+  snap: SheetSnap;
+  onSnapChange: (snap: SheetSnap) => void;
+  /** 全開のときの上端。検索欄と条件チップの下に収める */
+  top: string;
+  /** 詳細・比較を出している間。一覧の開閉とスクロール位置を残したまま隠す */
+  hidden: boolean;
+  /** シートの上端のすぐ上に浮かせる操作（「N件を比較」） */
+  above?: ReactNode;
+  contentRef: RefObject<HTMLDivElement | null>;
   filteredResorts: MapSkiResort[];
   sortControls: ResortSortControls;
-  isCompareLoading: boolean;
-  isCompareOpen: boolean;
-  onCompareMapResortsNeeded: (ids: string[]) => void;
-  listSheetContentRef: RefObject<HTMLDivElement | null>;
-  listSheetSnapPoint: number | string | null;
-  snapPoints: (number | string)[];
   selectedCompareIdSet: Set<string>;
   liftTicketInput: LiftTicketSearchInput;
   featureLines: ResortFeatureLines;
   liftTicketResults: ListLiftTicketResults;
-  priceLabel: string;
-  onCloseCompare: () => void;
   onLiftTicketInputChange: (input: LiftTicketSearchInput) => void;
   onHoverResortChange: (id: string | null) => void;
-  onOpenChange: (open: boolean) => void;
   onSelectResort: (id: string) => void;
-  onSetSnapPoint: (snapPoint: number | string | null) => void;
   onToggleCompare: (id: string, selected: boolean) => void;
 };
 
+/**
+ * スマホのホームの一覧。地図は画面いっぱいに出したまま、その下に重ねる。
+ * 畳むと並び替えと件数の行だけが残り、上へ払うと中段・全開へ広がる。
+ */
 export const MobileResultsSheet = ({
-  DynamicMap,
-  mapResorts,
-  compareResorts,
+  snap,
+  onSnapChange,
+  top,
+  hidden,
+  above,
+  contentRef,
   filteredResorts,
   sortControls,
-  isCompareLoading,
-  isCompareOpen,
-  onCompareMapResortsNeeded,
-  listSheetContentRef,
   selectedCompareIdSet,
   liftTicketInput,
   featureLines,
   liftTicketResults,
-  priceLabel,
-  onCloseCompare,
   onLiftTicketInputChange,
   onHoverResortChange,
   onSelectResort,
   onToggleCompare,
 }: Props) => (
-  <div
-    ref={listSheetContentRef}
-    data-mobile-results-panel="true"
-    className="relative h-full min-h-0 flex flex-col bg-white overflow-hidden"
+  <BottomSheet
+    label="スキー場の一覧"
+    snap={snap}
+    onSnapChange={onSnapChange}
+    top={top}
+    hidden={hidden}
+    above={above}
+    // 畳んでも、一覧の最初の行が少し見える
+    peekExtra={44}
+    onInsetChange={setMapSheetInset}
   >
-    {isCompareOpen ? (
-      <SkiResortCompareView
-        resorts={compareResorts}
-        isLoading={isCompareLoading}
-        onMapResortsNeeded={onCompareMapResortsNeeded}
+    <div
+      ref={contentRef}
+      data-mobile-results-panel="true"
+      data-ski-resort-list-scroll-container="true"
+      className="min-h-0 flex-1"
+    >
+      <SkiResortList
+        resorts={filteredResorts}
+        sortControls={sortControls}
         liftTicketInput={liftTicketInput}
-        onLiftTicketInputChange={onLiftTicketInputChange}
-        onClose={onCloseCompare}
-        presentation="inline"
-        canScrollContent
-        DynamicMap={DynamicMap}
-        mapResorts={mapResorts}
         onSelectResort={onSelectResort}
+        selectedCompareIdSet={selectedCompareIdSet}
+        onToggleCompare={onToggleCompare}
+        onHoverResortChange={onHoverResortChange}
+        showHeader={false}
+        onLiftTicketInputChange={onLiftTicketInputChange}
+        featureLines={featureLines}
+        liftTicketResults={liftTicketResults}
       />
-    ) : (
-      <div
-        data-ski-resort-list-scroll-container="true"
-        data-session-scroll="results-sheet"
-        className="h-full min-h-0 overflow-y-auto"
-      >
-        <SkiResortList
-          resorts={filteredResorts}
-          sortControls={sortControls}
-          liftTicketInput={liftTicketInput}
-          onSelectResort={onSelectResort}
-          selectedCompareIdSet={selectedCompareIdSet}
-          onToggleCompare={onToggleCompare}
-          onHoverResortChange={onHoverResortChange}
-          showHeader={false}
-          onLiftTicketInputChange={onLiftTicketInputChange}
-          featureLines={featureLines}
-          liftTicketResults={liftTicketResults}
-          priceLabel={priceLabel}
-        />
-      </div>
-    )}
-  </div>
+    </div>
+  </BottomSheet>
 );

@@ -1,6 +1,5 @@
 "use client";
 
-import type { ReactNode } from "react";
 import { FavoriteButton } from "@/features/favorites/FavoriteButton";
 import { cn } from "@/lib/utils";
 import { CompareResortButton } from "@/shared/components/CompareResortButton";
@@ -31,14 +30,11 @@ export const InfoSection = ({
   isCompareSelected,
   onToggleCompare,
   onClose,
-  children,
 }: {
   resort: ResortInfo;
   isCompareSelected: boolean;
   onToggleCompare: (id: string, selected: boolean) => void;
   onClose: () => void;
-  /** 都道府県・市町村の下に出す操作（「〇〇も同時に表示」） */
-  children?: ReactNode;
 }) => {
   const actions = useDetailHeaderActions();
   const displayFormerNames = getDisplayFormerNames(resort, resort.formerNames);
@@ -93,7 +89,6 @@ export const InfoSection = ({
           />
         )}
       </div>
-      {children && <div className="mt-1.5">{children}</div>}
     </div>
   );
 };

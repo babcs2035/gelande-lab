@@ -43,6 +43,8 @@ export const MapLibreControls = ({
   showHomeButton,
   canRotate,
   compact = false,
+  followsSheet = false,
+  getSheetInset,
   onUserMapInteraction,
   onUserMapZoomInteraction,
   scaleAttribution,
@@ -57,6 +59,10 @@ export const MapLibreControls = ({
   showHomeButton: boolean;
   canRotate: boolean;
   compact?: boolean;
+  /** スマホの下シートを重ねる地図か。右下の設定ボタンをシートのすぐ上に置く */
+  followsSheet?: boolean;
+  /** 下シートが地図を隠している高さ。リセットで日本全体を見える範囲の中央に置く */
+  getSheetInset?: () => number;
   onUserMapInteraction?: () => void;
   onUserMapZoomInteraction?: () => void;
   /** 縮尺・出典。+/- ボタンの下部に出す（デスクトップのみ） */
@@ -83,7 +89,11 @@ export const MapLibreControls = ({
       center: [INITIAL_CENTER[1], INITIAL_CENTER[0]],
       zoom: initialZoom,
       offset: map
-        ? getPanelOffset(0, 0, getMapTopControlsOverlapHeight(map))
+        ? getPanelOffset(
+            0,
+            getSheetInset?.() ?? 0,
+            getMapTopControlsOverlapHeight(map),
+          )
         : undefined,
       duration: 0,
     });
@@ -138,7 +148,7 @@ export const MapLibreControls = ({
         位置が変わるので、オフセットは固定にする。 */}
       <div
         className={cn(
-          "pointer-events-none absolute z-[750] flex flex-col gap-2 items-start",
+          "map-sheet-lift pointer-events-none absolute z-[750] flex flex-col gap-2 items-start",
           compact
             ? "bottom-2 left-2"
             : "left-4 bottom-[calc(env(safe-area-inset-bottom,0px)+0.5rem)] md:bottom-2",
@@ -240,9 +250,16 @@ export const MapLibreControls = ({
       </div>
       {isHomeMode && settingsControl && (
         // 右下の設定ボタン。標準/航空写真・白黒/カラーの切替は設定ダイアログに
-        // 集約するため、ここではボタンだけを出す。スマホは下端の「リスト/地図」
-        // 切替（56px）の上を 8px 空けて 4rem に、PC は左下クラスタと揃えて 8px
-        <div className="pointer-events-none absolute right-2 bottom-[calc(env(safe-area-inset-bottom,0px)+4rem)] z-[750] md:bottom-2">
+        // 集約するため、ここではボタンだけを出す。スマホの下シートを重ねる地図では
+        // シートの上端の 8px 上、PC は左下クラスタと揃えて 8px
+        <div
+          className={cn(
+            "map-sheet-lift pointer-events-none absolute right-2 z-[750] md:bottom-2",
+            followsSheet
+              ? "bottom-[calc(env(safe-area-inset-bottom,0px)+0.5rem)]"
+              : "bottom-[calc(env(safe-area-inset-bottom,0px)+4rem)]",
+          )}
+        >
           <div className="pointer-events-auto">{settingsControl}</div>
         </div>
       )}

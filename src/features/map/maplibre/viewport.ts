@@ -146,10 +146,15 @@ export const getCompareHeaderOverlapTopHeight = (map: MapLibreMap): number =>
 export const getMapTopControlsOverlapHeight = (map: MapLibreMap): number =>
   getOverlapTopHeight(map, MAP_TOP_CONTROLS_ATTRIBUTE);
 
-/** 地図の下にかぶさっているカードの高さ */
+/**
+ * 地図の下にかぶさっているカードの高さ。
+ * スマホの下シートが地図を隠しているとき（sheetInset > 0）は、カードはシートの
+ * 上端へ持ち上げて出すので、シートより上に見えている範囲での高さを返す。
+ */
 const getOverlapBottomHeight = (
   map: MapLibreMap,
   attribute: string,
+  sheetInset = 0,
 ): number => {
   if (typeof document === "undefined") return 0;
 
@@ -162,13 +167,23 @@ const getOverlapBottomHeight = (
     const overlapsHorizontally =
       rect.right > mapRect.left && rect.left < mapRect.right;
     if (!overlapsHorizontally || rect.height >= mapRect.height) continue;
-    top = Math.max(top, mapRect.bottom - Math.max(mapRect.top, rect.top));
+    top = Math.max(
+      top,
+      // 持ち上げる動きの途中でも変わらないよう、位置ではなく高さで測る
+      sheetInset > 0
+        ? rect.height
+        : mapRect.bottom - Math.max(mapRect.top, rect.top),
+    );
   }
   // 背の低い地図（スマホの詳細など）でカードが高いと、余白だけで
   // 地図が埋まって極端に引きの絵になる。高さの一定割合で頭打ちにする。
   return Math.max(
     0,
-    Math.min(mapRect.height * MAX_BOTTOM_TOOLBAR_PADDING_RATIO, top),
+    Math.min(
+      Math.max(0, mapRect.height - sheetInset) *
+        MAX_BOTTOM_TOOLBAR_PADDING_RATIO,
+      top,
+    ),
   );
 };
 
@@ -176,8 +191,11 @@ const getOverlapBottomHeight = (
  * 地図の下端に浮かせた凡例・表示切り替えカードの高さ。
  * コース・リフトがカードの下に潜らないよう、寄せるときの余白に足す。
  */
-export const getMapBottomToolbarOverlapHeight = (map: MapLibreMap): number =>
-  getOverlapBottomHeight(map, MAP_BOTTOM_TOOLBAR_ATTRIBUTE);
+export const getMapBottomToolbarOverlapHeight = (
+  map: MapLibreMap,
+  sheetInset = 0,
+): number =>
+  getOverlapBottomHeight(map, MAP_BOTTOM_TOOLBAR_ATTRIBUTE, sheetInset);
 
 export const getDetailPanelOverlapRightWidth = (map: MapLibreMap): number =>
   getPanelOverlapRightWidth(map, DETAIL_PANEL_ATTRIBUTE);
@@ -241,14 +259,55 @@ const relaxMinZoomForFit = (map: MapLibreMap, requiredZoom: number) => {
 };
 
 /**
+ * 寄せるときの動かし方。
+ * - true: いったん引いてから寄る（MapLibre の既定。PC）
+ * - "ease": 目的地へまっすぐ、短い時間で寄る（スマホ）。引いてから寄る動きは
+ *   途中の広い範囲のタイルまで読み込むので、スマホでは使わない
+ * - false: 動かす様子を見せずに切り替える（埋め込みの地図・動きを減らす設定）
+ */
+export type ViewportMotion = boolean | "ease";
+
+const EASE_DURATION_MS = 600;
+
+/**
  * アニメーションの有無。
  *
  * duration: undefined を渡すと MapLibre 側の既定値（500ms）を
  * undefined で上書きしてしまい、計算が NaN になって地図が壊れる。
- * 動かさないときだけキーごと足す。
+ * 必要なときだけキーごと足す。
  */
-export const getMoveOptions = (animate: boolean) =>
-  animate ? {} : { duration: 0 };
+export const getMoveOptions = (motion: ViewportMotion) =>
+  motion === "ease"
+    ? // linear は fitBounds 用（flyTo ではなく easeTo で動かす）。easeTo では無視される
+      { duration: EASE_DURATION_MS, linear: true }
+    : motion
+      ? {}
+      : { duration: 0 };
+
+/**
+ * まっすぐ短く寄せる動き（スマホ）の間は、地図に触れてもその動きを止めない。
+ *
+ * 地図は触れられると進行中の移動を止め、やり直さない。スキー場を選んだ直後の
+ * 0.6 秒に指が当たっただけで、寄る途中の位置に取り残されてしまう。
+ * 寄せ終わるまでの一瞬だけ地図への操作を受け付けず、終わったらすぐ戻す。
+ * 寄せる動きを始めた直後に呼ぶ（前の動きの moveend を拾わないため）。
+ */
+export const holdGesturesDuringEase = (
+  map: MapLibreMap,
+  motion: ViewportMotion,
+) => {
+  if (motion !== "ease") return;
+  const container = map.getCanvasContainer();
+  container.style.pointerEvents = "none";
+  const release = () => {
+    container.style.pointerEvents = "";
+    map.off("moveend", release);
+    window.clearTimeout(timer);
+  };
+  // 寄せる先がいまと同じで moveend が来ないときも、必ず戻す
+  const timer = window.setTimeout(release, EASE_DURATION_MS + 400);
+  map.on("moveend", release);
+};
 
 export const fitResortsInViewport = ({
   map,
@@ -265,7 +324,7 @@ export const fitResortsInViewport = ({
   bottomPanelHeight?: number;
   topPanelHeight?: number;
   labelShowZoom?: number;
-  animate?: boolean;
+  animate?: ViewportMotion;
 }) => {
   if (resorts.length === 0) return;
 
@@ -278,6 +337,7 @@ export const fitResortsInViewport = ({
       offset: [-rightPanelWidth / 2, (topPanelHeight - bottomPanelHeight) / 2],
       ...getMoveOptions(animate),
     });
+    holdGesturesDuringEase(map, animate);
     return;
   }
 
@@ -301,4 +361,5 @@ export const fitResortsInViewport = ({
     bearing,
     ...getMoveOptions(animate),
   });
+  holdGesturesDuringEase(map, animate);
 };

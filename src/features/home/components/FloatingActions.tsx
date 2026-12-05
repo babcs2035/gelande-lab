@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, List, Map as MapIcon, Plus, X } from "lucide-react";
+import { Check, Plus, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -46,48 +46,6 @@ export const CompareTray = ({
   );
 };
 
-/** 右下に出す、スマホの「リスト／地図」切り替え */
-export const ViewToggleButton = ({
-  view,
-  resultCount,
-  light = false,
-  onChange,
-}: {
-  view: "info" | "map";
-  resultCount: number;
-  /** 航空写真の上では白にする */
-  light?: boolean;
-  onChange: (view: "info" | "map") => void;
-}) => (
-  <button
-    type="button"
-    aria-label={view === "map" ? "リストを表示" : "地図を表示"}
-    className={cn(
-      FLOATING_BUTTON_CLASS,
-      "rounded-full px-4",
-      light
-        ? "bg-white text-gray-950 hover:bg-gray-100"
-        : "bg-gray-950 text-white hover:bg-gray-800",
-    )}
-    onClick={() => onChange(view === "map" ? "info" : "map")}
-  >
-    {view === "map" ? (
-      <>
-        <List className="size-4" strokeWidth={2.5} />
-        リスト
-        <span className="text-xs font-medium tabular-nums opacity-80">
-          {resultCount.toLocaleString("ja-JP")}件
-        </span>
-      </>
-    ) : (
-      <>
-        <MapIcon className="size-4" strokeWidth={2.5} />
-        地図
-      </>
-    )}
-  </button>
-);
-
 /** 右下に出す、詳細の「＋比較」 */
 export const CompareAddButton = ({
   isSelected,
@@ -123,7 +81,7 @@ export const CompareAddButton = ({
 
 /**
  * 画面の下に浮かせる操作の行。左が「N件を比較」、右がその画面の操作
- * （ホームは「リスト／地図」、詳細は「＋比較」）。
+ * （詳細は「＋比較」）。
  * 高さは一覧・詳細の下の余白（4.5rem）と合わせる。
  */
 export const FloatingActions = ({

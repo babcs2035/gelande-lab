@@ -22,10 +22,14 @@ import {
   getMoveOptions,
   getPanelOffset,
   getSafeFitPadding,
+  holdGesturesDuringEase,
+  type ViewportMotion,
 } from "./viewport";
 
 /** スキー場詳細でコース全体を見せるときの上限。寄りすぎないようにする */
 const DETAIL_FIT_MAX_ZOOM = 15;
+
+const noSheetInset = () => 0;
 
 /**
  * 選択したスキー場（詳細）と、比較中のスキー場に地図を合わせる。
@@ -47,9 +51,12 @@ export const useResortViewport = ({
   skipCompareRecenterRef,
   viewportResetKey = 0,
   preserveViewport = false,
+  getSheetInset = noSheetInset,
 }: {
   map: MapLibreMap | null;
   isReady: boolean;
+  /** スマホの下シートが地図を隠している高さ。寄せる時点の値を使う */
+  getSheetInset?: () => number;
   initialZoom: number;
   resorts: MapSkiResort[];
   finalizedBounds: LngLatBounds | null;
@@ -59,8 +66,8 @@ export const useResortViewport = ({
   detailViewportMode: "finalized" | "resort";
   selectedViewportBottomPaddingRatio: number;
   labelShowZoom: number;
-  /** モバイルでは動かす様子を見せずに、開いた時点でその場所を出す */
-  animate: boolean;
+  /** PC は引いてから寄る、スマホはまっすぐ短く寄る、埋め込みは動かさない */
+  animate: ViewportMotion;
   skipCompareRecenterRef?: React.RefObject<boolean>;
   /** 値が変わるたびに詳細の表示範囲を組み直す（コース選択の解除など） */
   viewportResetKey?: number;
@@ -91,11 +98,15 @@ export const useResortViewport = ({
       // かぶっている幅ぶんだけ詰める。
       const rightPanelWidth = 0;
       const boundsRightPanelWidth = getDetailPanelOverlapRightWidth(map);
-      // 地図の下端に浮かせた凡例カードにもコース・リフトを潜らせない
-      const bottomPanelHeight = Math.max(
-        getMapSize(map).y * selectedViewportBottomPaddingRatio,
-        getMapBottomToolbarOverlapHeight(map),
-      );
+      // 地図の下端に浮かせた凡例カードにもコース・リフトを潜らせない。
+      // 下シートの高さは寄せる時点の値を使い、シートを動かしただけでは寄せ直さない
+      const sheetInset = getSheetInset();
+      const bottomPanelHeight =
+        sheetInset +
+        Math.max(
+          getMapSize(map).y * selectedViewportBottomPaddingRatio,
+          getMapBottomToolbarOverlapHeight(map, sheetInset),
+        );
       // 地図の上端に浮かせたボタン類の下にコース・リフトが潜らないようにする
       const topPanelHeight = getMapTopControlsOverlapHeight(map);
 
@@ -112,6 +123,7 @@ export const useResortViewport = ({
           bearing: map.getBearing(),
           ...getMoveOptions(animate),
         });
+        holdGesturesDuringEase(map, animate);
         return;
       }
 
@@ -125,6 +137,7 @@ export const useResortViewport = ({
         ),
         ...getMoveOptions(animate),
       });
+      holdGesturesDuringEase(map, animate);
       return;
     }
 
@@ -154,6 +167,7 @@ export const useResortViewport = ({
     animate,
     detailViewportMode,
     finalizedBounds,
+    getSheetInset,
     interactionMode,
     isReady,
     labelShowZoom,
@@ -179,16 +193,18 @@ export const useSearchViewport = ({
   searchViewportBottomPaddingRatio,
   labelShowZoom,
   animate,
+  getSheetInset = noSheetInset,
 }: {
   map: MapLibreMap | null;
   isReady: boolean;
+  getSheetInset?: () => number;
   enabled: boolean;
   resorts: MapSkiResort[];
   searchResultResortIds: string[];
   searchViewportRequestKey: number;
   searchViewportBottomPaddingRatio: number;
   labelShowZoom: number;
-  animate: boolean;
+  animate: ViewportMotion;
 }) => {
   const lastRequestKeyRef = useRef(0);
   const lastBottomPaddingRatioRef = useRef(searchViewportBottomPaddingRatio);
@@ -217,7 +233,8 @@ export const useSearchViewport = ({
     fitResortsInViewport({
       map,
       resorts: resorts.filter(resort => searchResultResortIdSet.has(resort.id)),
-      bottomPanelHeight: getMapSize(map).y * searchViewportBottomPaddingRatio,
+      bottomPanelHeight:
+        getSheetInset() + getMapSize(map).y * searchViewportBottomPaddingRatio,
       topPanelHeight: getMapTopControlsOverlapHeight(map),
       labelShowZoom,
       animate,
@@ -225,6 +242,7 @@ export const useSearchViewport = ({
   }, [
     animate,
     enabled,
+    getSheetInset,
     isReady,
     labelShowZoom,
     map,
@@ -245,7 +263,7 @@ export const useRestoreViewport = ({
   map: MapLibreMap | null;
   isReady: boolean;
   restoreViewRequest: MapViewRestoreRequest | null;
-  animate: boolean;
+  animate: ViewportMotion;
 }) => {
   const lastRestoreKeyRef = useRef<number | null>(null);
 
@@ -265,6 +283,7 @@ export const useRestoreViewport = ({
       bearing: restoreViewRequest.bearing ?? 0,
       ...getMoveOptions(animate),
     });
+    holdGesturesDuringEase(map, animate);
   }, [animate, isReady, map, restoreViewRequest]);
 };
 
@@ -279,14 +298,16 @@ export const useSelectedFeatureViewport = ({
   animate,
   preserveViewport = false,
   fitKey = "",
+  getSheetInset = noSheetInset,
 }: {
   map: MapLibreMap | null;
   isReady: boolean;
+  getSheetInset?: () => number;
   selectedFeature: SelectedMapFeature | null;
   selectedCourses: FinalizedCourseFeature[];
   selectedLift: FinalizedLiftFeature | null;
   bottomPaddingRatio: number;
-  animate: boolean;
+  animate: ViewportMotion;
   preserveViewport?: boolean;
   /** 変わるたびに、同じものを選んでいても寄せ直す（投稿一覧で押し直したときなど） */
   fitKey?: string;
@@ -309,17 +330,19 @@ export const useSelectedFeatureViewport = ({
     const bounds = getCoordinateBounds(coordinates);
     if (!bounds) return;
 
-    const fitToFeature = (withAnimation: boolean) => {
+    const fitToFeature = (withAnimation: ViewportMotion) => {
       // 右の詳細パネルにも、地図に重ねた詳細パネルにも潜らせない
       const overlay = getFeatureDetailOverlayPadding(map);
+      const sheetInset = getSheetInset();
       map.fitBounds(bounds, {
         padding: getSafeFitPadding(
           map,
           Math.max(getDetailPanelOverlapRightWidth(map), overlay.right),
-          Math.max(
-            getMapSize(map).y * bottomPaddingRatio,
-            getMapBottomToolbarOverlapHeight(map),
-          ),
+          sheetInset +
+            Math.max(
+              getMapSize(map).y * bottomPaddingRatio,
+              getMapBottomToolbarOverlapHeight(map, sheetInset),
+            ),
           undefined,
           getMapTopControlsOverlapHeight(map),
           overlay.left,
@@ -328,6 +351,7 @@ export const useSelectedFeatureViewport = ({
         bearing: map.getBearing(),
         ...getMoveOptions(withAnimation),
       });
+      holdGesturesDuringEase(map, withAnimation);
     };
 
     // 同じものを選び直したときに動かさないよう、キーで覚えておく
@@ -351,6 +375,7 @@ export const useSelectedFeatureViewport = ({
     preserveViewport,
     fitKey,
     bottomPaddingRatio,
+    getSheetInset,
     isReady,
     map,
     selectedCourses,

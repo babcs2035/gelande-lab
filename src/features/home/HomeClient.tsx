@@ -74,6 +74,7 @@ import type {
 } from "@/features/map/types";
 import { useSimultaneousView } from "@/features/resort-detail/components/SimultaneousToggle";
 import { useWarmShareImage } from "@/features/share/useWarmShareImage";
+import { isSheetSnap, type SheetSnap } from "@/shared/components/BottomSheet";
 import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
 import { LoadingSpinner } from "@/shared/components/LoadingSpinner";
 import { getSkiResortById } from "@/shared/queries/resorts";
@@ -88,18 +89,9 @@ import {
 } from "@/shared/utils/resortPath";
 import type { MapSkiResort, NullableSkiResortDetail } from "@/types/skiResorts";
 import { HomeCompareContext } from "./compareContext";
-import {
-  BOTTOM_SHEET_COLLAPSED_SNAP_POINT,
-  BOTTOM_SHEET_EXPANDED_SNAP_POINT,
-  BOTTOM_SHEET_INITIAL_SNAP_POINT,
-  BOTTOM_SHEET_SEARCH_SNAP_POINT,
-  BOTTOM_SHEET_SNAP_POINTS,
-  getBottomSheetHeightRatio,
-  MOBILE_KEYBOARD_INSET_THRESHOLD,
-} from "./constants";
+import { MOBILE_KEYBOARD_INSET_THRESHOLD } from "./constants";
 import { useCompareResorts } from "./hooks/useCompareResorts";
 import { useHomeGestureGuards } from "./hooks/useHomeGestureGuards";
-import { useMapZoomIntentListener } from "./hooks/useMapZoomIntentListener";
 import { useMobileSearchOverlayEffects } from "./hooks/useMobileSearchOverlayEffects";
 import { useSidePanelLayout } from "./hooks/useSidePanelLayout";
 import { HomeLayout } from "./layout/HomeLayout";
@@ -109,11 +101,7 @@ import type {
   VisualViewportState,
 } from "./types";
 import { idsAfterFavoriteCompareTabChange } from "./utils/compareFavorites";
-import {
-  getSearchResultListScrollElement,
-  isKeyboardInputElement,
-  scheduleRestoreSearchResultListScroll,
-} from "./utils/dom";
+import { isKeyboardInputElement } from "./utils/dom";
 
 const SELECTION_SOURCE: CompareSource = { kind: "selection" };
 const FAVORITES_SOURCE: CompareSource = { kind: "favorites" };
@@ -140,7 +128,7 @@ export function HomeClient({ initialResorts, initialDetail }: Props) {
       hasSearched: false,
       isFilterEditorOpen: false,
       isListSheetOpen: false,
-      listSheetSnapPoint: BOTTOM_SHEET_INITIAL_SNAP_POINT,
+      listSheetSnapPoint: "peek",
     };
     // 一覧は HTML に含まれる値をそのまま使う。圏外では SW が保存した HTML の値になる。
     const returnUrl = new URL(window.location.href);
@@ -250,12 +238,14 @@ function HomeClientContent({
   const [isMobileFilterOverlayOpen, setIsMobileFilterOverlayOpen] = useState(
     session?.isMobileFilterOverlayOpen ?? false,
   );
-  const [isListSheetOpen, setIsListSheetOpen] = useState(
-    session?.isListSheetOpen ?? false,
+  // スマホの下シートの段。地図は画面いっぱいに出したまま、一覧と詳細を重ねる。
+  // 一覧は畳んだ状態から始め、詳細を開いている間も一覧の段はそのまま残す
+  const [listSheetSnap, setListSheetSnap] = useState<SheetSnap>(
+    isSheetSnap(session?.listSheetSnapPoint)
+      ? session.listSheetSnapPoint
+      : "peek",
   );
-  const [listSheetSnapPoint, setListSheetSnapPoint] = useState<
-    number | string | null
-  >(session?.listSheetSnapPoint ?? BOTTOM_SHEET_INITIAL_SNAP_POINT);
+  const [detailSheetSnap, setDetailSheetSnap] = useState<SheetSnap>("half");
   const [searchViewportRequestKey, setSearchViewportRequestKey] = useState(0);
   const [restoreViewRequest, setRestoreViewRequest] =
     useState<MapViewRestoreRequest | null>(null);
@@ -266,11 +256,6 @@ function HomeClientContent({
     });
   const [isMobileSearchKeyboardActive, setIsMobileSearchKeyboardActive] =
     useState(false);
-  const [mobileContentTab, setMobileContentTab] = useState<"info" | "map">(
-    session?.mobileContentTab ?? "map",
-  );
-  // スマホのリストから詳細を開いたか。リストを詳細の裏に隠して残すために使う
-  const [isDetailOpenedFromList, setIsDetailOpenedFromList] = useState(false);
   const [isPending] = useTransition();
   const [discardFilterChangesDialogOpen, setDiscardFilterChangesDialogOpen] =
     useState(false);
@@ -290,7 +275,6 @@ function HomeClientContent({
       : null,
   );
   const hasUserInteractedWithMapInDetailRef = useRef(false);
-  const keyboardReturnSnapPointRef = useRef<number | string | null>(null);
   const isSidePanelLayout = useSidePanelLayout();
 
   useHomeGestureGuards({
@@ -455,12 +439,13 @@ function HomeClientContent({
         : null,
       selectedResortId,
       selectedFeature: selectedFinalizedFeature,
-      mobileContentTab,
+      // 旧「リスト／地図」タブの欄。保存形式を変えないために固定値で残す
+      mobileContentTab: "map",
       filters,
       hasSearched,
       isFilterEditorOpen,
-      isListSheetOpen,
-      listSheetSnapPoint,
+      isListSheetOpen: false,
+      listSheetSnapPoint: listSheetSnap,
     };
     writeStorage(HOME_SESSION_KEY, value);
     // 地図移動は URL 履歴を増やさない。スキー場の切り替えだけ履歴に積み、
@@ -494,12 +479,10 @@ function HomeClientContent({
   }, [
     selectedResortId,
     selectedFinalizedFeature,
-    mobileContentTab,
     filters,
     hasSearched,
     isFilterEditorOpen,
-    isListSheetOpen,
-    listSheetSnapPoint,
+    listSheetSnap,
     isMobileFilterOverlayOpen,
     mobileDraftFilters,
     selectedCompareIds,
@@ -546,13 +529,6 @@ function HomeClientContent({
   // 画面に出ているのは比較が開いていて、詳細を開いていないときだけ
   const isCompareVisible = isCompareOpen && !selectedResortId;
   const isCompareBehindDetail = isCompareOpen && Boolean(selectedResortId);
-  // リストから開いた詳細の間も、リストは破棄せず裏に残す。
-  // 閉じたときに地方・都道府県の開閉とスクロール位置をそのまま出すため
-  const isListBehindDetail =
-    !isSidePanelLayout &&
-    !isCompareOpen &&
-    isDetailOpenedFromList &&
-    Boolean(selectedResortId);
   useWarmShareImage(
     isCompareVisible
       ? activeCompareIds
@@ -603,70 +579,42 @@ function HomeClientContent({
   }, [hasSearched, isFilterEditorOpen]);
 
   useEffect(() => {
-    if (isSidePanelLayout) {
-      setIsListSheetOpen(false);
-      setIsMobileFilterOverlayOpen(false);
-    }
+    if (isSidePanelLayout) setIsMobileFilterOverlayOpen(false);
   }, [isSidePanelLayout]);
-
-  const searchViewportBottomPaddingRatio =
-    !isSidePanelLayout && isListSheetOpen && mobileContentTab === "info"
-      ? getBottomSheetHeightRatio(listSheetSnapPoint)
-      : 0;
 
   // --- イベントハンドラ ---
   const handleFilterChange = (newFilters: Filters) => setFilters(newFilters);
   const handleMapViewChange = useCallback((view: MapViewSnapshot) => {
     latestMapViewRef.current = view;
   }, []);
+  // 詳細・比較を閉じたら、開く前の地図の位置へ戻す。一覧の段とスクロール位置は
+  // 一覧を破棄せず隠しているだけなので、そのまま残る
   const saveReturnViewState = useCallback(() => {
-    returnViewStateRef.current = {
-      mobileContentTab,
-      isListSheetOpen,
-      listSheetSnapPoint,
-      listScrollTop: getSearchResultListScrollElement()?.scrollTop ?? 0,
-      mapView: latestMapViewRef.current,
-    };
-  }, [isListSheetOpen, listSheetSnapPoint, mobileContentTab]);
+    returnViewStateRef.current = { mapView: latestMapViewRef.current };
+  }, []);
   const restoreReturnViewState = useCallback((restoreMap = true) => {
     const returnViewState = returnViewStateRef.current;
     returnViewStateRef.current = null;
-    if (!returnViewState) return;
-
-    setListSheetSnapPoint(returnViewState.listSheetSnapPoint);
-    setIsListSheetOpen(returnViewState.isListSheetOpen);
-    scheduleRestoreSearchResultListScroll(returnViewState.listScrollTop);
-    if (!restoreMap) return;
-
-    const mapView = returnViewState.mapView;
-    if (mapView) {
-      setRestoreViewRequest(prev => ({
-        ...mapView,
-        key: (prev?.key ?? 0) + 1,
-      }));
-    }
+    const mapView = returnViewState?.mapView;
+    if (!restoreMap || !mapView) return;
+    setRestoreViewRequest(prev => ({
+      ...mapView,
+      key: (prev?.key ?? 0) + 1,
+    }));
   }, []);
   const handleSearch = useCallback(() => {
     const returnState = mobileSearchReturnStateRef.current;
     mobileSearchReturnStateRef.current = null;
     if (returnState?.isCompareOpen) setFavoriteCompareIds(null);
-    const nextMobileContentTab = isSidePanelLayout
-      ? "info"
-      : (returnState?.mobileContentTab ?? mobileContentTab);
 
-    setMobileContentTab(nextMobileContentTab);
     setHasSearched(true);
     setIsFilterEditorOpen(false);
     setIsMobileFilterOverlayOpen(false);
-    setIsListSheetOpen(nextMobileContentTab === "info");
-    keyboardReturnSnapPointRef.current = null;
-    setListSheetSnapPoint(
-      nextMobileContentTab === "info"
-        ? BOTTOM_SHEET_SEARCH_SNAP_POINT
-        : BOTTOM_SHEET_INITIAL_SNAP_POINT,
-    );
+    // 検索したら、畳んでいた一覧を中段まで広げて結果を見せる。
+    // 地図はシートの上に見えている範囲へ結果を寄せる
+    setListSheetSnap(current => (current === "peek" ? "half" : current));
     setSearchViewportRequestKey(key => key + 1);
-  }, [isSidePanelLayout, mobileContentTab]);
+  }, []);
   const handleMobileSearch = useCallback(() => {
     if (!hasMobileDraftFilterChanges) return;
 
@@ -692,20 +640,10 @@ function HomeClientContent({
 
     // キーワード以外の条件が残る場合は、その条件で検索結果を出し続ける。
     // 何も条件が残らない場合は、全件表示の重い検索結果ではなく未検索状態へ戻す。
-    if (shouldKeepSearchResults) {
-      setHasSearched(true);
-      setIsFilterEditorOpen(false);
-      setIsListSheetOpen(mobileContentTab === "info");
-      setListSheetSnapPoint(BOTTOM_SHEET_SEARCH_SNAP_POINT);
-      setSearchViewportRequestKey(key => key + 1);
-      return;
-    }
-
-    setHasSearched(false);
+    setHasSearched(shouldKeepSearchResults);
     setIsFilterEditorOpen(false);
-    setIsListSheetOpen(mobileContentTab === "info");
-    setListSheetSnapPoint(BOTTOM_SHEET_INITIAL_SNAP_POINT);
-  }, [filters, mobileContentTab]);
+    if (shouldKeepSearchResults) setSearchViewportRequestKey(key => key + 1);
+  }, [filters]);
   const handleMobileSearchSubmit = useCallback(
     (event: ReactFormEvent<HTMLElement>) => {
       event.preventDefault();
@@ -718,9 +656,9 @@ function HomeClientContent({
     if (isSidePanelLayout) return;
 
     mobileSearchReturnStateRef.current ??= {
-      mobileContentTab,
-      isListSheetOpen,
-      listSheetSnapPoint,
+      mobileContentTab: "map",
+      isListSheetOpen: false,
+      listSheetSnapPoint: listSheetSnap,
       selectedResortId,
       selectedResortData,
       isCompareOpen,
@@ -747,11 +685,9 @@ function HomeClientContent({
     mobileSearchPanelInputRef.current?.focus({ preventScroll: true });
   }, [
     isCompareOpen,
-    isListSheetOpen,
     isSidePanelLayout,
-    listSheetSnapPoint,
+    listSheetSnap,
     filters,
-    mobileContentTab,
     selectedResortData,
     selectedResortId,
   ]);
@@ -761,20 +697,6 @@ function HomeClientContent({
       handleOpenMobileFilterOverlay();
     },
     [handleOpenMobileFilterOverlay],
-  );
-  const handleMobileContentTabChange = useCallback(
-    (tab: "info" | "map") => {
-      setMobileContentTab(tab);
-      if (tab === "map") {
-        setSearchViewportRequestKey(key => key + 1);
-        return;
-      }
-
-      if (!selectedResortId) {
-        setIsListSheetOpen(true);
-      }
-    },
-    [selectedResortId],
   );
   const handleConfirmCloseMobileFilterOverlay = useCallback(() => {
     mobileSearchPanelInputRef.current?.blur();
@@ -788,22 +710,12 @@ function HomeClientContent({
     const returnState = mobileSearchReturnStateRef.current;
     mobileSearchReturnStateRef.current = null;
 
-    if (!returnState) {
-      setMobileContentTab("map");
-      setIsListSheetOpen(false);
-      setListSheetSnapPoint(BOTTOM_SHEET_INITIAL_SNAP_POINT);
-      return;
-    }
+    if (!returnState) return;
 
-    setMobileContentTab(returnState.mobileContentTab);
     urlHistoryModeRef.current = "replace";
     setSelectedResortId(returnState.selectedResortId);
     setSelectedResortData(returnState.selectedResortData);
     setIsCompareOpen(returnState.isCompareOpen);
-    setIsListSheetOpen(
-      returnState.mobileContentTab === "info" && returnState.isListSheetOpen,
-    );
-    setListSheetSnapPoint(returnState.listSheetSnapPoint);
   }, [filters]);
 
   const handleCloseMobileFilterOverlay = useCallback(() => {
@@ -848,76 +760,14 @@ function HomeClientContent({
       setMobileSearchViewport({ keyboardInset: 0 });
     }, 60);
   }, []);
-  const handleFilterKeyboardInputFocus = useCallback(() => {
-    if (isSidePanelLayout) return;
-
-    if (keyboardReturnSnapPointRef.current == null) {
-      keyboardReturnSnapPointRef.current = listSheetSnapPoint;
-    }
-
-    setIsListSheetOpen(true);
-    setListSheetSnapPoint(BOTTOM_SHEET_EXPANDED_SNAP_POINT);
-
-    window.setTimeout(() => {
-      const activeElement = document.activeElement;
-      if (
-        isKeyboardInputElement(activeElement) &&
-        listSheetContentRef.current?.contains(activeElement)
-      ) {
-        activeElement.scrollIntoView({
-          block: "center",
-          inline: "nearest",
-          behavior: "smooth",
-        });
-      }
-    }, 160);
-  }, [isSidePanelLayout, listSheetSnapPoint]);
-  const handleFilterKeyboardInputBlur = useCallback(() => {
-    if (isSidePanelLayout) return;
-
-    window.setTimeout(() => {
-      const activeElement = document.activeElement;
-      if (
-        isKeyboardInputElement(activeElement) &&
-        listSheetContentRef.current?.contains(activeElement)
-      ) {
-        return;
-      }
-
-      const returnSnapPoint = keyboardReturnSnapPointRef.current;
-      keyboardReturnSnapPointRef.current = null;
-      if (returnSnapPoint == null) return;
-
-      setListSheetSnapPoint(returnSnapPoint);
-    }, 80);
-  }, [isSidePanelLayout]);
   const handleUserMapInteraction = useCallback(() => {
     if (selectedResortId) {
       hasUserInteractedWithMapInDetailRef.current = true;
     }
   }, [selectedResortId]);
-  const handleUserMapZoomInteraction = useCallback(() => {
-    handleUserMapInteraction();
-
-    if (isSidePanelLayout) return;
-
-    if (selectedResortId) {
-      return;
-    }
-
-    if (isListSheetOpen || isCompareOpen) {
-      flushSync(() => {
-        setListSheetSnapPoint(BOTTOM_SHEET_COLLAPSED_SNAP_POINT);
-      });
-    }
-  }, [
-    handleUserMapInteraction,
-    isCompareOpen,
-    isListSheetOpen,
-    isSidePanelLayout,
-    selectedResortId,
-  ]);
-  useMapZoomIntentListener(handleUserMapZoomInteraction);
+  // 拡大縮小の終わり。スキー場へ寄せるなどプログラムからの移動でも呼ばれるので、
+  // シートを畳む判断には使わない（指での操作は handleUserMapInteraction に届く）
+  const handleUserMapZoomInteraction = handleUserMapInteraction;
 
   const handleSelectedFinalizedFeatureChange = useCallback(
     (feature: SelectedMapFeature | null) => {
@@ -930,67 +780,24 @@ function HomeClientContent({
   const handleSelectResort = useCallback(
     (id: string) => {
       if (id === selectedResortId) return;
-      setMobileContentTab("info");
       setHoveredResortId(null);
       // 比較から開いた詳細は、閉じると比較へ戻す。比較は閉じずに裏へ残し、
       // 比較を閉じたときの戻り先（比較を開く前の画面）も上書きしない
       if (!isCompareOpen) saveReturnViewState();
-      // 詳細から別のスキー場へ移ったときは、最初に開いた画面の判定を保つ
-      if (!selectedResortId) {
-        setIsDetailOpenedFromList(
-          !isCompareOpen && mobileContentTab === "info" && isListSheetOpen,
-        );
-      }
+      // 詳細は中段から始め、地図の上半分に選んだスキー場を出す。
+      // 詳細から別のスキー場へ移ったときは、いまの段のままにする
+      if (!selectedResortId) setDetailSheetSnap("half");
       hasUserInteractedWithMapInDetailRef.current = false;
       setSelectedFinalizedFeature(null);
       setSelectedElevationProfilePoint(null);
       setSelectedResortId(id);
-      setIsListSheetOpen(false); // モーダルを開くときにボトムシートを閉じる
       setSelectedResortData(null);
     },
-    [
-      isCompareOpen,
-      isListSheetOpen,
-      mobileContentTab,
-      saveReturnViewState,
-      selectedResortId,
-    ],
+    [isCompareOpen, saveReturnViewState, selectedResortId],
   );
 
-  // 詳細・比較を閉じる際，開く前のタブへ戻す。地図タブから開いたなら地図タブ，
-  // リストタブから開いたならリストタブ。戻り状態がない（リロード後に復元した詳細を
-  // 閉じた場合など）ときだけ，検索済みならリスト・未検索なら地図へフォールバックする。
-  // 白抜きを避けるため，タブは必ずどちらかを指定する。
-  const closeMobileContentTab = useCallback(() => {
-    const returnState = returnViewStateRef.current;
-    if (isSidePanelLayout) {
-      setMobileContentTab("info");
-      return;
-    }
-    if (returnState) {
-      setMobileContentTab(returnState.mobileContentTab);
-      return;
-    }
-    setMobileContentTab(hasSearched ? "info" : "map");
-  }, [hasSearched, isSidePanelLayout]);
-
   const handleCloseDetail = () => {
-    if (isCompareOpen) {
-      // 比較から開いた詳細は、裏に残した比較へそのまま戻す（再取得・再描画しない）
-      setSelectedResortId(null);
-      setSelectedResortData(null);
-      setSelectedFinalizedFeature(null);
-      setSelectedElevationProfilePoint(null);
-      setHoveredResortId(null);
-      hasUserInteractedWithMapInDetailRef.current = false;
-      setMobileContentTab("info");
-      if (!isSidePanelLayout) setIsListSheetOpen(true);
-      return;
-    }
-    // 戻り状態の有無で復帰方法が変わるため、閉じる前に確認しておく
-    // （closeMobileContentTab / restoreReturnViewState が参照・破棄する）。
-    const hasReturnViewState = returnViewStateRef.current !== null;
-    closeMobileContentTab();
+    // 自分で地図を動かしていたら、その位置のままにする
     const shouldRestoreMap = !hasUserInteractedWithMapInDetailRef.current;
     setSelectedResortId(null);
     setSelectedResortData(null);
@@ -998,12 +805,9 @@ function HomeClientContent({
     setSelectedElevationProfilePoint(null);
     setHoveredResortId(null);
     hasUserInteractedWithMapInDetailRef.current = false;
-    // 戻り状態がある場合はそれがシートの開閉・スナップを復元するので触らない。
-    // ない場合だけ、検索済みならリストを開いた状態にフォールバックする。
-    if (!hasReturnViewState && !isSidePanelLayout && hasSearched) {
-      setIsListSheetOpen(true);
-      setListSheetSnapPoint(BOTTOM_SHEET_SEARCH_SNAP_POINT);
-    }
+    // 比較から開いた詳細は、裏に残した比較へそのまま戻す（再取得・再描画しない）。
+    // 地図の戻り先は、比較を閉じるときまで取っておく
+    if (isCompareOpen) return;
     window.requestAnimationFrame(() => {
       restoreReturnViewState(shouldRestoreMap);
     });
@@ -1038,13 +842,7 @@ function HomeClientContent({
         setFavoriteCompareIds(ids);
         setCompareSource(SELECTION_SOURCE);
         setIsCompareOpen(true);
-        setMobileContentTab("info");
         setHoveredResortId(null);
-        if (isSidePanelLayout) setIsListSheetOpen(false);
-        else {
-          setListSheetSnapPoint(BOTTOM_SHEET_SEARCH_SNAP_POINT);
-          setIsListSheetOpen(true);
-        }
       },
     };
   });
@@ -1172,7 +970,6 @@ function HomeClientContent({
       setFavoriteCompareIds(source.kind === "selection" ? null : ids);
       setCompareSource(source);
 
-      setMobileContentTab("info");
       setHoveredResortId(null);
       saveReturnViewState();
       setSelectedResortId(null);
@@ -1180,14 +977,8 @@ function HomeClientContent({
       setSelectedFinalizedFeature(null);
       setSelectedElevationProfilePoint(null);
       setIsCompareOpen(true);
-      if (isSidePanelLayout) {
-        setIsListSheetOpen(false);
-      } else {
-        setListSheetSnapPoint(BOTTOM_SHEET_SEARCH_SNAP_POINT);
-        setIsListSheetOpen(true);
-      }
     },
-    [commitCompareRemovals, isSidePanelLayout, saveReturnViewState],
+    [commitCompareRemovals, saveReturnViewState],
   );
 
   const handleMainPointerDownCapture = useCallback(
@@ -1208,7 +999,6 @@ function HomeClientContent({
   const handleCloseCompare = (fromHistory = false) => {
     if (!fromHistory) urlHistoryModeRef.current = "push";
     commitCompareRemovals();
-    closeMobileContentTab();
     setIsCompareOpen(false);
     setFavoriteCompareIds(null);
     setCompareSource(SELECTION_SOURCE);
@@ -1221,39 +1011,16 @@ function HomeClientContent({
     setFavoriteCompareIds(null);
     setCompareSource(SELECTION_SOURCE);
     if (isCompareOpen) {
-      closeMobileContentTab();
       setIsCompareOpen(false);
       restoreReturnViewState();
     }
-  }, [
-    closeMobileContentTab,
-    favoriteCompareIds,
-    isCompareOpen,
-    restoreReturnViewState,
-  ]);
-  const mobileSearchResultSnapPoints = useMemo(
-    () => [...BOTTOM_SHEET_SNAP_POINTS],
-    [],
-  );
-  const mobileCompareSnapPoints = useMemo(
-    () => [...BOTTOM_SHEET_SNAP_POINTS],
-    [],
-  );
-  const mobileListSheetSnapPoints = isCompareOpen
-    ? mobileCompareSnapPoints
-    : mobileSearchResultSnapPoints;
+  }, [favoriteCompareIds, isCompareOpen, restoreReturnViewState]);
   const mobileSearchKeyboardInset =
     isMobileSearchKeyboardActive &&
     mobileSearchViewport.keyboardInset > MOBILE_KEYBOARD_INSET_THRESHOLD
       ? mobileSearchViewport.keyboardInset
       : 0;
   const mobileSearchFilterBottomPadding = `calc(env(safe-area-inset-bottom, 0px) + ${mobileSearchKeyboardInset}px + 1rem)`;
-  // 比較はモバイル専用画面として常に出す（地図タブに切り替える導線を持たない）
-  const shouldRenderMobileListSheet =
-    !isSidePanelLayout &&
-    !selectedResortId &&
-    (isCompareVisible || mobileContentTab === "info");
-
   const homeCompare = {
     source: compareSource,
     ids: activeCompareIds,
@@ -1326,6 +1093,10 @@ function HomeClientContent({
           handleSelectResort(id);
           setSelectedFinalizedFeature(feature);
           setSelectedElevationProfilePoint(null);
+          // 全開のまま移ると選んだコースが地図で見えないので、中段へ下げる
+          setDetailSheetSnap(current =>
+            current === "full" ? "half" : current,
+          );
         }}
       >
         <ResortLabelNameContext.Provider value={resortLabelNames}>
@@ -1358,18 +1129,16 @@ function HomeClientContent({
               isCompareLoading={isCompareLoading}
               isCompareOpen={isCompareVisible}
               isCompareBehindDetail={isCompareBehindDetail}
-              isListBehindDetail={isListBehindDetail}
               onCompareMapResortsNeeded={onCompareMapResortsNeeded}
               isFilterEditorOpen={isFilterEditorOpen}
               isMobileFilterOverlayOpen={isMobileFilterOverlayOpen}
               isPending={isPending || (detailLoading && !selectedResortData)}
               isSidePanelLayout={isSidePanelLayout}
               listSheetContentRef={listSheetContentRef}
-              listSheetSnapPoint={listSheetSnapPoint}
+              listSheetSnap={listSheetSnap}
+              detailSheetSnap={detailSheetSnap}
               mapInteractionMode={mapInteractionMode}
-              mobileContentTab={mobileContentTab}
               mobileFilterOverlayRef={mobileFilterOverlayRef}
-              mobileListSheetSnapPoints={mobileListSheetSnapPoints}
               mobileDraftFilteredResortCount={mobileDraftFilteredResortCount}
               mobileDraftHasChanges={hasMobileDraftFilterChanges}
               mobileDraftFilters={mobileDraftFilters}
@@ -1377,9 +1146,7 @@ function HomeClientContent({
               mobileSearchFilterScrollRef={mobileSearchFilterScrollRef}
               mobileSearchPanelInputRef={mobileSearchPanelInputRef}
               restoreViewRequest={restoreViewRequest}
-              searchViewportBottomPaddingRatio={
-                searchViewportBottomPaddingRatio
-              }
+              searchViewportBottomPaddingRatio={0}
               searchViewportRequestKey={searchViewportRequestKey}
               selectedCompareIdSet={selectedCompareIdSet}
               selectedCompareIds={activeCompareIds}
@@ -1388,14 +1155,11 @@ function HomeClientContent({
               selectedResortData={selectedResortData}
               selectedResortId={selectedResortId}
               selectedResortSummary={selectedResortSummary}
-              shouldRenderMobileListSheet={shouldRenderMobileListSheet}
               onCloseCompare={handleCloseCompare}
               onClearCompare={() => setClearCompareDialogOpen(true)}
               onCloseDetail={handleCloseDetail}
               onCloseMobileFilterOverlay={handleCloseMobileFilterOverlay}
               onFilterChange={handleFilterChange}
-              onFilterKeyboardInputBlur={handleFilterKeyboardInputBlur}
-              onFilterKeyboardInputFocus={handleFilterKeyboardInputFocus}
               onMainPointerDownCapture={handleMainPointerDownCapture}
               onMapViewChange={handleMapViewChange}
               onMobileFilterAreaPointerDown={handleMobileFilterAreaPointerDown}
@@ -1408,7 +1172,6 @@ function HomeClientContent({
               onMobileSearchButtonPointerDown={
                 handleMobileSearchButtonPointerDown
               }
-              onMobileContentTabChange={handleMobileContentTabChange}
               onMobileSearchFilterInputBlur={handleMobileSearchFilterInputBlur}
               onMobileSearchFilterInputFocus={
                 handleMobileSearchFilterInputFocus
@@ -1435,8 +1198,8 @@ function HomeClientContent({
               }
               onSetFilterEditorOpen={setIsFilterEditorOpen}
               onSetHoveredResortId={setHoveredResortId}
-              onSetListSheetOpen={setIsListSheetOpen}
-              onSetListSheetSnapPoint={setListSheetSnapPoint}
+              onListSheetSnapChange={setListSheetSnap}
+              onDetailSheetSnapChange={setDetailSheetSnap}
               onToggleCompare={handleToggleCompare}
               onUserMapInteraction={handleUserMapInteraction}
               onUserMapZoomInteraction={handleUserMapZoomInteraction}

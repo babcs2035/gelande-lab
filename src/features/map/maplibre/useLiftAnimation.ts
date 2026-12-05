@@ -2,6 +2,7 @@
 
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { useEffect, useRef } from "react";
+import { isMapSheetBusy } from "../utils/mapSheetInset";
 import {
   FINALIZED_LAYER,
   type FinalizedStyleState,
@@ -36,11 +37,14 @@ export const useLiftAnimation = ({
   isInteracting,
   prefersReducedMotion,
   styleState,
+  pausesForSheet = false,
 }: {
   map: MapLibreMap | null;
   isReady: boolean;
   isInteracting: boolean;
   prefersReducedMotion: boolean;
+  /** スマホの下シートを重ねる地図か。シートを動かしている間・全開の間は止める */
+  pausesForSheet?: boolean;
   /** 選択中の沈み込みを点滅で打ち消さないために使う */
   styleState: FinalizedStyleState;
 }) => {
@@ -112,6 +116,8 @@ export const useLiftAnimation = ({
 
     const step = (now: number) => {
       raf = window.requestAnimationFrame(step);
+      // スマホの下シートを動かしている間・全開で地図が隠れている間は進めない
+      if (pausesForSheet && isMapSheetBusy()) return;
 
       const frames = getFlowDashFrames(dash.level);
       LIFT_FLOW_LAYERS.forEach((layer, index) => {
@@ -156,5 +162,12 @@ export const useLiftAnimation = ({
       document.removeEventListener("visibilitychange", syncVisibility);
       if (raf !== null) window.cancelAnimationFrame(raf);
     };
-  }, [isInteracting, isReady, map, prefersReducedMotion, styleState]);
+  }, [
+    isInteracting,
+    isReady,
+    map,
+    pausesForSheet,
+    prefersReducedMotion,
+    styleState,
+  ]);
 };

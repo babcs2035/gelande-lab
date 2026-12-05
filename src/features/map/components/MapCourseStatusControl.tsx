@@ -104,12 +104,13 @@ export function MapCourseStatusControl({
               onCheckedChange(!active);
             }}
             className={cn(
-              "pointer-events-auto flex h-9 shrink-0 items-center gap-1 rounded-md bg-white px-2 text-sm font-bold whitespace-nowrap text-slate-700 ring-1 ring-border hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-600 md:h-10 md:gap-1.5 md:px-3 md:text-base",
+              // 地図の上のボタンは、スマホでも h-8（32px）まで
+              "pointer-events-auto flex h-8 shrink-0 items-center gap-1 rounded-md bg-white px-2 text-sm font-bold whitespace-nowrap text-slate-700 ring-1 ring-border hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-600 md:h-10 md:gap-1.5 md:px-3 md:text-base",
               compact &&
-                "h-9 gap-1 px-1.5 text-sm font-semibold md:h-[34px] md:gap-1 md:px-1.5 md:text-sm",
+                "h-8 gap-1 px-1.5 text-sm font-semibold md:h-[34px] md:gap-1 md:px-1.5 md:text-sm",
               placement === "bottom" && "disabled:opacity-50",
               inline &&
-                "h-9 gap-1 px-1 text-sm font-semibold min-[375px]:px-1.5 md:h-8 md:gap-1 md:px-1.5 md:text-sm disabled:opacity-50",
+                "h-8 gap-1 px-1 text-sm font-semibold min-[375px]:px-1.5 md:h-8 md:gap-1 md:px-1.5 md:text-sm disabled:opacity-50",
               bare &&
                 "h-7 border-transparent bg-transparent px-0 shadow-none hover:bg-transparent min-[375px]:px-0 md:h-7 md:px-0",
             )}

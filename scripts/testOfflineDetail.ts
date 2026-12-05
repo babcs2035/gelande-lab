@@ -33,7 +33,9 @@ const browserType =
 const headless = process.env.OFFLINE_TEST_HEADLESS !== "false";
 const browser = await browserType.launch({ headless });
 const base = process.env.OFFLINE_TEST_URL ?? "http://localhost:3001/rusutsu";
-const mapKey = "rusutsu:map:v1:rusutsu-resort:expanded";
+// スマホの詳細は全画面の単一地図（詳細シートの背面）を使う。
+const mapKey = "rusutsu:map:v1:rusutsu-resort";
+const mapCanvas = ".maplibregl-map canvas";
 // 拡大地図の viewport 保存が安定する（moveend の保存が止まる）まで待つ。
 // 固定の sleep では環境差で保存前に読み取り，中間状態と再読み込み後の
 // 状態が一致しなくなる。
@@ -185,7 +187,8 @@ try {
     ),
     page.reload({ waitUntil: "domcontentloaded" }),
   ]);
-  await page.locator('[data-map-presentation="preview"] canvas').waitFor();
+  assert.equal(await page.locator(".maplibregl-map").count(), 1);
+  await page.locator(mapCanvas).first().waitFor();
   assert.ok(
     servedPromisedTiles.size > 0,
     "offline map reload must use at least one cached planned tile",
@@ -208,18 +211,14 @@ try {
   // 天気タブのサイトリンク行はキャッシュ済み詳細データから同期描画される。
   await page.locator(".weather-links").waitFor();
   await page.getByRole("tab", { name: "ゲレンデ", exact: true }).click();
-  await page.getByRole("button", { name: "地図を拡大", exact: true }).click();
-  await page
-    .getByRole("button", { name: "地図を閉じる", exact: true })
-    .waitFor();
-  const canvas = page
-    .locator('[data-map-presentation="expanded"] canvas')
-    .first();
+  // 全画面の地図は常に操作できる。詳細シートに隠れない上部で操作する。
+  const canvas = page.locator(mapCanvas).first();
+  await canvas.waitFor();
   await canvas.focus();
   await page.keyboard.press("Shift+ArrowRight");
-  await page.mouse.move(180, 330);
+  await page.mouse.move(180, 150);
   await page.mouse.down();
-  await page.mouse.move(215, 375, { steps: 8 });
+  await page.mouse.move(215, 195, { steps: 8 });
   await page.mouse.up();
   await waitExpandedStateStable(page, mapKey);
   const before = await page.evaluate(key => {
@@ -229,9 +228,7 @@ try {
   }, mapKey);
   console.log("expanded before", before);
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page
-    .getByRole("button", { name: "地図を閉じる", exact: true })
-    .waitFor();
+  await page.locator(mapCanvas).first().waitFor();
   await waitExpandedStateStable(page, mapKey);
   const after = await page.evaluate(key => {
     const value = sessionStorage.getItem(key);
@@ -249,7 +246,6 @@ try {
   assert.ok(Math.abs(after.viewport.zoom - before.viewport.zoom) < 1e-8);
   assert.ok(Math.abs(after.viewport.bearing - before.viewport.bearing) < 1e-8);
   assert.deepEqual(failedPromisedTiles, []);
-  await page.getByRole("button", { name: "地図を閉じる", exact: true }).click();
   await page.getByRole("tab", { name: "料金", exact: true }).click();
   await page
     .getByRole("heading", { name: /^(公式リフト料金表|リフト券)$/ })
@@ -267,7 +263,7 @@ try {
   });
   assert.deepEqual(errors, []);
   console.log(
-    "offline reload, unopened tabs, first expansion, expanded reload, reconnect OK",
+    "offline reload, unopened tabs, first map interaction, map reload, reconnect OK",
   );
   await context.setOffline(true);
   await page.getByRole("tab", { name: "ゲレンデ", exact: true }).click();
@@ -291,9 +287,8 @@ try {
     if (!home) throw new Error("Home state is missing");
     return (JSON.parse(home) as SessionHomeState).selectedFeature;
   });
-  await page.getByRole("button", { name: "地図を拡大", exact: true }).click();
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.locator('[data-map-presentation="expanded"]').waitFor();
+  await page.locator(mapCanvas).first().waitFor();
   assert.deepEqual(
     await page.evaluate(() => {
       const home = sessionStorage.getItem("rusutsu:home:v1");
@@ -302,14 +297,9 @@ try {
     }),
     selection,
   );
-  assert.equal(
-    await page.evaluate(() =>
-      sessionStorage.getItem("rusutsu:expanded:v1:rusutsu-resort"),
-    ),
-    "true",
-  );
+  assert.equal(await page.locator(".maplibregl-map").count(), 1);
   assert.deepEqual(errors, []);
-  console.log("selected course and expanded map restored offline OK");
+  console.log("selected course and full-screen map restored offline OK");
 } finally {
   await browser.close();
 }

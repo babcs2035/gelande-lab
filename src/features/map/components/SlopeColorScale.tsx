@@ -18,7 +18,15 @@ const background = `linear-gradient(90deg, ${SLOPE_COLOR_STOPS.map(
 ).join(", ")})`;
 
 /** 地図と同じ色補間を使い、タップ・ドラッグ・キーボードで角度を読める凡例。 */
-export function SlopeColorScale() {
+export function SlopeColorScale({
+  compact = false,
+}: {
+  /**
+   * 数値の下の余白（なぞったときの読み値の分）を取らない。
+   * 狭い帯でほかのボタンと高さの中心を揃えるときに使う
+   */
+  compact?: boolean;
+} = {}) {
   const [slope, setSlope] = useState<number | null>(null);
   const readPointer = (event: PointerEvent<HTMLInputElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -35,7 +43,10 @@ export function SlopeColorScale() {
 
   return (
     <div
-      className="@container/slope-scale relative h-10 w-full min-w-[90px] rounded-sm focus-within:outline-2 focus-within:outline-blue-600/50"
+      className={cn(
+        "@container/slope-scale relative w-full min-w-[90px] rounded-sm focus-within:outline-2 focus-within:outline-blue-600/50",
+        compact ? "h-8" : "h-10",
+      )}
       data-slope-color-scale="true"
     >
       <div

@@ -48,6 +48,21 @@ const DIFFICULTY_KEYS = [
   "advanced",
 ] as const;
 
+/**
+ * 狭い帯（スマホ）の難易度の凡例。5色すべてに名前を付けると 320px 幅で重なるので、
+ * 両端と真ん中だけに名前を出す。間の色（初中級・中上級）は並びで分かる
+ */
+const COMPACT_DIFFICULTY_LABEL: Record<
+  (typeof DIFFICULTY_KEYS)[number],
+  string
+> = {
+  beginner: "初級",
+  beginnerIntermediate: "",
+  intermediate: "中級",
+  intermediateAdvanced: "",
+  advanced: "上級",
+};
+
 const MODE_OPTIONS = [
   { value: "difficulty", label: "難易度" },
   { value: "slope", label: "斜度" },
@@ -96,7 +111,12 @@ export const FinalizedMapToolbar = ({
    * "floating" は地図に浮かせるカード、"bar" は白い帯に並べる中身だけ、
    * "row" はタブ行の右側など高さ 1 行分に横一列で収める形
    */
-  presentation?: "floating" | "bar" | "row";
+  /**
+   * compact は、スマホで下シートを重ねる地図用の帯。地図が狭いので、
+   * 色の凡例・色分けの切り替え・設定を1段に、リフトの線の見方と説明（ⓘ）を
+   * 細い1行にまとめ、背景の切り替えは設定に任せる
+   */
+  presentation?: "floating" | "bar" | "row" | "compact";
   showOpenOnly?: boolean;
   communityFilters?: (settings: React.ReactNode) => React.ReactNode;
   /**
@@ -195,11 +215,14 @@ export const FinalizedMapToolbar = ({
           }
         >
           <span title={COURSE_DIFFICULTY_META[key].label}>
-            {key === "beginnerIntermediate"
-              ? "初中級"
-              : key === "intermediateAdvanced"
-                ? "中上級"
-                : COURSE_DIFFICULTY_META[key].label}
+            {presentation === "compact"
+              ? // 狭い帯では「級」を省いて5つを1行に収める
+                COMPACT_DIFFICULTY_LABEL[key]
+              : key === "beginnerIntermediate"
+                ? "初中級"
+                : key === "intermediateAdvanced"
+                  ? "中上級"
+                  : COURSE_DIFFICULTY_META[key].label}
           </span>
         </LegendItem>
       ))}
@@ -212,10 +235,69 @@ export const FinalizedMapToolbar = ({
         onChange={onMapDisplaySettingsChange}
       />
     ) : mode === "slope" ? (
-      <SlopeColorScale />
+      <SlopeColorScale compact={presentation === "compact"} />
     ) : (
       difficultyLegend
     );
+  if (presentation === "compact")
+    return (
+      <Card className="w-full gap-0 overflow-hidden p-0">
+        <CardContent className="p-0">
+          <div
+            className={cn(
+              "flex w-full items-center gap-1.5 px-2 py-1",
+              className,
+            )}
+            data-map-legends="true"
+          >
+            {/* 中身（斜度の目盛り・難易度の色・営業状況のチェック）で高さが違うので、
+                枠の高さを固定する。「営業中のみ」や色分けを切り替えても帯が上下しない */}
+            <div className="flex h-8 min-w-0 flex-1 items-center">
+              {hasCourses && courseLegend}
+            </div>
+            {hasCourses && (
+              <SegmentedControl
+                options={MODE_OPTIONS}
+                value={mode}
+                onChange={onModeChange}
+                itemClassName={ROW_ITEM_CLASS}
+                ariaLabel={option =>
+                  `コースの色分けを${option.label}に切り替え`
+                }
+              />
+            )}
+            <MapSettingsDialog
+              scope="resort"
+              settings={mapDisplaySettings}
+              variant={mapTileVariant}
+              onBackgroundChange={changeBackground}
+              courseControls={courseControls}
+              triggerClassName="h-7"
+            />
+            {/* 説明（ⓘ）は、リフトの線の見方の行があればそちらの右端に置く */}
+            {!hasLifts && <MapLineLegendDialog />}
+          </div>
+          {hasLifts && (
+            // リフトの線の見方は気づかれにくいので、説明（ⓘ）の中だけにせず、
+            // 細い1行で常に出しておく。
+            // 320px 幅でも右端の説明（ⓘ）まで収まるよう、狭い画面では間隔と線の見本を詰める
+            <div className="flex items-center gap-x-1.5 border-t border-gray-100 py-0.5 pr-1 pl-2 text-xs leading-none font-medium text-gray-700 min-[360px]:gap-x-2.5">
+              <span className="shrink-0 text-gray-500">リフト</span>
+              {LIFT_STATUS_LEGEND.map(item => (
+                <span key={item.label} className="flex items-center gap-1">
+                  <span className="flex w-4 min-[360px]:w-5">
+                    <LiftFlowSample {...item} />
+                  </span>
+                  <span className="whitespace-nowrap">{item.label}</span>
+                </span>
+              ))}
+              <MapLineLegendDialog triggerClassName="ml-auto size-6" />
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    );
+
   // 1 行に収める形。凡例は幅を固定して細くし、リフトの凡例は説明ダイアログに任せる。
   // @container を付けると inline-size の封じ込めで幅 0 になるので付けない
   // 1 行に収める形。ボタンはタブの文字に合わせて低く小さくし、

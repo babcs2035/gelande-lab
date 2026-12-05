@@ -19,11 +19,17 @@ import {
   createConnectedCourseElevationProfile,
   createLiftElevationProfile,
 } from "@/features/resort-detail/utils/detailMetrics";
+import { cn } from "@/lib/utils";
 import { usePersistentMapSettings } from "./hooks/usePersistentMapSettings";
 import {
   hasCourseOperatingData,
   type MapDisplaySettings,
 } from "./utils/mapDisplaySettings";
+import {
+  getMapSheetInset,
+  getMapSheetLift,
+  subscribeMapSheetInset,
+} from "./utils/mapSheetInset";
 import "maplibre-gl/dist/maplibre-gl.css";
 import {
   CommunityMapControls,
@@ -98,7 +104,7 @@ import {
   useSelectedFeatureViewport,
 } from "./maplibre/useMapViewport";
 import { useResortMarkers } from "./maplibre/useResortMarkers";
-import { getCoordinateBounds } from "./maplibre/viewport";
+import { getCoordinateBounds, type ViewportMotion } from "./maplibre/viewport";
 import { useMapSession } from "./session/MapSessionProvider";
 import {
   mapSessionKey,
@@ -152,6 +158,9 @@ export const MapLibreResortMap = memo(function MapLibreResortMap(
   );
 });
 
+/** スキー場を開いた地図で、保存済みの位置として使う最小のズーム */
+const MIN_RESTORED_DETAIL_ZOOM = 9;
+
 function MapLibreResortMapContent({
   onMapReady,
   onCommunityPointPick,
@@ -184,6 +193,7 @@ function MapLibreResortMapContent({
   showMapToolbar = true,
   showMapOpenOnlyControl = showMapToolbar,
   showLocationControl = true,
+  followsBottomSheet = false,
   mapTopControls,
   linkedAreaControl,
   mapStatusFilterShared = false,
@@ -300,13 +310,24 @@ function MapLibreResortMapContent({
   );
   // プレビュー地図（拡大していない小さい地図）は常に同じ見え方（北が上・
   // スキー場全体が入る大きさ）にしたいので、保存された表示位置は読まない。
-  const [savedMap] = useState(() =>
-    sessionEnabled &&
-    interactionMode !== "compare" &&
-    mapPresentation !== "preview"
-      ? readStorage(storageKey, mapSessionSchema)
-      : null,
-  );
+  const [savedMap] = useState(() => {
+    const saved =
+      sessionEnabled &&
+      interactionMode !== "compare" &&
+      mapPresentation !== "preview"
+        ? readStorage(storageKey, mapSessionSchema)
+        : null;
+    // スキー場を開いているのに全国が見えるほど引いた位置は、寄せる前に保存された
+    // ものなので使わない（使うと、コースが見えない全国表示のまま復元される）
+    return interactionMode === "detail" &&
+      saved?.viewport &&
+      saved.viewport.zoom < MIN_RESTORED_DETAIL_ZOOM
+      ? null
+      : saved;
+  });
+  // この地図の位置を、いまの保存先（スキー場ごと）に保存してよいか。
+  // スキー場を選んだ直後は、コースが届いて寄せ終わるまで保存しない
+  const canSaveViewportRef = useRef(true);
   const initialSelectionKey = useRef(
     JSON.stringify(controlledSelectedFinalizedFeature ?? null),
   );
@@ -350,8 +371,33 @@ function MapLibreResortMapContent({
       ? true
       : window.matchMedia(MOBILE_MAP_MEDIA_QUERY).matches,
   );
-  // モバイルと埋め込みの地図は寄せる動きを見せない。開いた時点で目的の範囲を出す
-  const animateViewport = !isMobile && !embedded;
+  // スマホの全画面の地図は、下シートの上端にボタン類を合わせ、シートを避けて寄せる
+  const followsSheet = followsBottomSheet && isMobile;
+  const getSheetInset = useCallback(
+    () => (followsSheet ? getMapSheetInset() : 0),
+    [followsSheet],
+  );
+  const controlsRef = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const controls = controlsRef.current;
+    if (!controls) return;
+    if (!followsSheet) {
+      controls.style.removeProperty("--map-sheet-lift");
+      controls.style.removeProperty("--map-sheet-lift-duration");
+      return;
+    }
+    // 指で動かしている間は毎フレーム呼ばれる。ボタン類の枠だけに書き、
+    // 地図の中の名前ラベルなどへは伝えない
+    const apply = (lift: number, animate: boolean) => {
+      controls.style.setProperty("--map-sheet-lift", `${lift}px`);
+      controls.style.setProperty(
+        "--map-sheet-lift-duration",
+        animate ? "300ms" : "0s",
+      );
+    };
+    apply(getMapSheetLift(), false);
+    return subscribeMapSheetInset(apply);
+  }, [followsSheet]);
   const [isCoarsePointer, setIsCoarsePointer] = useState(() =>
     typeof window === "undefined"
       ? true
@@ -373,6 +419,14 @@ function MapLibreResortMapContent({
     [communityEntries, communityLayer.entries, communityLayer.kinds],
   );
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+  // スキー場やコースへ寄せるときの動かし方。PC は引いてから寄る。スマホは目的地へ
+  // まっすぐ短く寄る（途中の広い範囲のタイルを読まないので軽い）。
+  // 埋め込みの地図と、動きを減らす設定のスマホでは、動かさずに切り替える
+  const viewportMotion: ViewportMotion = embedded
+    ? false
+    : isMobile
+      ? !prefersReducedMotion && "ease"
+      : true;
   const [isInteracting, setIsInteracting] = useState(false);
   // 地図の表示設定（営業中のみ・表示項目・色分け）は全地図で 1 つの保存値を使い、
   // スキー場を切り替えてもリロードしても同じ好みになる。背景（タイル種別・白黒）
@@ -573,6 +627,13 @@ function MapLibreResortMapContent({
     )
       return;
     const save = () => {
+      // 寄せている途中・寄せる前の位置は保存しない。保存すると、その瞬間に
+      // 再読み込みされたとき、全国表示がそのスキー場の位置として復元される
+      if (!canSaveViewportRef.current || map.isMoving()) return;
+      write();
+    };
+    const write = () => {
+      if (!canSaveViewportRef.current) return;
       const center = map.getCenter().wrap();
       // 表示設定はグローバルな localStorage が担当するため、セッションには
       // viewport（地図の位置）だけ保存する。
@@ -586,11 +647,11 @@ function MapLibreResortMapContent({
       });
     };
     save();
-    map.on("moveend", save);
+    map.on("moveend", write);
     document.addEventListener("visibilitychange", save);
     window.addEventListener("pagehide", save);
     return () => {
-      map.off("moveend", save);
+      map.off("moveend", write);
       document.removeEventListener("visibilitychange", save);
       window.removeEventListener("pagehide", save);
     };
@@ -644,6 +705,7 @@ function MapLibreResortMapContent({
     finalizedMapData,
     interactionMode,
     selectedFinalizedFeature: displayedFinalizedFeature,
+    buildLineCollections: false,
   });
   useEffect(() => {
     if (
@@ -820,16 +882,25 @@ function MapLibreResortMapContent({
     };
     const handleDragStart = () => onUserMapInteraction?.();
     const handleZoomEnd = () => onUserMapZoomInteraction?.();
+    // ピンチ・ダブルタップ・ホイールでの拡大縮小と回転。プログラムからの移動
+    // （スキー場へ寄せるなど）には originalEvent が無いので、指の操作だけを拾う
+    const handleUserGestureStart = (event: { originalEvent?: unknown }) => {
+      if (event.originalEvent) onUserMapInteraction?.();
+    };
 
     handleMoveEnd();
     map.on("movestart", handleMoveStart);
     map.on("moveend", handleMoveEnd);
     map.on("dragstart", handleDragStart);
+    map.on("zoomstart", handleUserGestureStart);
+    map.on("rotatestart", handleUserGestureStart);
     map.on("zoomend", handleZoomEnd);
     return () => {
       map.off("movestart", handleMoveStart);
       map.off("moveend", handleMoveEnd);
       map.off("dragstart", handleDragStart);
+      map.off("zoomstart", handleUserGestureStart);
+      map.off("rotatestart", handleUserGestureStart);
       map.off("zoomend", handleZoomEnd);
     };
   }, [
@@ -1281,6 +1352,7 @@ function MapLibreResortMapContent({
     isInteracting,
     prefersReducedMotion,
     styleState,
+    pausesForSheet: followsSheet,
   });
 
   const elevationProfilePoints = useMemo(
@@ -1307,6 +1379,7 @@ function MapLibreResortMapContent({
       ]),
     [allFinalizedCourses, allFinalizedLifts],
   );
+  canSaveViewportRef.current = !isDetailMap || finalizedBounds !== null;
 
   useResortViewport({
     map,
@@ -1320,11 +1393,11 @@ function MapLibreResortMapContent({
     detailViewportMode,
     selectedViewportBottomPaddingRatio,
     labelShowZoom,
-    // モバイルは動かす様子を見せない。開いた時点でスキー場が出ている方が速い
-    animate: animateViewport,
+    animate: viewportMotion,
     skipCompareRecenterRef,
     viewportResetKey: detailViewportResetKey,
     preserveViewport,
+    getSheetInset,
   });
   useSearchViewport({
     map,
@@ -1335,13 +1408,14 @@ function MapLibreResortMapContent({
     searchViewportRequestKey,
     searchViewportBottomPaddingRatio,
     labelShowZoom,
-    animate: animateViewport,
+    animate: viewportMotion,
+    getSheetInset,
   });
   useRestoreViewport({
     map,
     isReady,
     restoreViewRequest,
-    animate: animateViewport,
+    animate: viewportMotion,
   });
   // コース・リフトがない投稿（場所だけのコブ・パーク）や、投稿のコースが今の地図データに
   // ないときは、投稿の場所へ寄せる。選択中のものがあるときは動かさない。
@@ -1364,10 +1438,12 @@ function MapLibreResortMapContent({
     map.easeTo({
       center: point,
       zoom: Math.max(map.getZoom(), 15),
-      duration: animateViewport ? 500 : 0,
+      offset: [0, -getSheetInset() / 2],
+      duration: viewportMotion ? 500 : 0,
     });
   }, [
-    animateViewport,
+    viewportMotion,
+    getSheetInset,
     communityHighlight,
     highlightFeatureFound,
     isReady,
@@ -1385,7 +1461,8 @@ function MapLibreResortMapContent({
     preserveViewport: preserveViewport && !isMobile && !communityHighlight,
     fitKey: communityHighlight ? String(communityHighlight.seq) : "",
     bottomPaddingRatio: selectedViewportBottomPaddingRatio,
-    animate: animateViewport,
+    animate: viewportMotion,
+    getSheetInset,
   });
 
   const showCommunityControls =
@@ -1422,6 +1499,43 @@ function MapLibreResortMapContent({
     if (map && isReady) onMapReady?.(map);
   }, [map, isReady, onMapReady]);
 
+  // 凡例のカード（スマホは色の凡例の1段と、リフトの線の見方の細い1行）
+  const finalizedToolbar = (
+    <FinalizedMapToolbar
+      presentation={followsSheet ? "compact" : undefined}
+      showOpenOnly={showOpenOnly && hasCourseOperatingData(finalizedMapData)}
+      communityFilters={
+        showCommunityControls && showCommunityPosts
+          ? settings => (
+              <CommunityMapFilters
+                period={communityLayer.period}
+                onPeriodChange={communityLayer.setPeriod}
+                kinds={communityLayer.kinds}
+                onKindsChange={communityLayer.setKinds}
+                count={communityPosts.length}
+                periodCount={communityLayer.entries.length}
+                loading={communityLayer.loading}
+                error={communityLayer.error}
+                onRetry={communityLayer.retry}
+                latestObservedOn={
+                  communityLayer.summary?.latestObservedOn ?? null
+                }
+                settings={settings}
+              />
+            )
+          : undefined
+      }
+      mode={courseColorMode}
+      onModeChange={setCourseColorMode}
+      hasCourses={hasFinalizedCourses}
+      hasLifts={hasFinalizedLifts}
+      mapDisplaySettings={mapDisplaySettings}
+      onMapDisplaySettingsChange={setMapDisplaySettings}
+      onShowOpenOnlyChange={setShowOpenOnly}
+      mapTileVariant={mapTileVariant}
+      onMapTileVariantChange={setMapTileVariant}
+    />
+  );
   return (
     <div
       ref={surfaceRef}
@@ -1432,294 +1546,284 @@ function MapLibreResortMapContent({
       className="relative z-0 h-full w-full"
     >
       <div ref={containerRef} className="h-full w-full" />
-      {isReady &&
-        !embedded &&
-        showLocationControl &&
-        interactionMode !== "compare" && (
-          <MapLocationControl
+      {/* 地図に重ねる操作。箱を作らない枠（contents）にまとめ、下シートの高さを
+          この枠だけに伝える。位置の基準は外側の枠のまま */}
+      <div ref={controlsRef} className="contents">
+        {isReady &&
+          !embedded &&
+          showLocationControl &&
+          interactionMode !== "compare" && (
+            <MapLocationControl
+              map={map}
+              interactive={!isPreviewMap}
+              expanded={mapPresentation === "expanded"}
+              rightOffset={locationRightOverlap}
+              getSheetInset={getSheetInset}
+            />
+          )}
+        {failed && (
+          <div
+            role="status"
+            className="absolute inset-0 z-[800] flex items-center justify-center bg-white/70"
+          >
+            <button
+              type="button"
+              onClick={retry}
+              className="rounded-md border bg-white px-5 py-3 shadow"
+            >
+              地図を再表示
+            </button>
+          </div>
+        )}
+        {shouldShowCompareActions && openActionPopupResort && (
+          <MapLibreResortActionPopup
+            key={openActionPopupResort.id}
             map={map}
-            interactive={!isPreviewMap}
-            expanded={mapPresentation === "expanded"}
-            rightOffset={locationRightOverlap}
+            resort={openActionPopupResort}
+            isCompareSelected={
+              selectedCompareIdSet?.has(openActionPopupResort.id) ?? false
+            }
+            onClose={() => setOpenActionPopupResortId(null)}
+            onSelectResort={onSelectResort}
+            onToggleCompare={
+              onToggleCompare
+                ? (id, selected) => {
+                    skipCompareRecenterRef.current = true;
+                    onToggleCompare(id, selected);
+                  }
+                : undefined
+            }
           />
         )}
-      {failed && (
-        <div
-          role="status"
-          className="absolute inset-0 z-[800] flex items-center justify-center bg-white/70"
-        >
-          <button
-            type="button"
-            onClick={retry}
-            className="rounded-md border bg-white px-5 py-3 shadow"
-          >
-            地図を再表示
-          </button>
-        </div>
-      )}
-      {shouldShowCompareActions && openActionPopupResort && (
-        <MapLibreResortActionPopup
-          key={openActionPopupResort.id}
-          map={map}
-          resort={openActionPopupResort}
-          isCompareSelected={
-            selectedCompareIdSet?.has(openActionPopupResort.id) ?? false
-          }
-          onClose={() => setOpenActionPopupResortId(null)}
-          onSelectResort={onSelectResort}
-          onToggleCompare={
-            onToggleCompare
-              ? (id, selected) => {
-                  skipCompareRecenterRef.current = true;
-                  onToggleCompare(id, selected);
+        {!isPreviewMap && (
+          <MapLibreControls
+            map={map}
+            initialZoom={initialZoom}
+            mapTileVariant={mapTileVariant}
+            onMapTileVariantChange={setMapTileVariant}
+            // 表示設定を外に出しているとき（比較のゲレンデ一覧）は、
+            // 同じ切替を地図の中にも出さない
+            showTileVariantControl={
+              !hasFinalizedFeatures && !hasControlledStyleState
+            }
+            showHomeButton={!isDetailMap}
+            canRotate={canRotate}
+            compact={embedded || compactControls}
+            followsSheet={followsSheet}
+            getSheetInset={getSheetInset}
+            onUserMapInteraction={onUserMapInteraction}
+            onUserMapZoomInteraction={onUserMapZoomInteraction}
+            // 縮尺・出典は +/- の下部へ（スキー場選択の有無で位置が変わらないようにする）。
+            // ツールバーが無い小さな地図（compact・embedded）は既存の右下配置のまま。
+            // スマホは +/- が出ないため、選択中は操作行・非選択中は右下に出す
+            scaleAttribution={
+              (showBottomToolbar || (!compactControls && !embedded)) &&
+              !isMobile ? (
+                <>
+                  {/* 左カラムなので縮尺バーは左揃え（短いバーでも左に余白が出ない） */}
+                  <MapScaleSlot map={isReady ? map : null} align="start" />
+                  <MapAttributionSlot map={isReady ? map : null} />
+                </>
+              ) : undefined
+            }
+            // 一覧の地図の右下に出す設定ボタン。標準/航空写真と白黒/カラーの切替が
+            // 選択中と同じ場所（右下）からできるようにする
+            settingsControl={
+              <MapSettingsDialog
+                scope="overview"
+                settings={mapDisplaySettings}
+                variant={mapTileVariant}
+                onBackgroundChange={changeOverviewBackground}
+              />
+            }
+          />
+        )}
+        {hasBottomToolbar || showBottomPreviewStatus
+          ? mapTopControls && (
+              <div
+                {...{ [MAP_TOP_CONTROLS_ATTRIBUTE]: "true" }}
+                className="pointer-events-none absolute top-2 left-2 z-[760]"
+              >
+                <div className="pointer-events-auto">{mapTopControls}</div>
+              </div>
+            )
+          : (hasFinalizedCourses || mapTopControls) &&
+            showMapOpenOnlyControl &&
+            !embedded && (
+              <MapCourseStatusControl
+                enabled={hasCourseOperatingData(finalizedMapData)}
+                checked={showOpenOnly}
+                settings={mapDisplaySettings}
+                onCheckedChange={setShowOpenOnly}
+                onSettingsChange={setMapDisplaySettings}
+                shared={mapStatusFilterShared}
+                leading={mapTopControls}
+                stacked={linkedAreaControl}
+                compact={isPreviewMap}
+                className={
+                  isDetailMap && mapPresentation === "default"
+                    ? "top-3 left-16"
+                    : mapPresentation === "expanded"
+                      ? "top-[calc(env(safe-area-inset-top,0px)+0.75rem)]"
+                      : undefined
                 }
-              : undefined
-          }
-        />
-      )}
-      {!isPreviewMap && (
-        <MapLibreControls
-          map={map}
-          initialZoom={initialZoom}
-          mapTileVariant={mapTileVariant}
-          onMapTileVariantChange={setMapTileVariant}
-          // 表示設定を外に出しているとき（比較のゲレンデ一覧）は、
-          // 同じ切替を地図の中にも出さない
-          showTileVariantControl={
-            !hasFinalizedFeatures && !hasControlledStyleState
-          }
-          showHomeButton={!isDetailMap}
-          canRotate={canRotate}
-          compact={embedded || compactControls}
-          onUserMapInteraction={onUserMapInteraction}
-          onUserMapZoomInteraction={onUserMapZoomInteraction}
-          // 縮尺・出典は +/- の下部へ（スキー場選択の有無で位置が変わらないようにする）。
-          // ツールバーが無い小さな地図（compact・embedded）は既存の右下配置のまま。
-          // スマホは +/- が出ないため、選択中は操作行・非選択中は右下に出す
-          scaleAttribution={
-            (showBottomToolbar || (!compactControls && !embedded)) &&
-            !isMobile ? (
-              <>
-                {/* 左カラムなので縮尺バーは左揃え（短いバーでも左に余白が出ない） */}
-                <MapScaleSlot map={isReady ? map : null} align="start" />
-                <MapAttributionSlot map={isReady ? map : null} />
-              </>
-            ) : undefined
-          }
-          // 一覧の地図の右下に出す設定ボタン。標準/航空写真と白黒/カラーの切替が
-          // 選択中と同じ場所（右下）からできるようにする
-          settingsControl={
-            <MapSettingsDialog
-              scope="overview"
-              settings={mapDisplaySettings}
-              variant={mapTileVariant}
-              onBackgroundChange={changeOverviewBackground}
-            />
-          }
-        />
-      )}
-      {hasBottomToolbar || showBottomPreviewStatus
-        ? mapTopControls && (
-            <div
-              {...{ [MAP_TOP_CONTROLS_ATTRIBUTE]: "true" }}
-              className="pointer-events-none absolute top-2 left-2 z-[760]"
-            >
-              <div className="pointer-events-auto">{mapTopControls}</div>
-            </div>
-          )
-        : (hasFinalizedCourses || mapTopControls) &&
-          showMapOpenOnlyControl &&
+              />
+            )}
+        {compactControls && !showBottomToolbar && !showBottomPreviewStatus && (
+          // 比較のゲレンデ一覧（下の操作行が無い地図）でも、詳細と同じ縮尺を
+          // 右下の出典の上に出し、スキー場の大きさを見比べられるようにする
+          <div className="pointer-events-none absolute right-1.5 bottom-6 z-[760]">
+            <MapScaleSlot map={isReady ? map : null} />
+          </div>
+        )}
+        {isMobile &&
+          !isPreviewMap &&
+          !showBottomToolbar &&
+          !showBottomPreviewStatus &&
+          !compactControls &&
           !embedded && (
+            // 非選択のスマホ地図には操作行が無いので、選択中と同じ右下に
+            // 縮尺・出典を出す。設定ボタン（h-6=24px）の上 4px に置く。
+            // 下シートを重ねる地図では、シートの上端のすぐ上まで下げる
+            <div
+              className={cn(
+                "map-sheet-lift pointer-events-none absolute right-2 z-[750] flex flex-col items-end gap-0.5",
+                followsSheet
+                  ? "bottom-[calc(env(safe-area-inset-bottom,0px)+2.25rem)]"
+                  : "bottom-[calc(env(safe-area-inset-bottom,0px)+5.75rem)]",
+              )}
+            >
+              <MapScaleSlot map={isReady ? map : null} />
+              <MapAttributionSlot map={isReady ? map : null} />
+            </div>
+          )}
+        {showBottomPreviewStatus && (
+          // 拡大地図の下部パネルと同じ「営業中のみ・投稿・＋投稿」と出典の行。
+          // 狭い幅では出典だけを1段上の右端へ逃がし、ボタンに重ねない。
+          <div
+            {...{ [MAP_BOTTOM_TOOLBAR_ATTRIBUTE]: "true" }}
+            className="pointer-events-none absolute inset-x-2 bottom-2 z-[760] flex flex-wrap-reverse items-start justify-between gap-1"
+          >
             <MapCourseStatusControl
+              placement="bottom"
+              compact
+              className="static"
               enabled={hasCourseOperatingData(finalizedMapData)}
               checked={showOpenOnly}
               settings={mapDisplaySettings}
               onCheckedChange={setShowOpenOnly}
               onSettingsChange={setMapDisplaySettings}
-              shared={mapStatusFilterShared}
-              leading={mapTopControls}
               stacked={linkedAreaControl}
-              compact={isPreviewMap}
-              className={
-                isDetailMap && mapPresentation === "default"
-                  ? "top-3 left-16"
-                  : mapPresentation === "expanded"
-                    ? "top-[calc(env(safe-area-inset-top,0px)+0.75rem)]"
-                    : undefined
+              trailing={
+                selectedResortId &&
+                !hasFixedCommunityEntries &&
+                interactionMode !== "compare" ? (
+                  <CommunityMapControls
+                    resortId={selectedResortId}
+                    enabled={showCommunityPosts}
+                    onEnabledChange={communityLayer.setEnabled}
+                    available={communityLayer.available}
+                    error={communityLayer.summaryError}
+                    onRetry={communityLayer.retry}
+                  />
+                ) : undefined
               }
+            />
+            <div className="pointer-events-auto ml-auto flex flex-col items-end gap-0.5">
+              <MapScaleSlot map={isReady ? map : null} />
+              <MapAttributionSlot map={isReady ? map : null} />
+            </div>
+          </div>
+        )}
+        {isReady &&
+          map &&
+          selectedResortId &&
+          !embedded &&
+          (!isPreviewMap || showBottomPreviewStatus) &&
+          interactionMode !== "compare" && (
+            <CommunityMapOverlay
+              map={map}
+              resortId={selectedResortId}
+              enabled={showCommunityPosts}
+              posts={communityPosts}
+              mapData={finalizedMapData}
+              filterKey={
+                hasFixedCommunityEntries
+                  ? "fixed"
+                  : `${communityLayer.period}:${communityLayer.kinds.join(",")}`
+              }
+              highlightOpen={hasFixedCommunityEntries}
             />
           )}
-      {compactControls && !showBottomToolbar && !showBottomPreviewStatus && (
-        // 比較のゲレンデ一覧（下の操作行が無い地図）でも、詳細と同じ縮尺を
-        // 右下の出典の上に出し、スキー場の大きさを見比べられるようにする
-        <div className="pointer-events-none absolute right-1.5 bottom-6 z-[760]">
-          <MapScaleSlot map={isReady ? map : null} />
-        </div>
-      )}
-      {isMobile &&
-        !isPreviewMap &&
-        !showBottomToolbar &&
-        !showBottomPreviewStatus &&
-        !compactControls &&
-        !embedded && (
-          // 非選択のスマホ地図には操作行が無いので、選択中と同じ右下に
-          // 縮尺・出典を出す。下端の「リスト／地図」切替（56px）の上 8px の
-          // 4rem に設定ボタン（h-6=24px）が来るため、その上 4px の 5.75rem
-          // に縮尺・出典を置く
-          <div className="pointer-events-none absolute right-2 bottom-[calc(env(safe-area-inset-bottom,0px)+5.75rem)] z-[750] flex flex-col items-end gap-0.5">
-            <MapScaleSlot map={isReady ? map : null} />
-            <MapAttributionSlot map={isReady ? map : null} />
-          </div>
-        )}
-      {showBottomPreviewStatus && (
-        // 拡大地図の下部パネルと同じ「営業中のみ・投稿・＋投稿」と出典の行。
-        // 狭い幅では出典だけを1段上の右端へ逃がし、ボタンに重ねない。
-        <div
-          {...{ [MAP_BOTTOM_TOOLBAR_ATTRIBUTE]: "true" }}
-          className="pointer-events-none absolute inset-x-2 bottom-2 z-[760] flex flex-wrap-reverse items-start justify-between gap-1"
-        >
-          <MapCourseStatusControl
-            placement="bottom"
-            compact
-            className="static"
-            enabled={hasCourseOperatingData(finalizedMapData)}
-            checked={showOpenOnly}
-            settings={mapDisplaySettings}
-            onCheckedChange={setShowOpenOnly}
-            onSettingsChange={setMapDisplaySettings}
-            stacked={linkedAreaControl}
-            trailing={
-              selectedResortId &&
-              !hasFixedCommunityEntries &&
-              interactionMode !== "compare" ? (
-                <CommunityMapControls
-                  resortId={selectedResortId}
-                  enabled={showCommunityPosts}
-                  onEnabledChange={communityLayer.setEnabled}
-                  available={communityLayer.available}
-                  error={communityLayer.summaryError}
-                  onRetry={communityLayer.retry}
-                />
-              ) : undefined
-            }
-          />
-          <div className="pointer-events-auto ml-auto flex flex-col items-end gap-0.5">
-            <MapScaleSlot map={isReady ? map : null} />
-            <MapAttributionSlot map={isReady ? map : null} />
-          </div>
-        </div>
-      )}
-      {isReady &&
-        map &&
-        selectedResortId &&
-        !embedded &&
-        (!isPreviewMap || showBottomPreviewStatus) &&
-        interactionMode !== "compare" && (
-          <CommunityMapOverlay
-            map={map}
-            resortId={selectedResortId}
-            enabled={showCommunityPosts}
-            posts={communityPosts}
-            mapData={finalizedMapData}
-            filterKey={
-              hasFixedCommunityEntries
-                ? "fixed"
-                : `${communityLayer.period}:${communityLayer.kinds.join(",")}`
-            }
-            highlightOpen={hasFixedCommunityEntries}
-          />
-        )}
-      {showBottomToolbar && (
-        <div
-          // 高さは地図側が「コースを潜らせない余白」として読み取る
-          {...{ [MAP_BOTTOM_TOOLBAR_ATTRIBUTE]: "true" }}
-          className="pointer-events-none absolute inset-x-0 bottom-0 z-[750] flex justify-end pb-[calc(env(safe-area-inset-bottom,0px)+0.5rem)] pl-2"
-          style={{ paddingRight: `${toolbarRightOverlap + 8}px` }}
-        >
+        {showBottomToolbar && (
           <div
-            className="pointer-events-auto flex w-full max-w-[27rem] flex-col gap-1"
-            data-map-bottom-panel="true"
+            // 高さは地図側が「コースを潜らせない余白」として読み取る
+            {...{ [MAP_BOTTOM_TOOLBAR_ATTRIBUTE]: "true" }}
+            className="map-sheet-lift pointer-events-none absolute inset-x-0 bottom-0 z-[750] flex justify-end pb-[calc(env(safe-area-inset-bottom,0px)+0.5rem)] pl-2"
+            style={{ paddingRight: `${toolbarRightOverlap + 8}px` }}
           >
             <div
-              // ボタン群は下のパネル（凡例カード）の右辺に揃える。
-              // 縮尺・出典はデスクトップでは +/- の下部へ移し、スマホだけここに残す
-              className="flex w-full min-w-0 items-end gap-1"
-              data-map-action-row="true"
+              className="pointer-events-auto flex w-full max-w-[27rem] flex-col gap-1"
+              data-map-bottom-panel="true"
             >
-              <div className="flex min-w-0 flex-1 flex-col items-end gap-1.5">
-                {linkedAreaControl && (
-                  <div className="flex min-w-0 justify-end">
-                    {linkedAreaControl}
+              <div
+                // PC は、地図の右下に置いた凡例カードの右辺にボタン群を揃える。
+                // スマホは凡例カードが画面幅いっぱいなので、ボタン群を左に寄せ、
+                // 右端には縮尺・出典を置く（PC の縮尺・出典は +/- の下部）
+                className="flex w-full min-w-0 items-end gap-1"
+                data-map-action-row="true"
+              >
+                <div
+                  className={cn(
+                    "flex min-w-0 flex-1 flex-col gap-1.5",
+                    isMobile ? "items-start" : "items-end",
+                  )}
+                >
+                  {linkedAreaControl && (
+                    <div
+                      className={cn(
+                        "flex min-w-0",
+                        isMobile ? "justify-start" : "justify-end",
+                      )}
+                    >
+                      {linkedAreaControl}
+                    </div>
+                  )}
+                  <div className="flex min-h-7 min-w-0 flex-nowrap items-center gap-1">
+                    {showMapOpenOnlyControl && !embedded && (
+                      <MapCourseStatusControl
+                        inline
+                        enabled={hasCourseOperatingData(finalizedMapData)}
+                        checked={showOpenOnly}
+                        settings={mapDisplaySettings}
+                        onCheckedChange={setShowOpenOnly}
+                        onSettingsChange={setMapDisplaySettings}
+                      />
+                    )}
+                    {showCommunityControls && selectedResortId && (
+                      <CommunityMapControls
+                        resortId={selectedResortId}
+                        enabled={showCommunityPosts}
+                        onEnabledChange={communityLayer.setEnabled}
+                        available={communityLayer.available}
+                        error={communityLayer.summaryError}
+                        onRetry={communityLayer.retry}
+                      />
+                    )}
+                  </div>
+                </div>
+                {isMobile && (
+                  <div className="ml-auto flex shrink-0 flex-col items-end gap-0.5">
+                    <MapScaleSlot map={isReady ? map : null} />
+                    <MapAttributionSlot map={isReady ? map : null} />
                   </div>
                 )}
-                <div className="flex min-h-7 min-w-0 flex-nowrap items-center gap-1">
-                  {showMapOpenOnlyControl && !embedded && (
-                    <MapCourseStatusControl
-                      inline
-                      enabled={hasCourseOperatingData(finalizedMapData)}
-                      checked={showOpenOnly}
-                      settings={mapDisplaySettings}
-                      onCheckedChange={setShowOpenOnly}
-                      onSettingsChange={setMapDisplaySettings}
-                    />
-                  )}
-                  {showCommunityControls && selectedResortId && (
-                    <CommunityMapControls
-                      resortId={selectedResortId}
-                      enabled={showCommunityPosts}
-                      onEnabledChange={communityLayer.setEnabled}
-                      available={communityLayer.available}
-                      error={communityLayer.summaryError}
-                      onRetry={communityLayer.retry}
-                    />
-                  )}
-                </div>
               </div>
-              {isMobile && (
-                <div className="ml-auto flex shrink-0 flex-col items-end gap-0.5">
-                  <MapScaleSlot map={isReady ? map : null} />
-                  <MapAttributionSlot map={isReady ? map : null} />
-                </div>
-              )}
+              {finalizedToolbar}
             </div>
-            <FinalizedMapToolbar
-              showOpenOnly={
-                showOpenOnly && hasCourseOperatingData(finalizedMapData)
-              }
-              communityFilters={
-                showCommunityControls && showCommunityPosts
-                  ? settings => (
-                      <CommunityMapFilters
-                        period={communityLayer.period}
-                        onPeriodChange={communityLayer.setPeriod}
-                        kinds={communityLayer.kinds}
-                        onKindsChange={communityLayer.setKinds}
-                        count={communityPosts.length}
-                        periodCount={communityLayer.entries.length}
-                        loading={communityLayer.loading}
-                        error={communityLayer.error}
-                        onRetry={communityLayer.retry}
-                        latestObservedOn={
-                          communityLayer.summary?.latestObservedOn ?? null
-                        }
-                        settings={settings}
-                      />
-                    )
-                  : undefined
-              }
-              mode={courseColorMode}
-              onModeChange={setCourseColorMode}
-              hasCourses={hasFinalizedCourses}
-              hasLifts={hasFinalizedLifts}
-              mapDisplaySettings={mapDisplaySettings}
-              onMapDisplaySettingsChange={setMapDisplaySettings}
-              onShowOpenOnlyChange={setShowOpenOnly}
-              mapTileVariant={mapTileVariant}
-              onMapTileVariantChange={setMapTileVariant}
-            />
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

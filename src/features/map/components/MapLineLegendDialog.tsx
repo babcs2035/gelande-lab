@@ -3,6 +3,7 @@
 import { Info } from "lucide-react";
 import type React from "react";
 import { COURSE_DIFFICULTY_META } from "@/lib/finalizedResortGeojsonShared";
+import { cn } from "@/lib/utils";
 import { Modal } from "@/shared/components/Modal";
 import {
   FINALIZED_CASING_EXTRA,
@@ -126,14 +127,22 @@ function LiftStationSample() {
   );
 }
 
-export function MapLineLegendDialog() {
+export function MapLineLegendDialog({
+  triggerClassName,
+}: {
+  /** 細い行に置くときに、ボタンの大きさを合わせる */
+  triggerClassName?: string;
+} = {}) {
   return (
     <Modal
       trigger={
         <button
           type="button"
           aria-label="地図の凡例"
-          className="flex size-7 shrink-0 items-center justify-center rounded-full text-slate-600 hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-blue-600"
+          className={cn(
+            "flex size-7 shrink-0 items-center justify-center rounded-full text-slate-600 hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-blue-600",
+            triggerClassName,
+          )}
         >
           <Info className="size-4" aria-hidden="true" />
         </button>

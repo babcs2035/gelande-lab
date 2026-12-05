@@ -27,6 +27,12 @@ type UseFinalizedMapFeaturesParams = {
   finalizedMapData: FinalizedResortMapData | null;
   interactionMode: "default" | "detail" | "compare";
   selectedFinalizedFeature: SelectedMapFeature | null;
+  /**
+   * 線の GeoJSON（色分けの区間・縁取り・リフト）も作るか。
+   * MapLibre の地図は自分のソース用に別の形で作るので false にする。
+   * 作ると、詳細を開くたびに全コースの色分けの区間を二重に計算してしまう。
+   */
+  buildLineCollections?: boolean;
 };
 
 export const useFinalizedMapFeatures = ({
@@ -35,6 +41,7 @@ export const useFinalizedMapFeatures = ({
   finalizedMapData,
   interactionMode,
   selectedFinalizedFeature,
+  buildLineCollections = true,
 }: UseFinalizedMapFeaturesParams) => {
   const sourceCourses =
     finalizedMapData?.courses?.features ?? EMPTY_FINALIZED_COURSES;
@@ -81,22 +88,29 @@ export const useFinalizedMapFeatures = ({
   // ズームで変わるのは線幅・不透明度だけなので setStyle 側で処理する。
   const courseFeatureCollection = useMemo(
     () =>
-      hasFinalizedCourses
+      buildLineCollections && hasFinalizedCourses
         ? buildCourseFeatureCollection(finalizedCourses, courseColorMode)
         : null,
-    [courseColorMode, finalizedCourses, hasFinalizedCourses],
+    [
+      buildLineCollections,
+      courseColorMode,
+      finalizedCourses,
+      hasFinalizedCourses,
+    ],
   );
   const courseOutlineFeatureCollection = useMemo(
     () =>
-      hasFinalizedCourses
+      buildLineCollections && hasFinalizedCourses
         ? buildCourseOutlineFeatureCollection(finalizedCourses)
         : null,
-    [finalizedCourses, hasFinalizedCourses],
+    [buildLineCollections, finalizedCourses, hasFinalizedCourses],
   );
   const liftFeatureCollection = useMemo(
     () =>
-      hasFinalizedLifts ? buildLiftFeatureCollection(finalizedLifts) : null,
-    [finalizedLifts, hasFinalizedLifts],
+      buildLineCollections && hasFinalizedLifts
+        ? buildLiftFeatureCollection(finalizedLifts)
+        : null,
+    [buildLineCollections, finalizedLifts, hasFinalizedLifts],
   );
   const selectedCourses = useMemo(() => {
     if (selectedFinalizedFeature?.kind !== "course") return null;

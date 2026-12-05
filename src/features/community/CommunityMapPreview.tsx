@@ -123,7 +123,11 @@ export function CommunityMapPreview({
       style={style}
     >
       {/* 見出しと × はコース・リフトの詳細（FinalizedFeatureDetail）と揃える */}
-      <header className="flex shrink-0 min-w-0 items-center gap-2 border-b border-border px-3 py-2.5 md:px-4">
+      <header
+        // スマホの下シートを畳んだとき、この見出しまでが残る
+        data-sheet-peek="true"
+        className="flex shrink-0 min-w-0 items-center gap-2 border-b border-border px-3 py-2.5 md:px-4"
+      >
         {selected && posts.length > 1 && (
           <Button
             type="button"

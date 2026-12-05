@@ -218,6 +218,11 @@ export type JapanResortMapProps = {
   showMapOpenOnlyControl?: boolean;
   /** 現在地ボタンを出すか。投稿中の地図では出さない */
   showLocationControl?: boolean;
+  /**
+   * スマホで、下シートを重ねて使う全画面の地図か。
+   * 下端のボタン類をシートの上端へ持ち上げ、寄せるときはシートに隠れない範囲に収める。
+   */
+  followsBottomSheet?: boolean;
   mapTopControls?: ReactNode;
   /** 同時表示の組の「〇〇も同時に表示」。「営業中のみ」の近くに出す */
   linkedAreaControl?: ReactNode;
