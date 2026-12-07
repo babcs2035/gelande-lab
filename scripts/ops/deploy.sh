@@ -78,9 +78,9 @@ if [[ "$(docker inspect --format '{{.State.Running}}' "$OPS_DB_CONTAINER")" != t
   compose up -d --wait --no-recreate db
 fi
 # 既存 app の停止前に，新しい app の接続設定で既存 DB に接続できることを確かめる．
-compose run --rm --no-deps --entrypoint node app scripts/ops/check-existing-database.ts
+compose_run --rm --no-deps --entrypoint node app scripts/ops/check-existing-database.ts
 # Prepare the app-owned artifact volume without touching the database volume.
-compose run --rm --no-deps --user 0 --entrypoint node app scripts/ops/prepare-artifact-directories.ts /app/var/crawler-artifacts
+compose_run --rm --no-deps --user 0 --entrypoint node app scripts/ops/prepare-artifact-directories.ts /app/var/crawler-artifacts
 if [[ -n "$worker_stage" ]]; then
   mv -fT -- "$worker_stage" "$worker_override"
   worker_stage=''
@@ -99,14 +99,14 @@ fi
 compose stop app
 compose up -d --wait db
 if [[ -z "$rollback_sha" ]]; then
-  compose run --rm --no-deps app node node_modules/prisma/build/index.js migrate deploy
+  compose_run --rm --no-deps app node node_modules/prisma/build/index.js migrate deploy
   if [[ "$initialize" == true ]]; then
-    compose run --rm --no-deps app node --import tsx scripts/importCanonicalDataDocuments.ts --initialize
-    compose run --rm --no-deps app node --import tsx scripts/importSkiResortShortNames.ts --initialize
+    compose_run --rm --no-deps app node --import tsx scripts/importCanonicalDataDocuments.ts --initialize
+    compose_run --rm --no-deps app node --import tsx scripts/importSkiResortShortNames.ts --initialize
   fi
   # Validate and cut over existing map data before the app resumes. The migration
   # compares the captured hashes again under table locks and is idempotent.
-  compose run --rm --no-deps app node --import tsx src/private/scripts/migrateCanonicalMaps.ts --deploy
+  compose_run --rm --no-deps app node --import tsx src/private/scripts/migrateCanonicalMaps.ts --deploy
 fi
 # Canonical migration and document writes update their own features transactionally.
 # Recovery rebuilds use the existing CLI only after an operator-directed backup.

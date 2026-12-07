@@ -53,10 +53,47 @@ initialize_operations() {
   DEPLOY_TARGET="$(cd -- "$DEPLOY_TARGET" && pwd -P)"
 }
 
+# docker run / compose run with --rm can race with the daemon's PID lookup on a
+# fast-exiting container: the command's work already succeeded, but the daemon
+# reports "Couldn't find PID field in ps output" and exits non-zero. The wrapped
+# commands are idempotent, so retry a bounded number of times. Only this exact
+# transient error is retried; any other failure propagates immediately. Stdin is
+# buffered to a private temp file so a retry re-feeds the same input to commands
+# that read it (e.g. prepare-environment.ts, validate-production-config.ts).
+_docker_run_retry() {
+  local max_attempts=3 attempt=1 output rc status=0 stdin_file=''
+  if [[ ! -t 0 ]]; then
+    stdin_file="$(mktemp "${OPS_STATE_DIR:-/tmp}/rusutsu-stdin.XXXXXX")"
+    cat > "$stdin_file"
+  fi
+  while :; do
+    rc=0
+    if [[ -n "$stdin_file" ]]; then
+      output="$(cat -- "$stdin_file" | "$@" 2>&1)" || rc=$?
+    else
+      output="$("$@" 2>&1)" || rc=$?
+    fi
+    if [[ $rc -eq 0 ]]; then
+      printf '%s\n' "$output"
+      status=0
+      break
+    fi
+    if [[ "$output" == *"Couldn't find PID field in ps output"* && $attempt -lt $max_attempts ]]; then
+      attempt=$((attempt + 1))
+      continue
+    fi
+    printf '%s\n' "$output" >&2
+    status=$rc
+    break
+  done
+  if [[ -n "$stdin_file" ]]; then rm -f -- "$stdin_file"; fi
+  return $status
+}
+
 # Helper code uses the app image's Node runtime: no Python, age, rclone, sudo,
 # or manually created /etc and /var directories are required on the host.
 ops_node() {
-  docker run --rm -i --network none --user "$(id -u):$(id -g)" \
+  _docker_run_retry docker run --rm -i --network none --user "$(id -u):$(id -g)" \
     --mount "type=bind,source=$OPS_SCRIPTS_DIR,target=/ops,readonly" \
     --mount "type=bind,source=$OPS_STATE_DIR,target=/operations" \
     --workdir /ops --env RUSUTSU_SETTINGS_B64 --entrypoint node "$OPS_IMAGE" "$@"
@@ -67,6 +104,12 @@ compose() {
   # Ignore the old .env file while keeping it untouched for reference.
   docker compose --env-file /dev/null -p "$COMPOSE_PROJECT_NAME" \
     -f "${RUSUTSU_COMPOSE_FILE:-docker-compose.production.yml}" "$@"
+}
+
+# `compose run --rm` one-shots hit the same daemon PID race as ops_node, so
+# route them through the bounded retry.
+compose_run() {
+  _docker_run_retry compose run "$@"
 }
 
 load_runtime_environment() {
