@@ -75,6 +75,8 @@ _docker_run_retry() {
     else
       output="$("$@" 2>&1)" || rc=$?
     fi
+    # TEMP diagnostic: confirm the exit code and captured output size.
+    printf '_docker_run_retry: rc=%s attempt=%s output_len=%s\n' "$rc" "$attempt" "${#output}" >&2
     if [[ $rc -eq 0 ]]; then
       printf '%s\n' "$output"
       status=0
