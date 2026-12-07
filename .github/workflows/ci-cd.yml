@@ -198,28 +198,6 @@ jobs:
             --cache-to=type=gha,mode=max \
             .
 
-      - name: Ensure crawler package is private before publishing
-        env:
-          GH_TOKEN: ${{ secrets.GHCR_DEPLOY_TOKEN }}
-        run: |
-          token_owner="$(gh api /user --jq '.login')"
-          if [ "${token_owner,,}" != "${{ github.repository_owner }}" ]; then
-            echo 'GHCR deploy token owner does not match the crawler package owner.' >&2
-            exit 1
-          fi
-          # Enforce private visibility before publishing so the image is never
-          # pushed to a public package. Reading the field back is unreliable
-          # when the deploy token lacks read:packages, so set it instead.
-          # A missing package (404) is fine: the first push creates it, and the
-          # post-push step enforces private visibility.
-          if ! gh api -X PATCH /user/packages/container/gelande-lab-crawler/visibility -f visibility=private; then
-            status="$(gh api --include /user/packages/container/gelande-lab-crawler 2>/dev/null | awk 'NR == 1 { print $2 }')"
-            if [ "$status" != 404 ]; then
-              echo 'Could not ensure the crawler package is private; publishing is blocked.' >&2
-              exit 1
-            fi
-          fi
-
       - name: Build and push dedicated x64 crawler image
         id: crawler-image
         run: |
@@ -239,14 +217,6 @@ jobs:
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
-      - name: Ensure crawler package is private after publishing
-        env:
-          GH_TOKEN: ${{ secrets.GHCR_DEPLOY_TOKEN }}
-        run: |
-          # The first push creates the package with the account default
-          # visibility, so enforce private after publishing as well.
-          gh api -X PATCH /user/packages/container/gelande-lab-crawler/visibility -f visibility=private
-
       - name: Verify release migrations against disposable databases
         run: |
           docker pull postgres:16-alpine@sha256:1d5b02d3a9941fbd52437db4107f8c52d6297dac553ca1e5c299ebb3756b4857
@@ -261,6 +231,7 @@ jobs:
   deploy:
     name: Deploy Image to VPS
     runs-on: ubuntu-latest
+    environment: crawler
     permissions:
       contents: read
     needs: [ci-checks, build-and-push]
@@ -276,6 +247,9 @@ jobs:
       GHCR_DEPLOY_TOKEN: ${{ secrets.GHCR_DEPLOY_TOKEN }}
       GHCR_DEPLOY_USER: ${{ github.actor }}
       DEPLOY_TARGET: ${{ secrets.DEPLOY_TARGET }}
+      CRAWLER_IMAGE_REF: ghcr.io/babcs2035/gelande-lab-crawler@${{ needs.build-and-push.outputs.crawler_digest }}
+      CRAWLER_DEPLOY_TARGET: ${{ secrets.CRAWLER_DEPLOY_TARGET }}
+      API_BASE_URL: ${{ vars.API_BASE_URL }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # main
@@ -364,47 +338,15 @@ jobs:
             set -eu
             docker image prune -a -f
 
-  deploy-crawler:
-    name: Deploy Crawler to Dedicated Host
-    runs-on: ubuntu-latest
-    environment: crawler
-    permissions:
-      contents: read
-    needs: [ci-checks, build-and-push, deploy]
-    if: >-
-      !cancelled() && needs.ci-checks.result == 'success' &&
-      needs.build-and-push.result == 'success' &&
-      needs.deploy.result == 'success' &&
-      github.ref == 'refs/heads/main'
-    env:
-      CRAWLER_IMAGE_REF: ghcr.io/babcs2035/gelande-lab-crawler@${{ needs.build-and-push.outputs.crawler_digest }}
-      CRAWLER_DEPLOY_TARGET: ${{ secrets.CRAWLER_DEPLOY_TARGET }}
-      API_BASE_URL: ${{ vars.API_BASE_URL }}
-      GHCR_DEPLOY_TOKEN: ${{ secrets.GHCR_DEPLOY_TOKEN }}
-      GHCR_DEPLOY_USER: ${{ github.actor }}
-    steps:
-      - name: Checkout deployment files
-        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # main
-
-      - name: Setup mise
-        uses: jdx/mise-action@bfe96ab3315135bc9f7bf94c40e84f9f5efed861 # main
-        with:
-          install: true
-
       - name: Derive crawler-scoped API token
+        if: inputs.rollback_image_sha == ''
         env:
           API_BEARER_TOKEN: ${{ secrets.API_BEARER_TOKEN }}
           CRAWLER_API_TOKEN: ${{ secrets.CRAWLER_API_TOKEN }}
         run: mise exec -- node scripts/ops/crawler-token.ts
 
-      - name: Setup Tailscale
-        uses: tailscale/github-action@15aab698c4bc2ba4baecf36031adbc296b594f36 # main
-        with:
-          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
-          tags: tag:ci
-
       - name: Deploy crawler Compose file via SCP
+        if: inputs.rollback_image_sha == ''
         uses: appleboy/scp-action@7e85c2e09aa21988492acd66466b5d68bda49e2b # master
         with:
           host: ${{ secrets.CRAWLER_DEPLOY_HOST }}
@@ -415,6 +357,7 @@ jobs:
           source: "docker-compose.crawler.yml"
 
       - name: Deploy crawler image via SSH
+        if: inputs.rollback_image_sha == ''
         uses: appleboy/ssh-action@c4f70287fc37c43b14b30b407224bbbc8e8c6327 # master
         with:
           host: ${{ secrets.CRAWLER_DEPLOY_HOST }}

@@ -10,13 +10,12 @@
 ## ジョブ構成と依存
 
 ```
-Code Quality Checks → Build and Push Image → Deploy Image to VPS → Deploy Crawler to Dedicated Host
+Code Quality Checks → Build and Push Image → Deploy Image to VPS
 ```
 
 - `Code Quality Checks`（`ci-checks`）：全トリガーで実行．
 - `Build and Push Image`（`build-and-push`）：`main` への push，または `rollback_image_sha` を指定しない workflow_dispatch のみ．
-- `Deploy Image to VPS`（`deploy`）：`main` かつ `ci-checks` 成功，かつ（`build-and-push` 成功，または rollback 指定で `build-and-push` が skipped）．クローラー専用ホストの状態に依存しない．
-- `Deploy Crawler to Dedicated Host`（`deploy-crawler`）：アプリとクローラーの通常リリース時に，アプリの配備後に実行する．
+- `Deploy Image to VPS`（`deploy`）：`main` かつ `ci-checks` 成功，かつ（`build-and-push` 成功，または rollback 指定で `build-and-push` が skipped）．アプリを VPS に配備した後に，クローラーを専用ホストへ配備する（通常リリース時のみ，rollback ではクローラーは配備しない）．
 
 配備の直後に `docker image prune -a -f` を実行し，実行中コンテナが参照しない全イメージを削除する．rollback は `deploy.sh` が毎回 `docker pull <SHA>` で GHCR から再取得するため，ローカルの旧リリースイメージを削除しても rollback に影響しない．
 
@@ -71,17 +70,17 @@ Dockerfile の runner ステージは `check-runtime-files.ts`，`importCanonica
 
 ## Deploy Image to VPS
 
-`main` かつ検査・ビルド成功時に実行される．配備先は Tailscale 経由の VPS．
+`main` かつ検査・ビルド成功時に実行される．アプリを Tailscale 経由の VPS に配備した後に，クローラーを専用ホストへ配備する（通常リリース時のみ）．
 
 1. Checkout（submodules）・Tailscale setup・mise setup．
 2. `scripts/ops/production-settings.ts` で GitHub の secrets/vars から本番設定を生成（既存の設定を上書きしない値は保持）．
 3. SCP で `docker-compose.production.yml`，`scripts/ops`，`public/map-sw.js` を転送．
 4. SSH で `scripts/ops/deploy.sh` を実行（`DEPLOY_IMAGE_TAG`，`ROLLBACK_IMAGE_SHA`，`INITIALIZE_CANONICAL_DATA` 等を渡す）．
 5. `docker image prune -a -f` で実行中コンテナが参照しない全イメージを削除する．
+6. （通常リリースのみ）`scripts/ops/crawler-token.ts` でクローラー用トークンを導出する．
+7. （通常リリースのみ）SCP で `docker-compose.crawler.yml` を GitHub Environment `crawler` の Secrets で指定した Ubuntu ホストへ転送し，SSH で専用 Compose と検証済みのクローラーイメージを配備する．クローラーの定期実行は専用コンテナ内で設定する．[専用クローラーの配備と実行](d0022_crawler-deployment.md)
 
-## Deploy Crawler to Dedicated Host
-
-GitHub Environment `crawler` の Secrets で指定した Ubuntu ホストへ，Tailscale 経由で専用 Compose を配備する．クローラーの定期実行は専用コンテナ内で設定する．[専用クローラーの配備と実行](d0022_crawler-deployment.md)
+rollback（`rollback_image_sha` 指定）では 6〜7 を実行しない（アプリのみを再配備する）．
 
 ## ロールバック
 
