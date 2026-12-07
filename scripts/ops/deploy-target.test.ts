@@ -30,7 +30,10 @@ for (const shell of ["bash", "zsh"]) {
           writeFileSync(path.join(target, file), "fixture\n");
 
         const yaml = readFileSync(`.github/workflows/${workflow}.yml`, "utf8");
-        const script = yaml.split("          script: |\n")[1];
+        const script = yaml
+          .split("- name: Deploy via SSH")[1]
+          ?.split("- name:")[0]
+          ?.split("          script: |\n")[1];
         assert.ok(script);
         // Execute the actual workflow preflight, stopping before Docker or DB work.
         const preflight = script
@@ -76,6 +79,27 @@ for (const shell of ["bash", "zsh"]) {
     });
   }
 }
+
+test("the crawler host preflight requires an existing absolute deployment path", () => {
+  const workflow = readFileSync(".github/workflows/ci-cd.yml", "utf8");
+  const preflight = workflow
+    .split("- name: Check crawler host and deployment directory")[1]
+    ?.split("          script: |\n")[1]
+    ?.split("            docker --version")[0]
+    ?.replace(/^ {12}/gm, "");
+  assert.ok(preflight);
+  const run = (target: string) =>
+    spawnSync("bash", ["-c", preflight], {
+      env: { ...process.env, CRAWLER_DEPLOY_TARGET: target },
+      encoding: "utf8",
+    });
+  assert.equal(run(process.cwd()).status, 0);
+  assert.notEqual(run("scripts").status, 0);
+  assert.notEqual(
+    run(path.join(process.cwd(), "missing-deployment-directory")).status,
+    0,
+  );
+});
 
 test("CI/CD uses API_BASE_URL as its sole public URL source", () => {
   const workflow = readFileSync(".github/workflows/ci-cd.yml", "utf8");
