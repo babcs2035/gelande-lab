@@ -399,8 +399,10 @@ jobs:
             printf '%s\n' "$CRAWLER_IMAGE_REF" | grep -Eq '^ghcr\.io/babcs2035/gelande-lab-crawler@sha256:[a-f0-9]{64}$'
             export CRAWLER_IMAGE="$CRAWLER_IMAGE_REF"
             docker compose -f docker-compose.crawler.yml config --quiet
-            status="$(printf 'header = "Authorization: Bearer %s"\n' "$CRAWLER_API_TOKEN" | curl --config - --proto '=https' --silent --show-error --max-time 30 --output /dev/null --write-out '%{http_code}' --max-redirs 0 "${API_BASE_URL%/}/api/admin/crawler?dataset=readiness")"
-            if [ "$status" != 200 ]; then
+            # `status` is read-only in zsh (an alias of `$?`), and this script
+            # runs under the deploy host's login shell.
+            readiness_status="$(printf 'header = "Authorization: Bearer %s"\n' "$CRAWLER_API_TOKEN" | curl --config - --proto '=https' --silent --show-error --max-time 30 --output /dev/null --write-out '%{http_code}' --max-redirs 0 "${API_BASE_URL%/}/api/admin/crawler?dataset=readiness")"
+            if [ "$readiness_status" != 200 ]; then
               echo 'Crawler API authentication preflight failed; crawler was not replaced.' >&2
               exit 1
             fi

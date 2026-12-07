@@ -80,29 +80,36 @@ for (const shell of ["bash", "zsh"]) {
   }
 }
 
-test("the crawler host preflight requires an existing absolute deployment path", () => {
-  const workflow = readFileSync(".github/workflows/ci-cd.yml", "utf8");
-  const script = workflow
-    .split("- name: Deploy crawler image via SSH")[1]
-    ?.split("          script: |\n")[1];
-  assert.ok(script);
-  // The path validation runs before any deployment work (compose check,
-  // Docker login, API preflight), so it can be exercised in isolation.
-  const preflight = script
-    .split("            test -f docker-compose.crawler.yml")[0]
-    .replace(/^ {12}/gm, "");
-  const run = (target: string) =>
-    spawnSync("bash", ["-c", preflight], {
-      env: { ...process.env, CRAWLER_DEPLOY_TARGET: target },
-      encoding: "utf8",
-    });
-  assert.equal(run(process.cwd()).status, 0);
-  assert.notEqual(run("scripts").status, 0);
-  assert.notEqual(
-    run(path.join(process.cwd(), "missing-deployment-directory")).status,
-    0,
-  );
-});
+for (const shell of ["bash", "zsh"]) {
+  const crawlerShellAvailable = spawnSync(shell, ["-c", "exit 0"]).status === 0;
+  test(`the crawler host preflight works in ${shell}`, {
+    skip:
+      !crawlerShellAvailable && (shell !== "bash" || process.env.CI !== "true"),
+  }, () => {
+    const workflow = readFileSync(".github/workflows/ci-cd.yml", "utf8");
+    const script = workflow
+      .split("- name: Deploy crawler image via SSH")[1]
+      ?.split("          script: |\n")[1];
+    assert.ok(script);
+    // Execute the preflight up to the first Docker call under the deploy
+    // host's login shell (zsh on the crawler host), so zsh-specific
+    // variables and constructs are caught here.
+    const preflight = script
+      .split("            printf '%s' \"$GHCR_DEPLOY_TOKEN\" | docker login")[0]
+      .replace(/^ {12}/gm, "");
+    const run = (target: string) =>
+      spawnSync(shell, ["-c", preflight], {
+        env: { ...process.env, CRAWLER_DEPLOY_TARGET: target },
+        encoding: "utf8",
+      });
+    assert.equal(run(process.cwd()).status, 0);
+    assert.notEqual(run("scripts").status, 0);
+    assert.notEqual(
+      run(path.join(process.cwd(), "missing-deployment-directory")).status,
+      0,
+    );
+  });
+}
 
 test("CI/CD uses API_BASE_URL as its sole public URL source", () => {
   const workflow = readFileSync(".github/workflows/ci-cd.yml", "utf8");
