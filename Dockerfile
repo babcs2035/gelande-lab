@@ -20,18 +20,11 @@ RUN echo "node-linker=hoisted" > .npmrc
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --ignore-scripts
 
 # ==============================================================================
-# Stage 2: Build the application
+# Stage 2: Prepare source and runtime dependencies shared by both images
 # ==============================================================================
-FROM base AS build-cache
+FROM base AS runtime-assets
 ARG DATABASE_URL="postgresql://dummy:dummy@localhost:5432/dummy"
-ARG RUSUTSU_CSP_ENFORCE="false"
-# NEXT_PUBLIC_* はビルド時にインライン化されるため，build stage で ENV にして pnpm build に渡す。
-# 既定値は持たず，未渡し（空）は appOrigin.ts / basePath.ts でビルドを失敗させる。
-ARG NEXT_PUBLIC_BASE_PATH
-ARG NEXT_PUBLIC_APP_ORIGIN
 ENV DATABASE_URL=${DATABASE_URL}
-ENV NEXT_PUBLIC_BASE_PATH=${NEXT_PUBLIC_BASE_PATH}
-ENV NEXT_PUBLIC_APP_ORIGIN=${NEXT_PUBLIC_APP_ORIGIN}
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 RUN node node_modules/playwright/cli.js install chromium
@@ -41,12 +34,22 @@ COPY . .
 # Node 26 breaks under QEMU arm64 (prisma/prisma#29464); keep Node 24 here
 RUN pnpm exec prisma generate
 
+# ==============================================================================
+# Stage 3: Build the application
+# ==============================================================================
+FROM runtime-assets AS build-cache
+ARG RUSUTSU_CSP_ENFORCE="false"
+# NEXT_PUBLIC_* はビルド時にインライン化されるため，build stage で ENV にして pnpm build に渡す。
+# 既定値は持たず，未渡し（空）は appOrigin.ts / basePath.ts でビルドを失敗させる。
+ARG NEXT_PUBLIC_BASE_PATH
+ARG NEXT_PUBLIC_APP_ORIGIN
+ENV NEXT_PUBLIC_BASE_PATH=${NEXT_PUBLIC_BASE_PATH}
+ENV NEXT_PUBLIC_APP_ORIGIN=${NEXT_PUBLIC_APP_ORIGIN}
+
 # Build Next.js application
 RUN --mount=type=cache,id=nextjs,target=/app/.next/cache RUSUTSU_CSP_ENFORCE="$RUSUTSU_CSP_ENFORCE" pnpm build
 
-# ==============================================================================
-# Stage 3: Production runner
-# ==============================================================================
+# Stage 4: Production app runner
 FROM base AS runner
 
 LABEL com.gelande-lab.image-cleanup="app"
@@ -137,3 +140,67 @@ RUN node scripts/ops/check-runtime-files.ts && \
 EXPOSE 3000
 
 CMD ["node", "scripts/ops/start-app.ts"]
+
+# ==============================================================================
+# Dedicated x64 crawler runtime
+# ==============================================================================
+FROM base AS crawler
+
+LABEL com.gelande-lab.image-cleanup="crawler"
+LABEL org.opencontainers.image.source="https://github.com/babcs2035/gelande-lab"
+
+ENV NODE_ENV=production
+ENV TZ=Asia/Tokyo
+ENV PLAYWRIGHT_BROWSERS_PATH=/home/crawler/.cache/ms-playwright
+ENV CRAWLER_ARTIFACT_ROOT=/app/var/crawler-artifacts
+ENV COREPACK_HOME=/opt/crawler-corepack
+
+RUN apt-get update && apt-get install -y --no-install-recommends tzdata util-linux \
+    && pnpm dlx playwright@1.65.0 install-deps chromium \
+    && ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone \
+    && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+RUN groupadd --system --gid 1001 crawler && \
+    useradd --system --uid 1001 --gid crawler --create-home crawler
+
+COPY --from=runtime-assets --chown=crawler:crawler /app/package.json ./package.json
+COPY --from=runtime-assets --chown=crawler:crawler /app/tsconfig.json ./tsconfig.json
+COPY --from=runtime-assets --chown=crawler:crawler /app/scripts ./scripts
+COPY --from=runtime-assets --chown=crawler:crawler /app/src/private/scripts ./src/private/scripts
+COPY --from=runtime-assets --chown=crawler:crawler /app/src/lib ./src/lib
+COPY --from=runtime-assets --chown=crawler:crawler /app/src/server ./src/server
+COPY --from=runtime-assets --chown=crawler:crawler /app/src/shared ./src/shared
+COPY --from=runtime-assets --chown=crawler:crawler /app/src/features ./src/features
+COPY --from=runtime-assets --chown=crawler:crawler /app/src/private/data/SkiAreaNameDict.json ./src/private/data/SkiAreaNameDict.json
+COPY --from=runtime-assets --chown=crawler:crawler /app/src/private/data/SkiResortNameAliases.json ./src/private/data/SkiResortNameAliases.json
+COPY --from=runtime-assets --chown=crawler:crawler /app/src/private/data/SkiResortLinks.json ./src/private/data/SkiResortLinks.json
+COPY --from=runtime-assets --chown=crawler:crawler /app/src/private/data/SkiResortWeatherIds.json ./src/private/data/SkiResortWeatherIds.json
+COPY --from=runtime-assets --chown=crawler:crawler /app/src/private/data/SkiResorts.json ./src/private/data/SkiResorts.json
+COPY --from=runtime-assets --chown=crawler:crawler /app/src/private/data/SurfSnowDict.json ./src/private/data/SurfSnowDict.json
+COPY --from=runtime-assets --chown=crawler:crawler /app/src/private/data/SnowForecastDict.json ./src/private/data/SnowForecastDict.json
+COPY --from=runtime-assets --chown=crawler:crawler /app/src/private/data/SnowJapanToSnowForecastDict.json ./src/private/data/SnowJapanToSnowForecastDict.json
+COPY --from=runtime-assets --chown=crawler:crawler /app/src/private/data/pass-programs ./src/private/data/pass-programs
+COPY --from=runtime-assets --chown=crawler:crawler /app/src/private/data/maintenance ./src/private/data/maintenance
+COPY --from=runtime-assets --chown=crawler:crawler /app/src/private/data/lift-ticket ./src/private/data/lift-ticket
+COPY --from=runtime-assets --chown=crawler:crawler /app/src/private/data/lift-ticket-source ./src/private/data/lift-ticket-source
+COPY --from=runtime-assets --chown=crawler:crawler /app/src/private/data/tour-links ./src/private/data/tour-links
+COPY --from=runtime-assets --chown=crawler:crawler /app/src/private/data/resorts-temporary/latest_status_mapping ./src/private/data/resorts-temporary/latest_status_mapping
+COPY --from=runtime-assets --chown=crawler:crawler /app/src/private/data/resorts-temporary/latest_data ./src/private/data/resorts-temporary/latest_data
+COPY --from=runtime-assets --chown=crawler:crawler /app/.shared/skills ./.shared/skills
+COPY --from=runtime-assets --chown=crawler:crawler /root/.cache/ms-playwright /home/crawler/.cache/ms-playwright
+RUN --mount=type=bind,from=runtime-assets,source=/app/node_modules,target=/tmp/deps \
+    cp -an /tmp/deps/. ./node_modules/ && \
+    install -d -o crawler -g crawler /app/var/crawler-artifacts /pnpm && \
+    corepack install --global pnpm@12.18.0 && pnpm --version && \
+    chown -R crawler:crawler "$COREPACK_HOME" /pnpm
+
+USER crawler
+
+RUN pnpm --version && \
+    node --import tsx scripts/crawler/cli.ts --help && \
+    node --input-type=module --eval 'import { chromium } from "playwright"; const browser = await chromium.launch({ headless: true }); await browser.close();'
+
+CMD ["node", "--import", "tsx", "scripts/crawler/cli.ts", "schedule"]
+
+# Keep the default build target on the app image for existing build consumers.
+FROM runner AS app-image

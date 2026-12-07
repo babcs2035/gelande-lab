@@ -41,7 +41,7 @@ const issuesOf = (error: z.ZodError) =>
  * - source: その出どころの全スキー場分のリンク
  */
 export async function GET(request: Request) {
-  const denied = requireInternalApiRequest(request);
+  const denied = requireInternalApiRequest(request, true);
   if (denied) return denied;
   const params = new URL(request.url).searchParams;
   const keys = [...params.keys()].sort().join(",");

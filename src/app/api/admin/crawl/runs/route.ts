@@ -58,7 +58,7 @@ const safeErrorMetadata = (error: unknown) => {
 };
 
 export async function POST(request: Request) {
-  const authorizationError = authorize(request);
+  const authorizationError = authorize(request, true);
   if (authorizationError) return authorizationError;
 
   if (mediaType(request.headers.get("content-type")) !== JSON_CONTENT_TYPE) {

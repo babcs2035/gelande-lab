@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 export type ApiBearerAuthorization =
   | { authorized: true }
@@ -12,6 +12,26 @@ const bearerToken = (authorization: string | null): string | null => {
 
 const tokenDigest = (token: string): Buffer =>
   createHash("sha256").update(token, "utf8").digest();
+
+/** 本番 API の資格情報を専用ホストへ渡さず，クローラーの権限に使う別のトークンを得る． */
+export function deriveCrawlerApiToken(apiToken: string): string {
+  if (!apiToken.trim()) return "";
+  return createHmac("sha256", apiToken.trim())
+    .update("gelande-lab/crawler-api/v1", "utf8")
+    .digest("hex");
+}
+
+/** クローラー専用の API だけが参照するトークンを検証する． */
+export function authorizeCrawlerApiToken(
+  authorization: string | null,
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+): boolean {
+  return hasValidInternalDataApiToken(
+    authorization,
+    environment.CRAWLER_API_TOKEN?.trim() ||
+      deriveCrawlerApiToken(environment.API_BEARER_TOKEN ?? ""),
+  );
+}
 
 export const hasValidInternalDataApiToken = (
   authorization: string | null,

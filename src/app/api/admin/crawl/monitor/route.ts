@@ -79,7 +79,7 @@ const parseSourceModes = (raw: string | null) => {
 };
 
 export async function GET(request: Request) {
-  const authorizationError = requireInternalApiRequest(request);
+  const authorizationError = requireInternalApiRequest(request, true);
   if (authorizationError) return authorizationError;
 
   const searchParams = new URL(request.url).searchParams;

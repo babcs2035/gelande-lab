@@ -26,8 +26,6 @@ function config(env: Partial<NodeJS.ProcessEnv>, json = false) {
       "/dev/null",
       "-f",
       "docker-compose.production.yml",
-      "--profile",
-      "crawlers",
       "config",
       ...(json ? ["--format", "json"] : ["--quiet"]),
     ],
@@ -35,27 +33,20 @@ function config(env: Partial<NodeJS.ProcessEnv>, json = false) {
   );
 }
 
-test("production Compose isolates tokens and waits for DB/API health", {
+test("production app Compose contains no crawler service or artifact volume", {
   skip: !available && process.env.CI !== "true",
 }, () => {
-  const result = config({ CRAWL_LATEST_CRON: "" }, true);
+  const result = config({}, true);
   assert.equal(result.status, 0, result.stderr);
   const compose = JSON.parse(result.stdout);
-  const { app, "crawl-latest-scheduler": worker } = compose.services;
+  const { app } = compose.services;
   assert.equal(app.environment.API_BASE_URL, undefined);
   assert.equal(compose.volumes.postgres_data.external, true);
   assert.equal(compose.volumes.postgres_data.name, "already-existing-data");
-  assert.equal(worker.environment.DATABASE_URL, undefined);
-  assert.equal(worker.environment.API_BEARER_TOKEN, required.API_BEARER_TOKEN);
-  assert.equal(worker.depends_on.app.condition, "service_healthy");
-  assert.equal(worker.environment.CRAWL_LATEST_CRON, "0 */3 * * *");
-  assert.equal(worker.environment.TZ, "Asia/Tokyo");
-  assert.equal(worker.restart, "unless-stopped");
+  assert.deepEqual(Object.keys(compose.services).sort(), ["app", "db"]);
   assert.equal(app.depends_on.db.condition, "service_healthy");
-  assert.deepEqual(worker.profiles, ["crawlers"]);
   assert.deepEqual(Object.keys(compose.volumes).sort(), [
     "crawler_artifacts",
-    "crawler_worker_artifacts",
     "postgres_data",
     "share_images",
   ]);
@@ -83,20 +74,76 @@ test("production Compose isolates tokens and waits for DB/API health", {
   );
 });
 
-test("production Compose uses the new image and container names with the existing DB alias", {
+test("production Compose uses the app image and existing DB alias", {
   skip: !available && process.env.CI !== "true",
 }, () => {
   const result = config({ APP_IMAGE: "" }, true);
   assert.equal(result.status, 0, result.stderr);
   const {
-    services: { app, db, "crawl-latest-scheduler": worker },
+    services: { app, db },
   } = JSON.parse(result.stdout);
   assert.equal(app.image, "ghcr.io/babcs2035/gelande-lab:latest");
-  assert.equal(worker.image, app.image);
   assert.equal(app.container_name, "gelande-lab-app");
   assert.equal(db.container_name, "gelande-lab-db");
-  assert.equal(worker.container_name, "gelande-lab-crawl-latest-scheduler");
   assert.ok(db.networks.default.aliases.includes("rusutsu-db"));
+});
+
+test("dedicated crawler Compose has API access and artifacts without a database", {
+  skip: !available && process.env.CI !== "true",
+}, () => {
+  const result = spawnSync(
+    "docker",
+    [
+      "compose",
+      "--env-file",
+      "/dev/null",
+      "-f",
+      "docker-compose.crawler.yml",
+      "config",
+      "--format",
+      "json",
+    ],
+    {
+      env: {
+        ...process.env,
+        CRAWLER_IMAGE: "ghcr.io/babcs2035/gelande-lab-crawler:abc",
+        API_BASE_URL: "https://example.test/rusutsu",
+        CRAWLER_API_TOKEN: "a".repeat(64),
+      },
+      encoding: "utf8",
+    },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  const compose = JSON.parse(result.stdout);
+  const { crawler } = compose.services;
+  assert.equal(
+    crawler.environment.API_BASE_URL,
+    "https://example.test/rusutsu",
+  );
+  assert.equal(crawler.environment.CRAWLER_API_TOKEN, "a".repeat(64));
+  assert.equal(crawler.environment.API_BEARER_TOKEN, "a".repeat(64));
+  assert.equal(crawler.environment.DATABASE_URL, undefined);
+  assert.equal(crawler.environment.CRAWLER_START_PAUSED, "true");
+  assert.equal(crawler.restart, "unless-stopped");
+  assert.deepEqual(Object.keys(compose.volumes).sort(), [
+    "crawler_artifacts",
+    "crawler_maintenance",
+    "crawler_tour_links",
+  ]);
+  assert.ok(
+    crawler.volumes.some(
+      (volume: { source: string; target: string }) =>
+        volume.source === "crawler_maintenance" &&
+        volume.target === "/app/src/private/data/maintenance",
+    ),
+  );
+  assert.ok(
+    crawler.volumes.some(
+      (volume: { source: string; target: string }) =>
+        volume.source === "crawler_tour_links" &&
+        volume.target === "/app/src/private/data/tour-links",
+    ),
+  );
 });
 
 for (const key of Object.keys(required)) {

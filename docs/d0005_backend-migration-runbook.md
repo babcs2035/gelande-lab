@@ -13,7 +13,7 @@ SSH ユーザーのホームに書込みでき，Docker を操作できること
 | --- | --- | --- |
 | 既存 PostgreSQL volume | 基本情報，運用文書，短縮名，公開設定，認証情報，取得履歴 | 実際の volume 名を既存 db から取得し，external volume として再利用 |
 | `crawler_artifacts` | 警告・失敗 DOM | Docker volume，UID 1001 の権限を配備時に準備 |
-| `crawler_worker_artifacts` | 日次 report，lock | 別 Docker volume．古い lock を復元しない |
+| 専用ホストの `crawler_artifacts` | 実行状態とバッチレポート | 専用クローラーの Docker volume |
 | `~/.local/state/rusutsu/<Compose project>/` | 自動生成した運用設定と配備成功記録 | SSH ユーザー所有，0700．設定は 0600 |
 | cron で指定する非公開ディレクトリ | PostgreSQL の dump | VPS 側で保存先を用意し，HTTP 配信・Git・イメージのビルド対象から外す |
 
@@ -35,7 +35,6 @@ Settings → Secrets and variables → Actions で設定する．
 | 名前 | 初回 | 以後 |
 | --- | --- | --- |
 | `INITIALIZE_CANONICAL_DATA` | `true` | 初回成功後 `false` |
-| `ENABLE_CRAWL_LATEST_SCHEDULER` | 未設定または `true` で有効 | 停止時だけ `false` として再デプロイ |
 | `API_BASE_URL` | `https://gelande-lab.com` | URL 変更時だけ更新 |
 | `NEXT_PUBLIC_APP_ORIGIN` | `https://gelande-lab.com` | 公開オリジンを変更したときだけ更新 |
 | `NEXT_PUBLIC_BASE_PATH` | `/` でルート配信 | 公開パスを変更したときだけ更新 |
@@ -68,10 +67,10 @@ Secrets/Variables の保存だけでは VPS は変わらず，次の CI/CD 実�
 9. GitHub 設定を合成した `pending.env.sh` を 0600 で生成する．値を安全にシェル引用し，改行・不正キーを拒否する．
 10. `.env` を上書きせず，生成した環境変数で Compose を展開する．DB volume は external とし，存在確認する．空 volume の自動作成を防ぐ．
 11. DB が停止中なら，既存コンテナを作り直さずに起動する．新しいアプリ環境から既存 DB へ接続し，スキー場マスターがあることを確認する．
-12. 通常配備では Service Worker を運用領域に確定し，アプリへ読み取り専用でマウントする．app/scheduler 専用の DOM volume の権限も準備する．
-13. app と scheduler を停止し，DB を健康確認して `prisma migrate deploy` を実行する．volume は削除しない．
+12. 通常配備では Service Worker を運用領域に確定し，アプリへ読み取り専用でマウントする．app の診断 DOM volume の権限も準備する．
+13. app を停止し，DB を健康確認して `prisma migrate deploy` を実行する．volume は削除しない．
 14. 初回指定時だけ，文書→短縮名の順で取り込む．
-15. 正本の地図が未移行の場合は，地図・営業集計・推薦特徴量を同じ transaction で移行する．app と，有効化指定された scheduler を起動する．
+15. 正本の地図が未移行の場合は，地図・営業集計・推薦特徴量を同じ transaction で移行する．app を起動する．
 16. ビルド済みのベースパスで内部 healthcheck を行い，公開 URL とその配下の `/api/ready` の本文受信を確認する．ローカルと公開 HTTPS の両方で，配信中の Worker が運用領域のファイルと一致することも確認する．
 17. 成功時だけ設定を `runtime.env.sh` へ確定し，成功 SHA を保存する．
 
@@ -124,14 +123,7 @@ mise run crawl:latest -- --local-files --resort rusutsu-resort
 mise run crawl:latest -- --remote-api --resort rusutsu-resort
 ```
 
-scheduler は標準で有効である．運転を再開する場合は `ENABLE_CRAWL_LATEST_SCHEDULER` を `true` にするか削除し，通常の配備を行う．
-
-ktak サーバーの専用コンテナで，最新情報は 3 時間ごと (0・3・6・9・12・15・18・21 時 JST) に実行する．
-デプロイ時には古い cron 設定を `0 */3 * * *` へ更新する．雪マジは本番 app 内で毎日 03:00 JST．
-起動状態と次回実行時刻は，専用コンテナの起動ログで確認する．
-起動直後には実行せず，多重実行を抑止する．最新情報のスイッチは雪マジを止めない．
-旧来の基本情報・天気等のコードと手動コマンドは残すが定期実行しない．
-未知状態などは推測変換せず，問題のあるカテゴリを保留する．雪マジは全取得・検証成功時だけ更新する．
+営業情報，リフト券の出典点検，雪マジ，ツアーリンクは `gelande-lab-crawler` 内の cron が実行する．予定・手動実行・実行状態の確認は [専用クローラーの配備と実行](d0022_crawler-deployment.md) を参照する．
 
 診断取得には `API_BEARER_TOKEN` を使う．
 
@@ -181,7 +173,7 @@ API_BEARER_TOKEN="GitHubと同じキー"
 ## 8. 公開する変更と，失敗時の対応
 
 アプリ，内部 API，worker の通信契約を変える配備では，対応するアプリと private submodule のリビジョンを組にする．切り戻しでも同じ組を使う．
-切り戻しは現行の `main` の CI/CD を手動実行し，`rollback_image_sha` に配備成功記録の直前版の SHA を指定する．現行の運用ファイルを使い，記録済みのイメージから app と scheduler を起動する．Service Worker は運用領域に確定済みの版を引き続き配信する．対象を照合できない場合や，運用領域に Service Worker がない場合は，アプリの停止前に終了する．
+切り戻しは現行の `main` の CI/CD を手動実行し，`rollback_image_sha` に配備成功記録の直前版の SHA を指定する．現行の運用ファイルを使い，記録済みのイメージから app を起動する．Service Worker は運用領域に確定済みの版を引き続き配信する．対象を照合できない場合や，運用領域に Service Worker がない場合は，アプリの停止前に終了する．
 
 DB の復元が必要な場合は，一時 DB での復元を先に確認し，別の承認済み操作として扱う．
 

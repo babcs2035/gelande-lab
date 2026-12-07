@@ -33,7 +33,7 @@ flowchart LR
     productionBrowser["本番の管理画面<br/>ブラウザー"] --> productionApp["本番 Next.js"]
     localBrowser["ローカルの管理画面<br/>ブラウザー"] --> localApp["ローカル Next.js"]
     localApp -->|"HTTPS + API_BEARER_TOKEN"| productionApp
-    crawler["本番の crawl_latest 専用 scheduler<br/>3時間ごと (0・3・…・21時 JST)"] -->|"HTTPS + API_BEARER_TOKEN"| productionApp
+    crawler["別ホストの gelande-lab-crawler<br/>コンテナ内の cron で定期実行"] -->|"HTTPS + CRAWLER_API_TOKEN"| productionApp
     cli["診断 DOM を取得する CLI"] -->|"HTTPS + API_BEARER_TOKEN"| productionApp
     productionApp --> postgres["本番 PostgreSQL"]
 ```
@@ -239,27 +239,11 @@ Cookie，Authorization，API key，フォーム値等は DOM 保存前に除去�
 
 ## 定期実行するクローラー
 
-「コードを残すこと」と「自動で動かすこと」は別である．
+本番の外部サイト巡回は別ホストの `gelande-lab-crawler` で実行する．営業情報は 3 時間ごと，リフト券の出典点検・雪マジ・ツアーリンクは毎日 03:30（JST）にコンテナ内の cron が起動する．営業情報の実行対象は `resorts/*.ts` から列挙し，テンプレート，旧版，テストを除外する．
 
-- 従来のクローラー本体と `mise run crawl:*`，`crawl:all` は削除せず，必要時に手動実行
-  できる状態で残す．
-- アプリ内の従来スケジューラーが自動実行するのは，毎日 03:00 (JST) の
-  `crawlYukiMagi.ts` だけにする．コンテナ起動直後には実行しない．
-- 複数コンテナが同時に 03:00 を迎えても，PostgreSQL のロックで同じクローラーの重複実行を
-  防ぐ．アプリが 03:00 に停止していた場合の再実行はしないため，将来複数台運用にするなら
-  外部の単一 scheduler へ移す．
-- 雪マジは取得・検証がすべて成功したときだけ DB を更新する．0 件，取得失敗，形式異常なら
-  既存 DB を変更しない．
-- 各スキー場の `crawl_latest` は別系統である．現在の約 310 本は，本番デプロイで標準で `crawlers` profile を有効化した
-  `crawl-latest-scheduler` コンテナが 3 時間ごと (0・3・6・9・12・15・18・21 時 JST) に実行し，結果を内部 API へ送る．
-  1 回の一括実行は約 2 時間かかる．scheduler は起動直後には実行せず，同じ枠の二重実行と前回バッチへの重複
-  （前回が終わっていなければ今回の枠を省略）を避ける．
-- 実行対象は `resorts/*.ts` から自動列挙し，`template.ts`，`*_before.ts`，テストファイルは
-  除外する．現在 93 本だが，条件を満たすクローラーを追加すれば対象数も増える．
+`/api/admin/crawler` は巡回に必要な施設データ・出典 URL を返し，専用ホストで取得した結果を検証・保存する．正常結果は DB に，警告・失敗の診断 DOM はアプリ側の非公開 volume に保存する．クローラーには `API_BASE_URL` と専用の `CRAWLER_API_TOKEN` を渡す．
 
-専用 scheduler にも `API_BASE_URL` と
-`API_BEARER_TOKEN` を設定する．これにより正常結果は DB へ，警告・失敗 DOM は本番の
-非公開 volume へ送られる．scheduler へ本番 DB の接続文字列は渡さない．日次 lock とバッチレポートは `crawler_worker_artifacts` volume へ保存する．
+専用ホストの永続 volume には実行枠ごとの状態とバッチレポートを保存する．ローカルでの個別実行に加え，専用コンテナでも同じ収集処理を手動で実行できる．[専用クローラーの配備と実行](d0022_crawler-deployment.md)
 
 ## GitHub に残すもの
 
@@ -294,5 +278,5 @@ Cookie，Authorization，API key，フォーム値等は DOM 保存前に除去�
 ## 配備とバックアップ
 
 GitHub の設定・配備と VPS からの DB エクスポートは [運用手順](d0005_backend-migration-runbook.md) を参照する．
-本番アプリは DB に直接接続する．独立 scheduler は内部 API の URL とトークンで通信する．
+本番アプリは DB に直接接続し，専用クローラーは内部 API と通信する．
 ローカルのアプリを正本 API へ接続する場合も同じ設定名を使い，非 loopback の接続には HTTPS を使う．

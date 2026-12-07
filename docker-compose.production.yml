@@ -21,6 +21,7 @@ services:
       - COMMUNITY_MODERATION_MODEL=${COMMUNITY_MODERATION_MODEL:-site-safety}
       - CONTRIBUTION_TRUST_PROXY=${CONTRIBUTION_TRUST_PROXY:-false}
       - API_BEARER_TOKEN=${API_BEARER_TOKEN:?API_BEARER_TOKEN is required}
+      - CRAWLER_API_TOKEN=${CRAWLER_API_TOKEN:-}
       - CRAWLER_ARTIFACT_ROOT=/app/var/crawler-artifacts
       - CRAWLER_ARTIFACT_RETENTION_DAYS=${CRAWLER_ARTIFACT_RETENTION_DAYS:-30}
       - SHARE_IMAGE_CACHE_ROOT=/app/var/share-images
@@ -45,35 +46,6 @@ services:
       retries: 6
     depends_on:
       db:
-        condition: service_healthy
-
-  # アプリとは別の専用scheduler。起動時にはクロールせず、
-  # 次の3時間ごとの枠（0・3・6…21時 JST）まで待機する。
-  crawl-latest-scheduler:
-    profiles: ["crawlers"]
-    image: ${APP_IMAGE:-ghcr.io/babcs2035/gelande-lab:latest}
-    container_name: gelande-lab-crawl-latest-scheduler
-    init: true
-    environment:
-      - NODE_ENV=production
-      - TZ=Asia/Tokyo
-      - API_BASE_URL=${API_BASE_URL:?API_BASE_URL is required for crawl_latest scheduler}
-      - API_BEARER_TOKEN=${API_BEARER_TOKEN:?API_BEARER_TOKEN is required}
-      - CRAWL_LATEST_CRON=${CRAWL_LATEST_CRON:-0 */3 * * *}
-      - CRAWL_LATEST_CONCURRENCY=${CRAWL_LATEST_CONCURRENCY:-1}
-      - CRAWL_LATEST_TIMEOUT_MS=${CRAWL_LATEST_TIMEOUT_MS:-1200000}
-      - CRAWLER_ARTIFACT_ROOT=/app/var/crawler-worker-artifacts
-    command:
-      - node
-      - --import
-      - tsx
-      - scripts/scheduleCrawlLatest.ts
-    volumes:
-      - crawler_worker_artifacts:/app/var/crawler-worker-artifacts
-    restart: unless-stopped
-    stop_grace_period: 30s
-    depends_on:
-      app:
         condition: service_healthy
 
   db:
@@ -106,4 +78,3 @@ volumes:
     name: ${POSTGRES_VOLUME:?POSTGRES_VOLUME must identify the existing database volume}
   crawler_artifacts:
   share_images:
-  crawler_worker_artifacts:

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   authorizeApiBearerToken,
+  authorizeCrawlerApiToken,
+  deriveCrawlerApiToken,
   hasValidInternalDataApiToken,
 } from "./internalDataApiToken";
 
@@ -46,4 +48,35 @@ test("rejects missing, malformed, and different tokens", () => {
     false,
   );
   assert.equal(hasValidInternalDataApiToken("Bearer token", ""), false);
+});
+
+test("the crawler token cannot authenticate against general administrative endpoints", () => {
+  const environment = { API_BEARER_TOKEN: "test-admin-token" };
+  const bearer = `Bearer ${deriveCrawlerApiToken(environment.API_BEARER_TOKEN)}`;
+  assert.equal(authorizeCrawlerApiToken(bearer, environment), true);
+  assert.deepEqual(authorizeApiBearerToken(bearer, environment), {
+    authorized: false,
+    reason: "UNAUTHORIZED",
+  });
+});
+
+test("an explicit crawler token replaces the derived token", () => {
+  const environment = {
+    API_BEARER_TOKEN: "test-admin-token",
+    CRAWLER_API_TOKEN: "test-crawler-token",
+  };
+  assert.equal(
+    authorizeCrawlerApiToken(
+      `Bearer ${environment.CRAWLER_API_TOKEN}`,
+      environment,
+    ),
+    true,
+  );
+  assert.equal(
+    authorizeCrawlerApiToken(
+      `Bearer ${deriveCrawlerApiToken(environment.API_BEARER_TOKEN)}`,
+      environment,
+    ),
+    false,
+  );
 });

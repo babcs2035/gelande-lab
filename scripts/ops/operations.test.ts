@@ -41,8 +41,11 @@ elif args[0]=='inspect':
     elif '.State.Running' in args[args.index('--format')+1]: print('false' if mode=='stopped-db' else 'true')
     elif '.Image' in args[args.index('--format')+1]: print('sha256:'+'a'*64)
     elif 'Labels' in args[args.index('--format')+1]: print('test-project')
-elif args[0:2]==['container','inspect'] and mode=='legacy-names':
-    sys.exit(1)
+elif args[0:2]==['container','inspect']:
+    if mode=='legacy-names': sys.exit(1)
+    if '--format' in args and '.State.Running' in args[args.index('--format')+1]: print('true')
+elif args[0]=='top' and mode=='legacy-crawler-busy':
+    print('node --import tsx /app/scripts/runCrawlLatestBatch.ts --remote-api')
 elif args[0]=='run' and '--workdir' in args:
     start=args.index('--entrypoint')+3
     script=args[start:]
@@ -454,48 +457,46 @@ for (const failure of [
   });
 }
 
-test("deployment starts the scheduler when the GitHub flag is unset", () => {
+test("app deployment completes without crawler profile settings", () => {
   const f = fixture();
   try {
-    const result = f.run("deploy.sh", {
-      ENABLE_CRAWL_LATEST_SCHEDULER: "",
-      COMPOSE_PROFILES: "",
-    });
+    const result = f.run("deploy.sh");
     assert.equal(result.status, 0, result.stderr);
     assert.ok(
-      f.calls().includes("up -d --wait --wait-timeout 180 [profiles=crawlers]"),
+      f.calls().includes("up -d --wait --wait-timeout 180 [profiles=]"),
     );
+    const calls = f.calls();
+    assert.doesNotMatch(calls, /up.*crawl-latest-scheduler|profiles=crawlers/u);
+    const stopLegacyScheduler = calls.indexOf(
+      "docker stop --time 30 gelande-lab-crawl-latest-scheduler",
+    );
+    const stopApp = calls.indexOf(
+      "docker compose --env-file /dev/null -p test-project -f docker-compose.production.yml stop app",
+    );
+    assert.ok(stopLegacyScheduler >= 0 && stopApp > stopLegacyScheduler);
     const saved = readFileSync(
       path.join(f.stateRoot, "runtime.env.sh"),
       "utf8",
     );
-    assert.ok(saved.includes("export CRAWL_LATEST_CRON='0 */3 * * *'"));
+    assert.doesNotMatch(saved, /CRAWL_LATEST_CRON/u);
   } finally {
     f.clean();
   }
 });
 
-for (const enabled of [false, true]) {
-  test(`GitHub flag controls scheduler startup (${enabled})`, () => {
-    const f = fixture();
-    try {
-      const result = f.run("deploy.sh", {
-        ENABLE_CRAWL_LATEST_SCHEDULER: String(enabled),
-        COMPOSE_PROFILES: "crawlers",
-      });
-      assert.equal(result.status, 0, result.stderr);
-      assert.ok(
-        f
-          .calls()
-          .includes(
-            `up -d --wait --wait-timeout 180 [profiles=${enabled ? "crawlers" : ""}]`,
-          ),
-      );
-    } finally {
-      f.clean();
-    }
-  });
-}
+test("cutover leaves the app running while the old crawler has an active batch", () => {
+  const f = fixture();
+  try {
+    const result = f.run("deploy.sh", {
+      OPS_TEST_FAILURE: "legacy-crawler-busy",
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /legacy crawler is still running/u);
+    assert.doesNotMatch(f.calls(), / stop |migrate deploy/u);
+  } finally {
+    f.clean();
+  }
+});
 
 test("canonical container rejects remote client mode without leaking its URL", () => {
   const result = spawnSync(

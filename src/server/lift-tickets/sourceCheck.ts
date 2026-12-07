@@ -1,8 +1,11 @@
 import "server-only";
 
-import type { BrowserContext } from "playwright";
+import type { Prisma } from "@prisma/client";
+import type {
+  LiftTicketPageObservation,
+  LiftTicketPageTarget,
+} from "@/lib/liftTicketPageObservations";
 import {
-  amountsInText,
   isFileUrl,
   isWatchedSourceUrl,
   judgeOffers,
@@ -20,135 +23,120 @@ import {
 // 前は載っていたのに続けて消えた Web・前売・早割の券を、公開時に販売終了として扱う。
 // AI は使わない。外す規則は sourceCheckRules.ts。
 
-/**
- * 同時に開くページ数。他のクローラー（営業情報・雪マジ・ツアーリンク）は1ページずつ開くので、
- * それに近い負荷に抑える（約1,900ページで1時間弱）
- */
-const CONCURRENCY = 2;
-/** 開けなかったページは、間を空けてこの回数まで試し直す（一時的な不調で外さないため） */
-const RETRY_DELAYS_MS = [5_000, 20_000];
-const BROWSER_UA =
-  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-
-const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-
 /** 日本時間の今日（YYYY-MM-DD） */
 const todayInJapan = (now: Date) =>
   new Date(now.getTime() + 9 * 3_600_000).toISOString().slice(0, 10);
 
-/**
- * ページの文字（非表示のタブの中も含む。script・style は除き、要素ごとに改行で区切る）。
- * 関数ではなく文字列で渡す（TypeScript の変換が足す補助関数はブラウザ側に無く、関数だと失敗する）
- */
-const PAGE_TEXT_SCRIPT = `(() => {
-  const parts = [];
-  if (!document.body) return "";
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
-    acceptNode: node => node.parentElement && node.parentElement.closest("script,style,noscript,template")
-      ? NodeFilter.FILTER_REJECT
-      : NodeFilter.FILTER_ACCEPT,
-  });
-  while (walker.nextNode()) parts.push(walker.currentNode.nodeValue || "");
-  return parts.join("\\n");
-})()`;
-
-/** この割合以上のページを開けなかった回は、点検そのものの失敗として記録する（気づけるように） */
+/** この割合以上のページが確認できなければ，点検全体を失敗として扱う． */
 const FAILED_PAGE_RATIO_LIMIT = 0.5;
+const SAVE_BATCH_SIZE = 1_000;
+export const LIFT_TICKET_SOURCE_CHECK_KEY =
+  "crawler-write/lift-ticket-source-check";
 
-type PageResult = { amounts: Set<number> | null; failure?: string };
-
-/**
- * ページを開いて、本文の金額を返す。タブで切り替える料金表も拾うよう、非表示の要素の文字も読む。
- * 開けない（通信の失敗・4xx/5xx・本文が空）ときは試し直し、それでも駄目なら null（確かめられない）
- */
-async function readPage(
-  context: BrowserContext,
-  url: string,
-): Promise<PageResult> {
-  let failure = "";
-  for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
-    if (attempt > 0) await sleep(RETRY_DELAYS_MS[attempt - 1]);
-    const page = await context.newPage();
-    try {
-      const response = await page.goto(url, {
-        waitUntil: "domcontentloaded",
-        timeout: 30_000,
-      });
-      await page
-        .waitForLoadState("networkidle", { timeout: 5_000 })
-        .catch(() => {});
-      const status = response?.status() ?? 0;
-      const text = await page.evaluate<string>(PAGE_TEXT_SCRIPT);
-      if (status >= 400 || status === 0) failure = `HTTP ${status}`;
-      else if (text.trim().length < 50) failure = "本文が空";
-      else return { amounts: amountsInText(text) };
-    } catch (error) {
-      failure = error instanceof Error ? error.message.split("\n")[0] : "error";
-    } finally {
-      await page.close().catch(() => {});
-    }
-  }
-  return { amounts: null, failure: failure.slice(0, 120) };
-}
-
-async function mapLimit<T>(
-  items: T[],
-  limit: number,
-  task: (item: T) => Promise<void>,
-) {
-  let index = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(limit, items.length) }, async () => {
-      while (index < items.length) await task(items[index++]);
-    }),
-  );
-}
+/** 点検結果が少なすぎる場合は，判定更新を見送った理由をクローラーに返す． */
+export class IncompleteLiftTicketSourceCheck extends Error {}
 
 const recordKey = (
   r: Pick<OfferCheckRecord, "skiResortId" | "seasonId" | "offerId">,
 ) => `${r.skiResortId}\u0000${r.seasonId}\u0000${r.offerId}`;
 
-/** 毎日の点検の本体。結果の要約（実行記録に残す1行）を返す */
-export async function runLiftTicketSourceCheck(
-  now = new Date(),
-): Promise<string> {
+/** 点検対象を保存済みの料金シーズンから求める． */
+async function readTargets(
+  database: Pick<Prisma.TransactionClient, "liftTicketSeason">,
+  now: Date,
+) {
   const today = todayInJapan(now);
-  const seasons = await prisma.liftTicketSeason.findMany({
+  const seasons = await database.liftTicketSeason.findMany({
+    where: { updatedAt: { lte: now } },
     select: { skiResortId: true, seasonId: true, data: true },
   });
-  const targets = seasons
+  return seasons
     .map(season => ({
       skiResortId: season.skiResortId,
       seasonId: season.seasonId,
       offers: offersToVerify(season.data, today, isWatchedSourceUrl),
     }))
     .filter(target => target.offers.length > 0);
+}
 
-  const urls = [
+/** PDF などの添付資料を，本文を点検する対象から外す． */
+function sourceUrls(
+  targets: Awaited<ReturnType<typeof readTargets>>,
+): string[] {
+  return [
     ...new Set(targets.flatMap(t => t.offers.flatMap(o => o.urls))),
   ].filter(url => !isFileUrl(url));
-  const pages = new Map<string, Set<number> | null>();
-  let failedPages = 0;
-  const { chromium } = await import("playwright");
-  const browser = await chromium.launch();
-  try {
-    const context = await browser.newContext({
-      userAgent: BROWSER_UA,
-      locale: "ja-JP",
-      viewport: { width: 1280, height: 900 },
-      ignoreHTTPSErrors: true,
-    });
-    await mapLimit(urls, CONCURRENCY, async url => {
-      const result = await readPage(context, url);
-      if (result.amounts === null) failedPages++;
-      pages.set(url, result.amounts);
-    });
-    await context.close();
-  } finally {
-    await browser.close();
-  }
+}
 
-  const previousRows = await prisma.liftTicketOfferCheck.findMany();
+/** 取得が必要な URL と判定に使う価格だけを返す． */
+export async function listLiftTicketSourcePages(
+  now: Date,
+): Promise<LiftTicketPageTarget[]> {
+  const amounts = new Map<string, Set<number>>();
+  for (const target of await readTargets(prisma, now)) {
+    for (const offer of target.offers) {
+      for (const url of offer.urls) {
+        if (isFileUrl(url)) continue;
+        const prices = amounts.get(url) ?? new Set<number>();
+        prices.add(offer.amount);
+        amounts.set(url, prices);
+      }
+    }
+  }
+  return Array.from(amounts, ([url, prices]) => ({
+    url,
+    expectedAmounts: [...prices],
+  }));
+}
+
+/** ページの観測結果を保存済みの料金データと照合する． */
+export async function saveLiftTicketSourceCheck(
+  slot: Date,
+  now: Date,
+  observations: readonly LiftTicketPageObservation[],
+): Promise<string> {
+  // 判定と実行枠の確定を同じ transaction に含め，応答喪失後の再送で判定を進めない．
+  return prisma.$transaction(
+    async transaction => {
+      const previous = await transaction.crawlLog.findUnique({
+        where: { crawlerName: LIFT_TICKET_SOURCE_CHECK_KEY },
+      });
+      if (previous && previous.lastRunAt >= slot)
+        return previous.message ?? "Already recorded";
+      const message = await saveObservations(transaction, now, observations);
+      const update = { lastRunAt: slot, status: "success", message };
+      await transaction.crawlLog.upsert({
+        where: { crawlerName: LIFT_TICKET_SOURCE_CHECK_KEY },
+        create: { crawlerName: LIFT_TICKET_SOURCE_CHECK_KEY, ...update },
+        update,
+      });
+      return message;
+    },
+    { isolationLevel: "Serializable", timeout: 120_000 },
+  );
+}
+
+/** 同じ snapshot で点検対象と過去の判定を読み，結果を反映する． */
+async function saveObservations(
+  transaction: Prisma.TransactionClient,
+  now: Date,
+  observations: readonly LiftTicketPageObservation[],
+): Promise<string> {
+  const targets = await readTargets(transaction, now);
+  const urls = sourceUrls(targets);
+  const pages = new Map(
+    observations.map(({ url, amounts }) => [
+      url,
+      amounts === null ? null : new Set(amounts),
+    ]),
+  );
+  const failedPages = urls.filter(url => pages.get(url) == null).length;
+  if (urls.length && failedPages / urls.length >= FAILED_PAGE_RATIO_LIMIT)
+    throw new IncompleteLiftTicketSourceCheck(
+      `出典のページ${urls.length}件のうち${failedPages}件を確認できないため，判定を保存しない．`,
+    );
+
+  const previousRows = await transaction.liftTicketOfferCheck.findMany();
   const previous = new Map<string, OfferCheckRecord>(
     previousRows.map(row => [
       recordKey(row),
@@ -177,33 +165,18 @@ export async function runLiftTicketSourceCheck(
   );
   const decision = decideExclusions(records, previous, now);
 
-  // 点検した券の記録だけを持つ（データから消えた券・終わったシーズンの記録は消す）
-  // 点検の途中で料金データが保存し直されたシーズンは、古い本文で判定したので書かない（翌日数え直す）
-  await prisma.$transaction(
-    async transaction => {
-      const updated = await transaction.liftTicketSeason.findMany({
-        where: { updatedAt: { gt: now } },
-        select: { skiResortId: true, seasonId: true },
-      });
-      const stale = new Set(
-        updated.map(s => `${s.skiResortId}\u0000${s.seasonId}`),
-      );
-      const fresh = records.filter(
-        r => !stale.has(`${r.skiResortId}\u0000${r.seasonId}`),
-      );
-      await transaction.liftTicketOfferCheck.deleteMany();
-      for (let i = 0; i < fresh.length; i += 1_000)
-        await transaction.liftTicketOfferCheck.createMany({
-          data: fresh.slice(i, i + 1_000),
-        });
-    },
-    { timeout: 120_000 },
-  );
-
-  if (urls.length > 0 && failedPages / urls.length >= FAILED_PAGE_RATIO_LIMIT)
-    throw new Error(
-      `出典のページ${urls.length}件のうち${failedPages}件を開けなかった（点検の環境の問題の可能性。券は外していない）`,
-    );
+  // 点検中に保存し直したシーズンの判定は，次の点検まで保持する．
+  const changed = await transaction.liftTicketSeason.findMany({
+    where: { updatedAt: { gt: now } },
+    select: { skiResortId: true, seasonId: true },
+  });
+  await transaction.liftTicketOfferCheck.deleteMany({
+    ...(changed.length ? { where: { NOT: { OR: changed } } } : {}),
+  });
+  for (let i = 0; i < records.length; i += SAVE_BATCH_SIZE)
+    await transaction.liftTicketOfferCheck.createMany({
+      data: records.slice(i, i + SAVE_BATCH_SIZE),
+    });
 
   const count = (status: OfferCheckStatus) =>
     records.filter(r => r.status === status).length;

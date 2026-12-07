@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const authorizationError = requireInternalApiRequest(request);
+  const authorizationError = requireInternalApiRequest(request, true);
   if (authorizationError) return authorizationError;
   const searchParams = new URL(request.url).searchParams;
   if ([...searchParams.keys()].length > 0) {

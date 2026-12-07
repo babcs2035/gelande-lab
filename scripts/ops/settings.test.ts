@@ -23,14 +23,6 @@ test("bootstrap preserves DB identity/credentials, OAuth and ports and normalize
   assert.equal(output.DB_PORT, "15432");
   assert.equal(output.AUTH_URL, "https://example.test");
   assert.equal(output.API_BASE_URL, "https://example.test/rusutsu");
-  assert.equal(output.CRAWL_LATEST_CRON, "0 */3 * * *");
-});
-
-test("deployment replaces an old app cron with the every-3-hours JST schedule", () => {
-  const containers = existingContainers();
-  containers[1].Config.Env.push("CRAWL_LATEST_CRON=0 7 * * *");
-  const output = prepareEnvironment(containers, settings);
-  assert.equal(output.CRAWL_LATEST_CRON, "0 */3 * * *");
 });
 
 test("community moderation settings survive deploys and explicit updates", () => {
@@ -48,6 +40,19 @@ test("community moderation settings survive deploys and explicit updates", () =>
     OPENAI_API_KEY: "test-provider-key",
   });
   assert.equal(changed.OPENAI_API_KEY, "test-provider-key");
+});
+
+test("crawler API token is optional and preserves an existing app value", () => {
+  const containers = existingContainers();
+  containers[1].Config.Env.push("CRAWLER_API_TOKEN=existing-crawler-token");
+  const preserved = prepareEnvironment(containers, {
+    ...settings,
+    CRAWLER_API_TOKEN: "",
+  });
+  assert.equal(preserved.CRAWLER_API_TOKEN, "existing-crawler-token");
+
+  const updated = prepareEnvironment(containers, settings);
+  assert.equal(updated.CRAWLER_API_TOKEN, settings.CRAWLER_API_TOKEN);
 });
 
 test("explicit GitHub API URL overrides the existing public origin", () => {
@@ -79,6 +84,7 @@ for (const failure of [
   "missing-url",
   "missing-auth",
   "weak-token",
+  "weak-crawler-token",
 ]) {
   test(`bootstrap rejects ${failure} without printing secret values`, () => {
     const containers = existingContainers();
@@ -103,6 +109,7 @@ for (const failure of [
         s => !s.startsWith("AUTH_SECRET="),
       );
     if (failure === "weak-token") updates.API_BEARER_TOKEN = "short";
+    if (failure === "weak-crawler-token") updates.CRAWLER_API_TOKEN = "short";
     assert.throws(
       () => prepareEnvironment(containers, updates),
       error => {
@@ -162,6 +169,10 @@ test("GitHub settings payload is masked and incomplete Secrets never emit a payl
       JSON.parse(Buffer.from(payload, "base64").toString()).API_BEARER_TOKEN,
       settings.API_BEARER_TOKEN,
     );
+    assert.equal(
+      JSON.parse(Buffer.from(payload, "base64").toString()).CRAWLER_API_TOKEN,
+      settings.CRAWLER_API_TOKEN,
+    );
     assert.ok(!result.stdout.includes(settings.API_BEARER_TOKEN));
     const failed = spawnSync(
       process.execPath,
@@ -170,6 +181,7 @@ test("GitHub settings payload is masked and incomplete Secrets never emit a payl
         env: {
           ...process.env,
           ...settings,
+          CRAWLER_API_TOKEN: "",
           API_BEARER_TOKEN: "",
           GITHUB_ENV: path.join(directory, "rejected"),
         },
@@ -178,6 +190,31 @@ test("GitHub settings payload is masked and incomplete Secrets never emit a payl
     );
     assert.equal(failed.status, 1);
     assert.equal(existsSync(path.join(directory, "rejected")), false);
+    const withoutCrawlerToken = spawnSync(
+      process.execPath,
+      ["scripts/ops/production-settings.ts"],
+      {
+        env: {
+          ...process.env,
+          ...settings,
+          CRAWLER_API_TOKEN: "",
+          GITHUB_ENV: path.join(directory, "without-crawler-token"),
+        },
+        encoding: "utf8",
+      },
+    );
+    assert.equal(withoutCrawlerToken.status, 0, withoutCrawlerToken.stderr);
+    const optionalPayload = readFileSync(
+      path.join(directory, "without-crawler-token"),
+      "utf8",
+    )
+      .trim()
+      .split("=")[1];
+    assert.equal(
+      JSON.parse(Buffer.from(optionalPayload, "base64").toString())
+        .CRAWLER_API_TOKEN,
+      "",
+    );
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

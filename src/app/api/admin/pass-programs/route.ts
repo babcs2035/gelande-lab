@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
  * 手元のクローラーから 1 サービス分の対象スキー場を受け取り，差分を返すか DB に反映する．
  */
 export async function PUT(request: Request): Promise<Response> {
-  const denied = requireInternalApiRequest(request);
+  const denied = requireInternalApiRequest(request, true);
   if (denied) return denied;
   try {
     const input = passProgramSyncSchema.parse(

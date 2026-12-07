@@ -1,5 +1,6 @@
 export const settings: Record<string, string> = {
   API_BEARER_TOKEN: "a".repeat(64),
+  CRAWLER_API_TOKEN: "b".repeat(64),
   API_BASE_URL: "https://example.test/rusutsu/",
 };
 

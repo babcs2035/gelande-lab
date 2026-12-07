@@ -36,10 +36,14 @@ const parseIds = (raw: string | null) => {
 };
 
 export async function GET(request: Request) {
-  const authorizationError = requireInternalApiRequest(request);
+  const searchParams = new URL(request.url).searchParams;
+  const requestedView = searchParams.get("view");
+  const authorizationError = requireInternalApiRequest(
+    request,
+    requestedView === "admin" || requestedView === "tour-matching",
+  );
   if (authorizationError) return authorizationError;
 
-  const searchParams = new URL(request.url).searchParams;
   if ([...searchParams.keys()].some(key => key !== "view" && key !== "ids")) {
     return internalApiError(400, "INVALID_QUERY", "Unknown query parameter");
   }

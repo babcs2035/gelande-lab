@@ -10,14 +10,14 @@
 ## ジョブ構成と依存
 
 ```
-Code Quality Checks ──┬──> Build and Push Image ──┐
-                      │                            └──> Deploy Image to VPS
-                      └─────────────────────────────┘     (needs: 両方)
+Code Quality Checks → Build and Push Image → Preflight Crawler Host → Deploy Image to VPS → Deploy Crawler to Dedicated Host
 ```
 
 - `Code Quality Checks`（`ci-checks`）：全トリガーで実行．
 - `Build and Push Image`（`build-and-push`）：`main` への push，または `rollback_image_sha` を指定しない workflow_dispatch のみ．
+- `Preflight Crawler Host`（`preflight-crawler`）：通常リリースで，配備用の既存 SSH 鍵とユーザーで専用ホストに接続し，Docker と配備先を確認する．
 - `Deploy Image to VPS`（`deploy`）：`main` かつ `ci-checks` 成功，かつ（`build-and-push` 成功，または rollback 指定で `build-and-push` が skipped）．
+- `Deploy Crawler to Dedicated Host`（`deploy-crawler`）：アプリとクローラーの通常リリース時に，アプリの配備後に実行する．
 
 配備の直後に `docker image prune -a -f` を実行し，実行中コンテナが参照しない全イメージを削除する．rollback は `deploy.sh` が毎回 `docker pull <SHA>` で GHCR から再取得するため，ローカルの旧リリースイメージを削除しても rollback に影響しない．
 
@@ -44,7 +44,7 @@ Code Quality Checks ──┬──> Build and Push Image ──┐
 テストの分類（`--unit` / `--db` / `--browser`）と使い捨て DB の安全条件は [d0020_testing.md](./d0020_testing.md) を参照する．
 
 - ステップ 11 は，`prisma/schema.prisma` の変更に対してマイグレーションが追加されていないと失敗し，スキーマとマイグレーションの不一致を配備前に止める．
-- ステップ 13 は本番と同じ standalone ビルドを隔離環境（CSP enforce，crawler スケジューラ・編集ジョブ・モデレーションを無効化）で起動し，ブラウザ試験を実行する．
+- ステップ 13 は本番と同じ standalone ビルドを隔離環境（CSP enforce，編集ジョブ・モデレーションを無効化）で起動し，ブラウザ試験を実行する．
 
 ### キャッシュ
 
@@ -60,7 +60,7 @@ pnpm ストアのパスは実行時に `pnpm store path` で取得し，mise 管
 
 ## Build and Push Image
 
-`main` のみで実行され，`linux/arm64` のリリースイメージを GHCR に push する．
+`main` のみで実行され，アプリの `linux/arm64` イメージとクローラーの `linux/amd64` イメージを GHCR に push する．
 GitHub リポジトリは `gelande-lab`，GHCR の公開先は `ghcr.io/babcs2035/gelande-lab` である．
 
 1. Checkout（submodules）・mise setup・QEMU・Buildx setup・GHCR login（`GITHUB_TOKEN`）．
@@ -77,8 +77,12 @@ Dockerfile の runner ステージは `check-runtime-files.ts`，`importCanonica
 1. Checkout（submodules）・Tailscale setup・mise setup．
 2. `scripts/ops/production-settings.ts` で GitHub の secrets/vars から本番設定を生成（既存の設定を上書きしない値は保持）．
 3. SCP で `docker-compose.production.yml`，`scripts/ops`，`public/map-sw.js` を転送．
-4. SSH で `scripts/ops/deploy.sh` を実行（`DEPLOY_IMAGE_TAG`，`ROLLBACK_IMAGE_SHA`，`INITIALIZE_CANONICAL_DATA`，`ENABLE_CRAWL_LATEST_SCHEDULER` 等を渡す）．
+4. SSH で `scripts/ops/deploy.sh` を実行（`DEPLOY_IMAGE_TAG`，`ROLLBACK_IMAGE_SHA`，`INITIALIZE_CANONICAL_DATA` 等を渡す）．
 5. `docker image prune -a -f` で実行中コンテナが参照しない全イメージを削除する．
+
+## Deploy Crawler to Dedicated Host
+
+GitHub Environment `crawler` の Secrets で指定した Ubuntu ホストへ，Tailscale 経由で専用 Compose を配備する．クローラーの定期実行は専用コンテナ内で設定する．[専用クローラーの配備と実行](d0022_crawler-deployment.md)
 
 ## ロールバック
 

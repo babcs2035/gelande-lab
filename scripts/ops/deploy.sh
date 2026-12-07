@@ -11,10 +11,7 @@ if [[ -n "$rollback_sha" ]]; then
     || ops_die 'Canonical data initialization is disabled during rollback.'
 fi
 initialize="${INITIALIZE_CANONICAL_DATA:-false}"
-scheduler_enabled="${ENABLE_CRAWL_LATEST_SCHEDULER:-true}"
-for value in "$initialize" "$scheduler_enabled"; do
-  [[ "$value" == true || "$value" == false ]] || ops_die 'Deployment flags must be true or false.'
-done
+[[ "$initialize" == true || "$initialize" == false ]] || ops_die 'Deployment flags must be true or false.'
 : "${RUSUTSU_SETTINGS_B64:?GitHub API token settings are required}"
 unset APP_IMAGE
 initialize_operations
@@ -74,24 +71,32 @@ unset RUSUTSU_SETTINGS_B64
 source "$OPS_STATE_DIR/pending.env.sh"
 [[ "$COMPOSE_PROJECT_NAME" == "$OPS_PROJECT" ]] || ops_die 'Existing Compose project changed during deployment.'
 docker volume inspect "$POSTGRES_VOLUME" >/dev/null
-if [[ "$scheduler_enabled" == true ]]; then export COMPOSE_PROFILES=crawlers; else export COMPOSE_PROFILES=''; fi
 compose config --quiet
-compose --profile crawlers config --format json | ops_node validate-production-config.ts
+compose config --format json | ops_node validate-production-config.ts
 # 停止中でも，検証済みの volume を持つ既存 DB コンテナを再利用する．
 if [[ "$(docker inspect --format '{{.State.Running}}' "$OPS_DB_CONTAINER")" != true ]]; then
   compose up -d --wait --no-recreate db
 fi
 # 既存 app の停止前に，新しい app の接続設定で既存 DB に接続できることを確かめる．
 compose run --rm --no-deps --entrypoint node app scripts/ops/check-existing-database.ts
-# Only the two crawler volumes are mounted by these helpers, never postgres_data.
+# Prepare the app-owned artifact volume without touching the database volume.
 compose run --rm --no-deps --user 0 --entrypoint node app scripts/ops/prepare-artifact-directories.ts /app/var/crawler-artifacts
-compose --profile crawlers run --rm --no-deps --user 0 --entrypoint node crawl-latest-scheduler scripts/ops/prepare-artifact-directories.ts /app/var/crawler-worker-artifacts
 if [[ -n "$worker_stage" ]]; then
   mv -fT -- "$worker_stage" "$worker_override"
   worker_stage=''
   export RUSUTSU_MAP_SW_OVERRIDE="$worker_override"
 fi
-compose --profile crawlers stop crawl-latest-scheduler app
+# Stop the Compose scheduler left behind as an orphan by older deployments.
+legacy_scheduler=gelande-lab-crawl-latest-scheduler
+if [[ "$(docker container inspect --format '{{.State.Running}}' "$legacy_scheduler" 2>/dev/null || true)" == true ]]; then
+  legacy_processes="$(docker top "$legacy_scheduler" -eo args)"
+  if [[ "$legacy_processes" == *runCrawlLatestBatch.ts* ]]; then
+    echo 'The legacy crawler is still running. Retry deployment after its batch finishes.' >&2
+    exit 1
+  fi
+  docker stop --time 30 "$legacy_scheduler" >/dev/null
+fi
+compose stop app
 compose up -d --wait db
 if [[ -z "$rollback_sha" ]]; then
   compose run --rm --no-deps app node node_modules/prisma/build/index.js migrate deploy

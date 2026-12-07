@@ -21,6 +21,11 @@ on:
 env:
   REGISTRY: ghcr.io
   RELEASE_IMAGE: ghcr.io/babcs2035/gelande-lab
+  CRAWLER_IMAGE: ghcr.io/babcs2035/gelande-lab-crawler
+
+concurrency:
+  group: gelande-lab-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   ci-checks:
@@ -144,6 +149,8 @@ jobs:
   build-and-push:
     name: Build and Push Image
     needs: ci-checks
+    outputs:
+      crawler_digest: ${{ steps.crawler-image.outputs.digest }}
     runs-on: ubuntu-latest
     if: (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.rollback_image_sha == '')) && github.ref == 'refs/heads/main'
     permissions:
@@ -191,6 +198,58 @@ jobs:
             --cache-to=type=gha,mode=max \
             .
 
+      - name: Verify crawler package visibility before publishing
+        env:
+          GH_TOKEN: ${{ secrets.GHCR_DEPLOY_TOKEN }}
+        run: |
+          token_owner="$(gh api /user --jq '.login')"
+          if [ "${token_owner,,}" != "${{ github.repository_owner }}" ]; then
+            echo 'GHCR deploy token owner does not match the crawler package owner.' >&2
+            exit 1
+          fi
+          response="$(gh api --include /user/packages/container/gelande-lab-crawler 2>/dev/null || true)"
+          status="$(printf '%s\n' "$response" | awk 'NR == 1 { print $2 }')"
+          if [ "$status" = 200 ]; then
+            body="$(printf '%s\n' "$response" | awk 'NF == 0 { body = 1; next } body { print }')"
+            visibility="$(printf '%s\n' "$body" | jq -r '.visibility // empty')"
+            if [ "$visibility" != private ]; then
+              echo 'Crawler GHCR package is not private; publishing is blocked.' >&2
+              exit 1
+            fi
+          elif [ "$status" != 404 ]; then
+            echo 'Crawler GHCR package visibility could not be verified.' >&2
+            exit 1
+          fi
+
+      - name: Build and push dedicated x64 crawler image
+        id: crawler-image
+        run: |
+          docker buildx build \
+            --platform linux/amd64 \
+            --target crawler \
+            --build-arg "RUSUTSU_CSP_ENFORCE=${{ vars.RUSUTSU_CSP_ENFORCE == 'true' }}" \
+            --build-arg "NEXT_PUBLIC_BASE_PATH=${{ vars.NEXT_PUBLIC_BASE_PATH }}" \
+            --build-arg "NEXT_PUBLIC_APP_ORIGIN=${{ vars.NEXT_PUBLIC_APP_ORIGIN }}" \
+            --tag "${{ env.CRAWLER_IMAGE }}:${{ github.sha }}" \
+            --cache-from=type=gha,scope=crawler-amd64 \
+            --cache-to=type=gha,scope=crawler-amd64,mode=max \
+            --metadata-file "$RUNNER_TEMP/crawler-image-metadata.json" \
+            --push \
+            .
+          digest="$(jq -r '.["containerimage.digest"] // empty' "$RUNNER_TEMP/crawler-image-metadata.json")"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Require private crawler package visibility
+        env:
+          GH_TOKEN: ${{ secrets.GHCR_DEPLOY_TOKEN }}
+        run: |
+          visibility="$(gh api /user/packages/container/gelande-lab-crawler --jq '.visibility')"
+          if [[ "$visibility" != private ]]; then
+            echo 'Crawler GHCR package must be private; deployment is blocked.' >&2
+            exit 1
+          fi
+
       - name: Verify release migrations against disposable databases
         run: |
           docker pull postgres:16-alpine@sha256:1d5b02d3a9941fbd52437db4107f8c52d6297dac553ca1e5c299ebb3756b4857
@@ -202,22 +261,59 @@ jobs:
           docker push "${{ env.RELEASE_IMAGE }}:${{ github.sha }}"
           docker push "${{ env.RELEASE_IMAGE }}:latest"
 
+  preflight-crawler:
+    name: Check Dedicated Crawler Host
+    runs-on: ubuntu-latest
+    environment: crawler
+    permissions:
+      contents: read
+    needs: ci-checks
+    if: >-
+      !cancelled() && needs.ci-checks.result == 'success' &&
+      inputs.rollback_image_sha == '' && github.ref == 'refs/heads/main'
+    env:
+      CRAWLER_DEPLOY_TARGET: ${{ secrets.CRAWLER_DEPLOY_TARGET }}
+    steps:
+      - name: Setup Tailscale
+        uses: tailscale/github-action@15aab698c4bc2ba4baecf36031adbc296b594f36 # main
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
+      - name: Check crawler host and deployment directory
+        uses: appleboy/ssh-action@c4f70287fc37c43b14b30b407224bbbc8e8c6327 # master
+        with:
+          host: ${{ secrets.CRAWLER_DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_KEY }}
+          port: "22"
+          envs: CRAWLER_DEPLOY_TARGET
+          script: |
+            set -eu
+            case "$CRAWLER_DEPLOY_TARGET" in
+              /*) ;;
+              *) echo 'CRAWLER_DEPLOY_TARGET must be an absolute path.' >&2; exit 1 ;;
+            esac
+            test -d "$CRAWLER_DEPLOY_TARGET"
+            docker --version >/dev/null
+            docker compose version >/dev/null
+
   deploy:
     name: Deploy Image to VPS
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    needs: [ci-checks, build-and-push]
+    needs: [ci-checks, build-and-push, preflight-crawler]
     if: >-
       !cancelled() && needs.ci-checks.result == 'success' &&
-      ((inputs.rollback_image_sha == '' && needs.build-and-push.result == 'success') ||
-      (inputs.rollback_image_sha != '' && needs.build-and-push.result == 'skipped')) &&
+      ((inputs.rollback_image_sha == '' && needs.build-and-push.result == 'success' && needs.preflight-crawler.result == 'success') ||
+      (inputs.rollback_image_sha != '' && needs.build-and-push.result == 'skipped' && needs.preflight-crawler.result == 'skipped')) &&
       github.ref == 'refs/heads/main'
     env:
       DEPLOY_IMAGE_TAG: ${{ inputs.rollback_image_sha || github.sha }}
       ROLLBACK_IMAGE_SHA: ${{ inputs.rollback_image_sha }}
       INITIALIZE_CANONICAL_DATA: ${{ inputs.rollback_image_sha != '' && 'false' || (inputs.initialize_data == true || vars.INITIALIZE_CANONICAL_DATA == 'true') }}
-      ENABLE_CRAWL_LATEST_SCHEDULER: ${{ vars.ENABLE_CRAWL_LATEST_SCHEDULER != 'false' }}
       GHCR_DEPLOY_TOKEN: ${{ secrets.GHCR_DEPLOY_TOKEN }}
       GHCR_DEPLOY_USER: ${{ github.actor }}
       DEPLOY_TARGET: ${{ secrets.DEPLOY_TARGET }}
@@ -243,6 +339,7 @@ jobs:
       - name: Prepare production settings from GitHub
         env:
           API_BEARER_TOKEN: ${{ secrets.API_BEARER_TOKEN }}
+          CRAWLER_API_TOKEN: ${{ secrets.CRAWLER_API_TOKEN }}
           API_BASE_URL: ${{ vars.API_BASE_URL }}
           # Optional: otherwise preserve settings from the existing app.
           AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
@@ -273,7 +370,7 @@ jobs:
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_KEY }}
           port: ${{ secrets.DEPLOY_PORT }}
-          envs: DEPLOY_IMAGE_TAG,ROLLBACK_IMAGE_SHA,INITIALIZE_CANONICAL_DATA,ENABLE_CRAWL_LATEST_SCHEDULER,GHCR_DEPLOY_TOKEN,GHCR_DEPLOY_USER,DEPLOY_TARGET,RUSUTSU_SETTINGS_B64
+          envs: DEPLOY_IMAGE_TAG,ROLLBACK_IMAGE_SHA,INITIALIZE_CANONICAL_DATA,GHCR_DEPLOY_TOKEN,GHCR_DEPLOY_USER,DEPLOY_TARGET,RUSUTSU_SETTINGS_B64
           command_timeout: 30m
           script: |
             set -eu
@@ -307,3 +404,122 @@ jobs:
           script: |
             set -eu
             docker image prune -a -f
+
+  deploy-crawler:
+    name: Deploy Crawler to Dedicated Host
+    runs-on: ubuntu-latest
+    environment: crawler
+    permissions:
+      contents: read
+    needs: [ci-checks, build-and-push, deploy]
+    if: >-
+      !cancelled() && needs.ci-checks.result == 'success' &&
+      needs.build-and-push.result == 'success' &&
+      needs.deploy.result == 'success' &&
+      github.ref == 'refs/heads/main'
+    env:
+      CRAWLER_IMAGE_REF: ghcr.io/babcs2035/gelande-lab-crawler@${{ needs.build-and-push.outputs.crawler_digest }}
+      CRAWLER_DEPLOY_TARGET: ${{ secrets.CRAWLER_DEPLOY_TARGET }}
+      API_BASE_URL: ${{ vars.API_BASE_URL }}
+      GHCR_DEPLOY_TOKEN: ${{ secrets.GHCR_DEPLOY_TOKEN }}
+      GHCR_DEPLOY_USER: ${{ github.actor }}
+    steps:
+      - name: Checkout deployment files
+        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # main
+
+      - name: Setup mise
+        uses: jdx/mise-action@bfe96ab3315135bc9f7bf94c40e84f9f5efed861 # main
+        with:
+          install: true
+
+      - name: Derive crawler-scoped API token
+        env:
+          API_BEARER_TOKEN: ${{ secrets.API_BEARER_TOKEN }}
+          CRAWLER_API_TOKEN: ${{ secrets.CRAWLER_API_TOKEN }}
+        run: mise exec -- node scripts/ops/crawler-token.ts
+
+      - name: Setup Tailscale
+        uses: tailscale/github-action@15aab698c4bc2ba4baecf36031adbc296b594f36 # main
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
+      - name: Deploy crawler Compose file via SCP
+        uses: appleboy/scp-action@7e85c2e09aa21988492acd66466b5d68bda49e2b # master
+        with:
+          host: ${{ secrets.CRAWLER_DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_KEY }}
+          port: "22"
+          target: ${{ secrets.CRAWLER_DEPLOY_TARGET }}
+          source: "docker-compose.crawler.yml"
+
+      - name: Deploy crawler image via SSH
+        uses: appleboy/ssh-action@c4f70287fc37c43b14b30b407224bbbc8e8c6327 # master
+        with:
+          host: ${{ secrets.CRAWLER_DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_KEY }}
+          port: "22"
+          envs: CRAWLER_DEPLOY_TARGET,CRAWLER_IMAGE_REF,CRAWLER_API_TOKEN,API_BASE_URL,GHCR_DEPLOY_TOKEN,GHCR_DEPLOY_USER
+          command_timeout: 4h
+          script: |
+            set -eu
+            case "${CRAWLER_DEPLOY_TARGET:-}" in
+              '') echo 'CRAWLER_DEPLOY_TARGET is empty.' >&2; exit 1 ;;
+              '~') CRAWLER_DEPLOY_TARGET="$HOME" ;;
+              '~/'*) CRAWLER_DEPLOY_TARGET="$HOME/${CRAWLER_DEPLOY_TARGET#\~/}" ;;
+              '$HOME/'*) CRAWLER_DEPLOY_TARGET="$HOME/${CRAWLER_DEPLOY_TARGET#\$HOME/}" ;;
+              '${HOME}/'*) CRAWLER_DEPLOY_TARGET="$HOME/${CRAWLER_DEPLOY_TARGET#\$\{HOME\}/}" ;;
+            esac
+            case "$CRAWLER_DEPLOY_TARGET" in
+              /*) ;;
+              *) echo 'CRAWLER_DEPLOY_TARGET must be an absolute path.' >&2; exit 1 ;;
+            esac
+            cd -- "$CRAWLER_DEPLOY_TARGET"
+            test -f docker-compose.crawler.yml
+            DOCKER_CONFIG="$(mktemp -d)"
+            export DOCKER_CONFIG
+            crawler_exists=""
+            was_activated=false
+            should_resume=false
+            cleanup_crawler_deploy() {
+              if [ "$should_resume" = true ]; then
+                docker compose -f docker-compose.crawler.yml exec -T crawler node --import tsx scripts/crawler/cli.ts resume >/dev/null 2>&1 || true
+              fi
+              rm -f -- "$DOCKER_CONFIG/config.json"
+              rmdir -- "$DOCKER_CONFIG"
+            }
+            trap cleanup_crawler_deploy EXIT
+            printf '%s' "$GHCR_DEPLOY_TOKEN" | docker login ghcr.io -u "$GHCR_DEPLOY_USER" --password-stdin
+            unset GHCR_DEPLOY_TOKEN
+            printf '%s\n' "$CRAWLER_IMAGE_REF" | grep -Eq '^ghcr\.io/babcs2035/gelande-lab-crawler@sha256:[a-f0-9]{64}$'
+            export CRAWLER_IMAGE="$CRAWLER_IMAGE_REF"
+            docker compose -f docker-compose.crawler.yml config --quiet
+            status="$(printf 'header = "Authorization: Bearer %s"\n' "$CRAWLER_API_TOKEN" | curl --config - --proto '=https' --silent --show-error --max-time 30 --output /dev/null --write-out '%{http_code}' --max-redirs 0 "${API_BASE_URL%/}/api/admin/crawler?dataset=readiness")"
+            if [ "$status" != 200 ]; then
+              echo 'Crawler API authentication preflight failed; crawler was not replaced.' >&2
+              exit 1
+            fi
+            crawler_exists="$(docker compose -f docker-compose.crawler.yml ps -q crawler)"
+            docker compose -f docker-compose.crawler.yml pull crawler
+            if [ -n "$crawler_exists" ]; then
+              if docker compose -f docker-compose.crawler.yml exec -T crawler node --import tsx scripts/crawler/cli.ts activated; then
+                was_activated=true
+                should_resume=true
+              fi
+              docker compose -f docker-compose.crawler.yml exec -T crawler node --import tsx scripts/crawler/cli.ts drain
+            else
+              docker compose -f docker-compose.crawler.yml run --rm --no-deps crawler node --import tsx scripts/crawler/cli.ts pause
+              if docker compose -f docker-compose.crawler.yml run --rm --no-deps crawler node --import tsx scripts/crawler/cli.ts activated; then
+                was_activated=true
+              fi
+            fi
+            should_resume=false
+            docker compose -f docker-compose.crawler.yml up -d --no-deps crawler
+            docker compose -f docker-compose.crawler.yml exec -T crawler node --import tsx scripts/crawler/cli.ts check
+            if [ "$was_activated" = false ]; then
+              docker compose -f docker-compose.crawler.yml exec -T crawler node --import tsx scripts/crawler/cli.ts run crawl-latest --while-paused -- --resort rusutsu-resort
+            fi
+            docker compose -f docker-compose.crawler.yml exec -T crawler node --import tsx scripts/crawler/cli.ts resume

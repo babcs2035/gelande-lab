@@ -56,7 +56,7 @@ const requestTooLarge = (request: Request) => {
 };
 
 export async function POST(request: Request) {
-  const authorizationError = requireInternalApiRequest(request);
+  const authorizationError = requireInternalApiRequest(request, true);
   if (authorizationError) return authorizationError;
   if (
     request.headers.get("content-type")?.split(";", 1)[0]?.trim() !==

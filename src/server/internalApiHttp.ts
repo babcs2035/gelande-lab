@@ -1,5 +1,6 @@
 import "server-only";
 
+import { authorizeCrawlerApiToken } from "@/lib/internalDataApiToken";
 import { httpProblem } from "@/server/httpProblem";
 import { authorizeInternalDataApiRequest } from "@/server/internalDataApiAuth";
 
@@ -21,7 +22,13 @@ export const internalApiError = (
 
 export const requireInternalApiRequest = (
   request: Request,
+  allowCrawler = false,
 ): Response | null => {
+  if (
+    allowCrawler &&
+    authorizeCrawlerApiToken(request.headers.get("authorization"))
+  )
+    return null;
   const authorization = authorizeInternalDataApiRequest(request);
   if (authorization.authorized) return null;
   if (authorization.reason !== "UNAUTHORIZED") {

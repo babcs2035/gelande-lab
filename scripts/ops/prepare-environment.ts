@@ -102,8 +102,6 @@ export function prepareEnvironment(
     AUTH_URL: new URL(baseUrl).origin,
     AUTH_TRUST_HOST: appEnv.AUTH_TRUST_HOST || "true",
     API_BASE_URL: baseUrl,
-    // Deploy the every-3-hours JST schedule even if an old app had a different cron.
-    CRAWL_LATEST_CRON: "0 */3 * * *",
   };
   for (const key of loginKeys) {
     if (!updates[key] && !appEnv[key])
@@ -112,13 +110,16 @@ export function prepareEnvironment(
       );
     result[key] = updates[key] || appEnv[key];
   }
-  for (const key of tokenKeys) result[key] = updates[key];
+  for (const key of tokenKeys) {
+    result[key] =
+      updates[key] ||
+      (key === "CRAWLER_API_TOKEN" ? appEnv.CRAWLER_API_TOKEN : "") ||
+      "";
+  }
   for (const key of communityKeys)
     result[key] = updates[key] || appEnv[key] || "";
   for (const [key, fallback] of Object.entries({
     CRAWLER_ARTIFACT_RETENTION_DAYS: "30",
-    CRAWL_LATEST_CONCURRENCY: "1",
-    CRAWL_LATEST_TIMEOUT_MS: "1200000",
   }))
     result[key] = appEnv[key] || fallback;
   return result;

@@ -1,0 +1,25 @@
+# 専用ホストでクローラーを動かし，実行状態と週次点検データを保持する．
+services:
+  crawler:
+    image: ${CRAWLER_IMAGE:?CRAWLER_IMAGE must pin the crawler image}
+    container_name: gelande-lab-crawler
+    init: true
+    environment:
+      NODE_ENV: production
+      TZ: Asia/Tokyo
+      API_BASE_URL: ${API_BASE_URL:?API_BASE_URL is required}
+      CRAWLER_API_TOKEN: ${CRAWLER_API_TOKEN:?CRAWLER_API_TOKEN is required}
+      API_BEARER_TOKEN: ${CRAWLER_API_TOKEN:?CRAWLER_API_TOKEN is required}
+      CRAWLER_ARTIFACT_ROOT: /app/var/crawler-artifacts
+      CRAWLER_START_PAUSED: "true"
+    volumes:
+      - crawler_artifacts:/app/var/crawler-artifacts
+      - crawler_maintenance:/app/src/private/data/maintenance
+      - crawler_tour_links:/app/src/private/data/tour-links
+    restart: unless-stopped
+    stop_grace_period: 3h
+
+volumes:
+  crawler_artifacts:
+  crawler_maintenance:
+  crawler_tour_links:

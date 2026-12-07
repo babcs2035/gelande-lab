@@ -23,8 +23,6 @@ const required = [
   "scripts/importSkiResortShortNames.ts",
   "scripts/canonicalImportRuntime.ts",
   "scripts/canonicalImportSources.ts",
-  "scripts/scheduleCrawlLatest.ts",
-  "scripts/runCrawlLatestBatch.ts",
   "scripts/ops/check-readiness.ts",
   "scripts/ops/check-existing-database.ts",
   "scripts/ops/prepare-artifact-directories.ts",

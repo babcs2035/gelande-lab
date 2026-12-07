@@ -1,7 +1,7 @@
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-export const tokenKeys = ["API_BEARER_TOKEN"];
+export const tokenKeys = ["API_BEARER_TOKEN", "CRAWLER_API_TOKEN"];
 export const loginKeys = [
   "AUTH_SECRET",
   "GOOGLE_CLIENT_ID",
@@ -27,6 +27,14 @@ export function validateSettings(
       "GitHub Secret API_BEARER_TOKEN must contain 64 hexadecimal characters.",
     );
   }
+  if (
+    settings.CRAWLER_API_TOKEN &&
+    !/^[a-fA-F0-9]{64}$/.test(settings.CRAWLER_API_TOKEN)
+  ) {
+    throw new Error(
+      "GitHub Secret CRAWLER_API_TOKEN must contain 64 hexadecimal characters.",
+    );
+  }
   if (!settings.API_BASE_URL) {
     throw new Error("GitHub Variable API_BASE_URL is required.");
   }
@@ -38,6 +46,8 @@ export function validateSettings(
       ]),
     ),
     API_BASE_URL: publicUrl(settings.API_BASE_URL),
+    // The crawler token is optional during the staged deployment cutover.
+    CRAWLER_API_TOKEN: settings.CRAWLER_API_TOKEN || "",
   };
 }
 

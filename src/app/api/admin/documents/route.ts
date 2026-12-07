@@ -31,10 +31,13 @@ const validationDetails = (error: z.ZodError) =>
   }));
 
 export async function GET(request: Request) {
-  const authorizationError = requireInternalApiRequest(request);
-  if (authorizationError) return authorizationError;
-
   const searchParams = new URL(request.url).searchParams;
+  const authorizationError = requireInternalApiRequest(
+    request,
+    searchParams.size === 1 &&
+      searchParams.get("key") === "SkiResortLinks.json",
+  );
+  if (authorizationError) return authorizationError;
   if ([...searchParams.keys()].some(key => !GET_QUERY_KEYS.has(key))) {
     return errorResponse(400, "INVALID_QUERY", "Unknown query parameter");
   }
