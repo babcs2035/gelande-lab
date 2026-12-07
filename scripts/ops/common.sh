@@ -55,11 +55,13 @@ initialize_operations() {
 
 # docker run / compose run with --rm can race with the daemon's PID lookup on a
 # fast-exiting container: the command's work already succeeded, but the daemon
-# reports "Couldn't find PID field in ps output" and exits non-zero. The wrapped
-# commands are idempotent, so retry a bounded number of times. Only this exact
-# transient error is retried; any other failure propagates immediately. Stdin is
-# buffered to a private temp file so a retry re-feeds the same input to commands
-# that read it (e.g. prepare-environment.ts, validate-production-config.ts).
+# reports "Couldn't find PID field in ps output" and exits non-zero. The race is
+# a timing issue, so the failure is not always distinguishable from a real one by
+# exit code or captured output. The wrapped commands are all idempotent, so retry
+# any non-zero exit a bounded number of times; a persistent failure still
+# surfaces after the last attempt. Stdin is buffered to a private temp file so a
+# retry re-feeds the same input to commands that read it (e.g.
+# prepare-environment.ts, validate-production-config.ts).
 _docker_run_retry() {
   local max_attempts=3 attempt=1 output rc status=0 stdin_file=''
   if [[ ! -t 0 ]]; then
@@ -78,7 +80,9 @@ _docker_run_retry() {
       status=0
       break
     fi
-    if [[ "$output" == *"Couldn't find PID field in ps output"* && $attempt -lt $max_attempts ]]; then
+    if [[ $attempt -lt $max_attempts ]]; then
+      printf 'Retrying one-shot container command (attempt %s/%s) after a non-zero exit.\n' \
+        "$((attempt + 1))" "$max_attempts" >&2
       attempt=$((attempt + 1))
       continue
     fi
