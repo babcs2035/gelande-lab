@@ -10,7 +10,9 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const error = requireInternalApiRequest(request);
+  // The crawler's mapping-coverage pre-check reads this baseline with the
+  // derived crawler token (the full API token never reaches the crawler host).
+  const error = requireInternalApiRequest(request, true);
   if (error) return error;
   const params = new URL(request.url).searchParams;
   const resortId = params.get("resortId");
