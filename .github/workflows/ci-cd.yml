@@ -198,7 +198,7 @@ jobs:
             --cache-to=type=gha,mode=max \
             .
 
-      - name: Verify crawler package visibility before publishing
+      - name: Ensure crawler package is private before publishing
         env:
           GH_TOKEN: ${{ secrets.GHCR_DEPLOY_TOKEN }}
         run: |
@@ -207,18 +207,17 @@ jobs:
             echo 'GHCR deploy token owner does not match the crawler package owner.' >&2
             exit 1
           fi
-          response="$(gh api --include /user/packages/container/gelande-lab-crawler 2>/dev/null || true)"
-          status="$(printf '%s\n' "$response" | awk 'NR == 1 { print $2 }')"
-          if [ "$status" = 200 ]; then
-            body="$(printf '%s\n' "$response" | awk 'NF == 0 { body = 1; next } body { print }')"
-            visibility="$(printf '%s\n' "$body" | jq -r '.visibility // empty')"
-            if [ "$visibility" != private ]; then
-              echo 'Crawler GHCR package is not private; publishing is blocked.' >&2
+          # Enforce private visibility before publishing so the image is never
+          # pushed to a public package. Reading the field back is unreliable
+          # when the deploy token lacks read:packages, so set it instead.
+          # A missing package (404) is fine: the first push creates it, and the
+          # post-push step enforces private visibility.
+          if ! gh api -X PATCH /user/packages/container/gelande-lab-crawler/visibility -f visibility=private; then
+            status="$(gh api --include /user/packages/container/gelande-lab-crawler 2>/dev/null | awk 'NR == 1 { print $2 }')"
+            if [ "$status" != 404 ]; then
+              echo 'Could not ensure the crawler package is private; publishing is blocked.' >&2
               exit 1
             fi
-          elif [ "$status" != 404 ]; then
-            echo 'Crawler GHCR package visibility could not be verified.' >&2
-            exit 1
           fi
 
       - name: Build and push dedicated x64 crawler image
@@ -240,15 +239,13 @@ jobs:
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
-      - name: Require private crawler package visibility
+      - name: Ensure crawler package is private after publishing
         env:
           GH_TOKEN: ${{ secrets.GHCR_DEPLOY_TOKEN }}
         run: |
-          visibility="$(gh api /user/packages/container/gelande-lab-crawler --jq '.visibility')"
-          if [[ "$visibility" != private ]]; then
-            echo 'Crawler GHCR package must be private; deployment is blocked.' >&2
-            exit 1
-          fi
+          # The first push creates the package with the account default
+          # visibility, so enforce private after publishing as well.
+          gh api -X PATCH /user/packages/container/gelande-lab-crawler/visibility -f visibility=private
 
       - name: Verify release migrations against disposable databases
         run: |
