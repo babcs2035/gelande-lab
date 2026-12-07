@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
+# TEMP diagnostic: confirm which deploy.sh revision is running on the host.
+echo "deploy.sh marker: compose_run=$(grep -c 'compose_run' "$0" 2>/dev/null || echo 0) retry_fn=$(declare -F _docker_run_retry >/dev/null 2>&1 && echo yes || echo no)"
 : "${DEPLOY_IMAGE_TAG:?Use the exact tested commit SHA as DEPLOY_IMAGE_TAG}"
 [[ "$DEPLOY_IMAGE_TAG" =~ ^[a-f0-9]{40}$ ]] || ops_die 'Image tag must be a full commit SHA.'
 rollback_sha="${ROLLBACK_IMAGE_SHA:-}"
