@@ -82,12 +82,15 @@ for (const shell of ["bash", "zsh"]) {
 
 test("the crawler host preflight requires an existing absolute deployment path", () => {
   const workflow = readFileSync(".github/workflows/ci-cd.yml", "utf8");
-  const preflight = workflow
-    .split("- name: Check crawler host and deployment directory")[1]
-    ?.split("          script: |\n")[1]
-    ?.split("            docker --version")[0]
-    ?.replace(/^ {12}/gm, "");
-  assert.ok(preflight);
+  const script = workflow
+    .split("- name: Deploy crawler image via SSH")[1]
+    ?.split("          script: |\n")[1];
+  assert.ok(script);
+  // The path validation runs before any deployment work (compose check,
+  // Docker login, API preflight), so it can be exercised in isolation.
+  const preflight = script
+    .split("            test -f docker-compose.crawler.yml")[0]
+    .replace(/^ {12}/gm, "");
   const run = (target: string) =>
     spawnSync("bash", ["-c", preflight], {
       env: { ...process.env, CRAWLER_DEPLOY_TARGET: target },

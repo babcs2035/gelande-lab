@@ -10,13 +10,12 @@
 ## ジョブ構成と依存
 
 ```
-Code Quality Checks → Build and Push Image → Preflight Crawler Host → Deploy Image to VPS → Deploy Crawler to Dedicated Host
+Code Quality Checks → Build and Push Image → Deploy Image to VPS → Deploy Crawler to Dedicated Host
 ```
 
 - `Code Quality Checks`（`ci-checks`）：全トリガーで実行．
 - `Build and Push Image`（`build-and-push`）：`main` への push，または `rollback_image_sha` を指定しない workflow_dispatch のみ．
-- `Preflight Crawler Host`（`preflight-crawler`）：通常リリースで，配備用の既存 SSH 鍵とユーザーで専用ホストに接続し，Docker と配備先を確認する．
-- `Deploy Image to VPS`（`deploy`）：`main` かつ `ci-checks` 成功，かつ（`build-and-push` 成功，または rollback 指定で `build-and-push` が skipped）．
+- `Deploy Image to VPS`（`deploy`）：`main` かつ `ci-checks` 成功，かつ（`build-and-push` 成功，または rollback 指定で `build-and-push` が skipped）．クローラー専用ホストの状態に依存しない．
 - `Deploy Crawler to Dedicated Host`（`deploy-crawler`）：アプリとクローラーの通常リリース時に，アプリの配備後に実行する．
 
 配備の直後に `docker image prune -a -f` を実行し，実行中コンテナが参照しない全イメージを削除する．rollback は `deploy.sh` が毎回 `docker pull <SHA>` で GHCR から再取得するため，ローカルの旧リリースイメージを削除しても rollback に影響しない．

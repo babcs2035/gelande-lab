@@ -261,54 +261,16 @@ jobs:
           docker push "${{ env.RELEASE_IMAGE }}:${{ github.sha }}"
           docker push "${{ env.RELEASE_IMAGE }}:latest"
 
-  preflight-crawler:
-    name: Check Dedicated Crawler Host
-    runs-on: ubuntu-latest
-    environment: crawler
-    permissions:
-      contents: read
-    needs: ci-checks
-    if: >-
-      !cancelled() && needs.ci-checks.result == 'success' &&
-      inputs.rollback_image_sha == '' && github.ref == 'refs/heads/main'
-    env:
-      CRAWLER_DEPLOY_TARGET: ${{ secrets.CRAWLER_DEPLOY_TARGET }}
-    steps:
-      - name: Setup Tailscale
-        uses: tailscale/github-action@15aab698c4bc2ba4baecf36031adbc296b594f36 # main
-        with:
-          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
-          tags: tag:ci
-
-      - name: Check crawler host and deployment directory
-        uses: appleboy/ssh-action@c4f70287fc37c43b14b30b407224bbbc8e8c6327 # master
-        with:
-          host: ${{ secrets.CRAWLER_DEPLOY_HOST }}
-          username: ${{ secrets.DEPLOY_USER }}
-          key: ${{ secrets.DEPLOY_KEY }}
-          port: "22"
-          envs: CRAWLER_DEPLOY_TARGET
-          script: |
-            set -eu
-            case "$CRAWLER_DEPLOY_TARGET" in
-              /*) ;;
-              *) echo 'CRAWLER_DEPLOY_TARGET must be an absolute path.' >&2; exit 1 ;;
-            esac
-            test -d "$CRAWLER_DEPLOY_TARGET"
-            docker --version >/dev/null
-            docker compose version >/dev/null
-
   deploy:
     name: Deploy Image to VPS
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    needs: [ci-checks, build-and-push, preflight-crawler]
+    needs: [ci-checks, build-and-push]
     if: >-
       !cancelled() && needs.ci-checks.result == 'success' &&
-      ((inputs.rollback_image_sha == '' && needs.build-and-push.result == 'success' && needs.preflight-crawler.result == 'success') ||
-      (inputs.rollback_image_sha != '' && needs.build-and-push.result == 'skipped' && needs.preflight-crawler.result == 'skipped')) &&
+      ((inputs.rollback_image_sha == '' && needs.build-and-push.result == 'success') ||
+      (inputs.rollback_image_sha != '' && needs.build-and-push.result == 'skipped')) &&
       github.ref == 'refs/heads/main'
     env:
       DEPLOY_IMAGE_TAG: ${{ inputs.rollback_image_sha || github.sha }}
