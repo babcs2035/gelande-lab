@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
-# TEMP diagnostic: confirm which deploy.sh revision is running on the host.
-echo "deploy.sh marker: compose_run=$(grep -c 'compose_run' "$0" 2>/dev/null || echo 0) retry_fn=$(declare -F _docker_run_retry >/dev/null 2>&1 && echo yes || echo no)"
 : "${DEPLOY_IMAGE_TAG:?Use the exact tested commit SHA as DEPLOY_IMAGE_TAG}"
 [[ "$DEPLOY_IMAGE_TAG" =~ ^[a-f0-9]{40}$ ]] || ops_die 'Image tag must be a full commit SHA.'
 rollback_sha="${ROLLBACK_IMAGE_SHA:-}"
@@ -80,9 +78,9 @@ if [[ "$(docker inspect --format '{{.State.Running}}' "$OPS_DB_CONTAINER")" != t
   compose up -d --wait --no-recreate db
 fi
 # 既存 app の停止前に，新しい app の接続設定で既存 DB に接続できることを確かめる．
-compose_run --rm --no-deps --entrypoint node app scripts/ops/check-existing-database.ts
+compose run --rm --no-deps --entrypoint node app scripts/ops/check-existing-database.ts
 # Prepare the app-owned artifact volume without touching the database volume.
-compose_run --rm --no-deps --user 0 --entrypoint node app scripts/ops/prepare-artifact-directories.ts /app/var/crawler-artifacts
+compose run --rm --no-deps --user 0 --entrypoint node app scripts/ops/prepare-artifact-directories.ts /app/var/crawler-artifacts
 if [[ -n "$worker_stage" ]]; then
   mv -fT -- "$worker_stage" "$worker_override"
   worker_stage=''
@@ -91,7 +89,10 @@ fi
 # Stop the Compose scheduler left behind as an orphan by older deployments.
 legacy_scheduler=gelande-lab-crawl-latest-scheduler
 if [[ "$(docker container inspect --format '{{.State.Running}}' "$legacy_scheduler" 2>/dev/null || true)" == true ]]; then
-  legacy_processes="$(docker top "$legacy_scheduler" -eo args)"
+  # The daemon parses the ps output to collect PIDs, so the format must include
+  # a PID column; without it `docker top` always fails with "Couldn't find PID
+  # field in ps output".
+  legacy_processes="$(docker top "$legacy_scheduler" -eo pid,args)"
   if [[ "$legacy_processes" == *runCrawlLatestBatch.ts* ]]; then
     echo 'The legacy crawler is still running. Retry deployment after its batch finishes.' >&2
     exit 1
@@ -101,14 +102,14 @@ fi
 compose stop app
 compose up -d --wait db
 if [[ -z "$rollback_sha" ]]; then
-  compose_run --rm --no-deps app node node_modules/prisma/build/index.js migrate deploy
+  compose run --rm --no-deps app node node_modules/prisma/build/index.js migrate deploy
   if [[ "$initialize" == true ]]; then
-    compose_run --rm --no-deps app node --import tsx scripts/importCanonicalDataDocuments.ts --initialize
-    compose_run --rm --no-deps app node --import tsx scripts/importSkiResortShortNames.ts --initialize
+    compose run --rm --no-deps app node --import tsx scripts/importCanonicalDataDocuments.ts --initialize
+    compose run --rm --no-deps app node --import tsx scripts/importSkiResortShortNames.ts --initialize
   fi
   # Validate and cut over existing map data before the app resumes. The migration
   # compares the captured hashes again under table locks and is idempotent.
-  compose_run --rm --no-deps app node --import tsx src/private/scripts/migrateCanonicalMaps.ts --deploy
+  compose run --rm --no-deps app node --import tsx src/private/scripts/migrateCanonicalMaps.ts --deploy
 fi
 # Canonical migration and document writes update their own features transactionally.
 # Recovery rebuilds use the existing CLI only after an operator-directed backup.
