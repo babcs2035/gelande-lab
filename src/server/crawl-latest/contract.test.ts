@@ -260,3 +260,43 @@ test("accepts artifact metadata and rejects a DOM body", () => {
   Object.assign(artifact, { html: "<html>secret</html>" });
   assert.equal(crawlLatestRunInputSchema.safeParse(payload).success, false);
 });
+
+test("accepts a row source only when it is one of the category sources", () => {
+  const payload = validPayload();
+  const courses = payload.categories.find(
+    category => category.kind === "COURSES",
+  );
+  assert.ok(courses);
+  courses.sourceUrls = [
+    "https://example.com/status#course",
+    "https://example.com/status#park",
+  ];
+  courses.data = [
+    {
+      name: "A",
+      status: "○",
+      update: null,
+      note: null,
+      sourceUrl: "https://example.com/status#park",
+    },
+  ];
+  assert.equal(crawlLatestRunInputSchema.safeParse(payload).success, true);
+
+  courses.data = [
+    {
+      name: "A",
+      status: "○",
+      update: null,
+      note: null,
+      sourceUrl: "https://example.com/elsewhere",
+    },
+  ];
+  const result = crawlLatestRunInputSchema.safeParse(payload);
+  assert.equal(result.success, false);
+  if (result.success) return;
+  assert.ok(
+    result.error.issues.some(
+      issue => issue.path.join(".") === "categories.3.data.0.sourceUrl",
+    ),
+  );
+});

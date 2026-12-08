@@ -1,7 +1,11 @@
 import { createMapCourseStatusSummary } from "@/features/resort-detail/utils/courseStatusSummary";
 import type { FinalizedResortMapData } from "./finalizedResortGeojsonShared";
 import type { LatestSuccessfulStatus } from "./latestStatusFiles";
-import { createOperationStatusResolver } from "./operationStatusResolver";
+import {
+  createOperationStatusResolver,
+  operationItemSourceUrls,
+  usedSourceUrls,
+} from "./operationStatusResolver";
 
 export const CURRENT_MAP_OPERATION_VERSION = 2;
 
@@ -14,6 +18,7 @@ export function createCurrentOperationProjector(
     const { item: match, status } = resolve(names);
     return {
       latestStatusName: typeof match?.name === "string" ? match.name : null,
+      sourceUrls: operationItemSourceUrls(match, current?.sourceUrls ?? []),
       status,
       update: typeof match?.update === "string" ? match.update : null,
       latestNote: typeof match?.note === "string" ? match.note : null,
@@ -29,43 +34,54 @@ export function applyCurrentMapOperations(
   if (!data) return null;
   const courseProjector = createCurrentOperationProjector(currents.courses);
   const liftProjector = createCurrentOperationProjector(currents.lifts);
-  const courses = data.courses
-    ? {
-        ...data.courses,
-        observedAt: currents.courses?.time ?? null,
-        sourceUrls: currents.courses?.sourceUrls ?? [],
-        features: data.courses.features.map(feature => {
-          const { latestStatusName, ...properties } = courseProjector(
-            feature.statusMappingNames,
-          );
-          return {
-            ...feature,
-            latestStatusName,
-            statusSnapshotId: null,
-            sourceUrls: currents.courses?.sourceUrls ?? [],
-            properties: { ...feature.properties, ...properties },
-          };
-        }),
-      }
-    : null;
-  const lifts = data.lifts
-    ? {
-        ...data.lifts,
-        observedAt: currents.lifts?.time ?? null,
-        sourceUrls: currents.lifts?.sourceUrls ?? [],
-        features: data.lifts.features.map(feature => {
-          const { latestStatusName, ...properties } = liftProjector(
-            feature.statusMappingNames,
-          );
-          return {
-            ...feature,
-            latestStatusName,
-            statusSnapshotId: null,
-            properties: { ...feature.properties, ...properties },
-          };
-        }),
-      }
-    : null;
+  const courseFeatures = data.courses?.features.map(feature => {
+    const { latestStatusName, sourceUrls, ...properties } = courseProjector(
+      feature.statusMappingNames,
+    );
+    return {
+      ...feature,
+      latestStatusName,
+      statusSnapshotId: null,
+      sourceUrls,
+      properties: { ...feature.properties, ...properties },
+    };
+  });
+  const liftFeatures = data.lifts?.features.map(feature => {
+    const { latestStatusName, sourceUrls, ...properties } = liftProjector(
+      feature.statusMappingNames,
+    );
+    return {
+      ...feature,
+      latestStatusName,
+      statusSnapshotId: null,
+      sourceUrls,
+      properties: { ...feature.properties, ...properties },
+    };
+  });
+  const courses =
+    data.courses && courseFeatures
+      ? {
+          ...data.courses,
+          observedAt: currents.courses?.time ?? null,
+          sourceUrls: usedSourceUrls(
+            courseFeatures,
+            currents.courses?.sourceUrls ?? [],
+          ),
+          features: courseFeatures,
+        }
+      : null;
+  const lifts =
+    data.lifts && liftFeatures
+      ? {
+          ...data.lifts,
+          observedAt: currents.lifts?.time ?? null,
+          sourceUrls: usedSourceUrls(
+            liftFeatures,
+            currents.lifts?.sourceUrls ?? [],
+          ),
+          features: liftFeatures,
+        }
+      : null;
   const summary = createMapCourseStatusSummary(courses);
   return {
     ...data,

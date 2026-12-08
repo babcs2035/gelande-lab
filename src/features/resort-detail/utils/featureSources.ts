@@ -76,9 +76,10 @@ export function liftStatusSources(
   lift: FinalizedLiftFeature,
   urls: string[],
 ): FeatureStatusSource[] {
+  const own = sourceUrls(lift.sourceUrls);
   return [
     {
-      urls: sourceUrls(urls),
+      urls: own.length ? own : sourceUrls(urls),
       snapshotIds: lift.statusSnapshotId ? [lift.statusSnapshotId] : [],
       entityIds: [lift.id],
       update: lift.properties.update,

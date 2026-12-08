@@ -17,6 +17,7 @@ import {
   usesRemoteDataApi,
 } from "@/lib/internalDataApiClient";
 import { toSourceLabels } from "@/lib/latestStatusFiles";
+import { usedSourceUrls } from "@/lib/operationStatusResolver";
 import { prisma } from "@/lib/prisma";
 import { adjustCourseName } from "@/lib/resortMapMerge";
 import { entityFeature } from "./canonicalCodec";
@@ -84,18 +85,34 @@ async function findCanonicalResortMap(
       },
     };
   };
+  // 今回の取得結果で更新した行だけ、行ごとの出典（statusSourceUrls）を使う。
+  const rowSourceUrls = (
+    row: (typeof courses)[number] | (typeof lifts)[number],
+    kind: "COURSES" | "LIFTS",
+  ) => {
+    const snapshot = current(kind);
+    const urls = snapshot?.sourceUrls ?? [];
+    if (!snapshot || row.statusSnapshotId !== snapshot.id) return urls;
+    const own = row.statusSourceUrls.filter(url => urls.includes(url));
+    return own.length ? own : urls;
+  };
   const courseFeatures = courses
     .map((row, index) =>
       normalizeCourseFeature(
         projected(row, "COURSES"),
         index,
         row.sourceKind === "osm" ? "unverified" : "verified",
-        current("COURSES")?.sourceUrls ?? [],
+        rowSourceUrls(row, "COURSES"),
       ),
     )
     .filter((feature): feature is FinalizedCourseFeature => feature !== null);
   const liftFeatures = lifts
-    .map((row, index) => normalizeLiftFeature(projected(row, "LIFTS"), index))
+    .map((row, index): FinalizedLiftFeature | null => {
+      const feature = normalizeLiftFeature(projected(row, "LIFTS"), index);
+      return feature
+        ? { ...feature, sourceUrls: rowSourceUrls(row, "LIFTS") }
+        : null;
+    })
     .filter((feature): feature is FinalizedLiftFeature => feature !== null);
   const data: FinalizedResortMapData = {
     courses: courseFeatures.length
@@ -107,7 +124,10 @@ async function findCanonicalResortMap(
               : "slope_before",
           baseSource: "slope_before",
           fileName: `${resortId}.geojson`,
-          sourceUrls: current("COURSES")?.sourceUrls ?? [],
+          sourceUrls: usedSourceUrls(
+            courseFeatures,
+            current("COURSES")?.sourceUrls ?? [],
+          ),
           observedAt: current("COURSES")?.run.observedAt.toISOString() ?? null,
           features: courseFeatures,
         }
@@ -119,7 +139,10 @@ async function findCanonicalResortMap(
             : "lift_before",
           baseSource: "lift_before",
           fileName: `${resortId}.geojson`,
-          sourceUrls: current("LIFTS")?.sourceUrls ?? [],
+          sourceUrls: usedSourceUrls(
+            liftFeatures,
+            current("LIFTS")?.sourceUrls ?? [],
+          ),
           observedAt: current("LIFTS")?.run.observedAt.toISOString() ?? null,
           features: liftFeatures,
         }

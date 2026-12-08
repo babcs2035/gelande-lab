@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { summarizeCourseStatusForList } from "@/features/home/utils/operatingCounts";
 import { summarizeMapCourseStatuses } from "@/features/resort-detail/utils/courseStatusSummary";
+import { operationItemSourceUrls } from "@/lib/operationStatusResolver";
 import {
   isSkiable,
   summarizeCourseDistance,
@@ -246,7 +247,11 @@ export async function refreshMapOperations(
             statusObservedAt: snapshot?.run.observedAt ?? null,
             // 不明も今回評価した結果。前回の値との混在を識別子で防ぐ。
             statusSnapshotId: snapshot?.id ?? null,
-            statusSourceUrls: snapshot?.sourceUrls ?? [],
+            // 行が自分の出典を持てばそれだけにし、関係ない出典を並べない。
+            statusSourceUrls: operationItemSourceUrls(
+              match,
+              snapshot?.sourceUrls ?? [],
+            ),
             hasStatusSource: Boolean(snapshot?.sourceUrls.length),
           };
         }),

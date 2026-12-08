@@ -87,6 +87,8 @@ export const parseFinalizedCourseName = (name: string): ParsedCourseName => {
 
 export type FinalizedLiftFeature = {
   statusSnapshotId?: string | null;
+  /** このリフトの営業状況を読んだ公式ページ。無ければ区分全体の出典を使う */
+  sourceUrls?: string[];
   latestStatusName?: string | null;
   statusMappingNames?: string[];
   id: string;

@@ -220,7 +220,12 @@ test("canonical maps: document-free edits, crawler adoption, summaries and concu
       },
     };
     await api.writeDataDocumentsDirect([write(mappingKey, mapping)]);
-    const crawl = (time: string, courseItems: unknown[], sourceMode = "LIVE") =>
+    const crawl = (
+      time: string,
+      courseItems: unknown[],
+      sourceMode = "LIVE",
+      courseUrls = ["https://example.com/courses"],
+    ) =>
       api.crawlLatestRunInputSchema.parse({
         schemaVersion: 1,
         producerId: "test",
@@ -238,7 +243,7 @@ test("canonical maps: document-free edits, crawler adoption, summaries and concu
             kind: "COURSES",
             state: "SUCCESS",
             data: courseItems,
-            sourceUrls: ["https://example.com/courses"],
+            sourceUrls: courseUrls,
           },
           {
             kind: "LIFTS",
@@ -383,6 +388,60 @@ test("canonical maps: document-free edits, crawler adoption, summaries and concu
         const current = await api.getDataDocumentDirect(mappingKey);
         await api.writeDataDocumentsDirect([
           write(mappingKey, mapping, current.hash),
+        ]);
+      },
+    );
+    await t.test(
+      "row sources narrow each course and the summary to the pages actually used",
+      async () => {
+        const coursePage = "https://example.com/status?tab=course";
+        const parkPage = "https://example.com/status?tab=park";
+        await api.persistCrawlLatestRun(
+          crawl(
+            "2026-10-18T01:30:00Z",
+            [
+              {
+                name: "A",
+                status: "○",
+                update: null,
+                note: null,
+                sourceUrl: coursePage,
+              },
+              {
+                name: "B",
+                status: "×",
+                update: null,
+                note: null,
+                sourceUrl: coursePage,
+              },
+              {
+                name: "パーク",
+                status: "○",
+                update: null,
+                note: null,
+                sourceUrl: parkPage,
+              },
+            ],
+            "LIVE",
+            [coursePage, parkPage],
+          ),
+          "row-sources",
+        );
+        const a = await db.mapCourse.findUniqueOrThrow({ where: { id: "a1" } });
+        assert.deepEqual(a.statusSourceUrls, [coursePage]);
+        const map = await api.readCanonicalResortMapDirect("sample");
+        const mapped = (map.data?.courses?.features ?? []).filter(
+          (feature: { latestStatusName?: string | null }) =>
+            feature.latestStatusName,
+        );
+        assert.equal(mapped.length, 3);
+        for (const feature of mapped) {
+          assert.deepEqual(feature.sourceUrls, [coursePage]);
+        }
+        // 地図に結び付いていないパークの出典は、概要に並べない
+        assert.deepEqual(map.data?.courses?.sourceUrls, [coursePage]);
+        assert.deepEqual(map.data?.courseStatusSummary?.sourceUrls, [
+          coursePage,
         ]);
       },
     );

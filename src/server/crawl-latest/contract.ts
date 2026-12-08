@@ -89,6 +89,8 @@ const operationItemSchema = z.strictObject({
   update: nullableTextSchema(1_000),
   updateTime: updateTimeSchema,
   note: nullableTextSchema(10_000),
+  /** この行を読んだページ。カテゴリの sourceUrls の1つで、出典が2つ以上のときだけ付く */
+  sourceUrl: httpUrlSchema.optional(),
 });
 function refinePublishedTime(
   item: { update: string | null; updateTime?: unknown },
@@ -388,6 +390,21 @@ export const crawlLatestRunInputSchema = z
         } else {
           const parsed = operationItemsSchema.safeParse(category.data);
           addNestedIssues(parsed, context, ["categories", index, "data"]);
+          if (parsed.success) {
+            for (const [itemIndex, item] of parsed.data.entries()) {
+              if (
+                item.sourceUrl !== undefined &&
+                !category.sourceUrls.includes(item.sourceUrl)
+              ) {
+                context.addIssue({
+                  code: "custom",
+                  message:
+                    "item sourceUrl must be one of the category sourceUrls",
+                  path: ["categories", index, "data", itemIndex, "sourceUrl"],
+                });
+              }
+            }
+          }
           if (parsed.success && parsed.data.length === 0) {
             context.addIssue({
               code: "custom",

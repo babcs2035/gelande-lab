@@ -251,3 +251,38 @@ test("course and lift current snapshots are independent", () => {
   assert.equal(result.lifts?.features[0]?.properties.status, "△");
   assert.equal(result.courseStatusSummary?.unknown, 2);
 });
+
+test("each feature shows only its row source, and the section only used sources", () => {
+  const coursePage = "https://current.example/courses";
+  const parkPage = "https://current.example/park";
+  const result = applyCurrentMapOperations(mapData(), {
+    courses: {
+      ...current("courses", [
+        { name: "Open Run", status: "○", sourceUrl: coursePage },
+        { name: "Halfpipe", status: "×", sourceUrl: parkPage },
+      ]),
+      sourceUrls: [coursePage, parkPage],
+    },
+    lifts: {
+      ...current("lifts", [{ name: "Chair A", status: "○" }]),
+      sourceUrls: ["https://current.example/lifts", parkPage],
+    },
+  });
+
+  const [open, unknown] = result?.courses?.features ?? [];
+  assert.deepEqual(open?.sourceUrls, [coursePage]);
+  // 結び付いていないコースは、これまでどおり全部の出典を持つ
+  assert.deepEqual(unknown?.sourceUrls, [coursePage, parkPage]);
+  // 地図に結び付いたコースが使っていないパークの出典は並べない
+  assert.deepEqual(result?.courses?.sourceUrls, [coursePage]);
+  assert.deepEqual(result?.courseStatusSummary?.sourceUrls, [coursePage]);
+  // 行に出典が無ければ全部の出典を使う
+  assert.deepEqual(result?.lifts?.features[0]?.sourceUrls, [
+    "https://current.example/lifts",
+    parkPage,
+  ]);
+  assert.deepEqual(result?.lifts?.sourceUrls, [
+    "https://current.example/lifts",
+    parkPage,
+  ]);
+});

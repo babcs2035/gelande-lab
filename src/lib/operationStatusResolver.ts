@@ -49,3 +49,40 @@ export function createOperationStatusResolver(items: unknown) {
     return { references, item, status, reason };
   };
 }
+
+/**
+ * 取得した行の出典。行が採用中の出典の1つ（`sourceUrl`）を持てばそれだけ、
+ * 持たなければカテゴリの出典を全部返す。
+ */
+export function operationItemSourceUrls(
+  item: unknown,
+  categoryUrls: readonly string[],
+): string[] {
+  const url =
+    item && typeof item === "object" && !Array.isArray(item)
+      ? (item as Record<string, unknown>).sourceUrl
+      : undefined;
+  return typeof url === "string" && categoryUrls.includes(url)
+    ? [url]
+    : [...categoryUrls];
+}
+
+/**
+ * 地図に結び付いたコース・リフトが実際に使った出典だけを、元の並びで返す。
+ * 結び付いたものが無ければ、カテゴリの出典を全部返す。
+ */
+export function usedSourceUrls(
+  features: ReadonlyArray<{
+    latestStatusName?: string | null;
+    sourceUrls?: string[];
+  }>,
+  categoryUrls: readonly string[],
+): string[] {
+  const used = new Set(
+    features
+      .filter(feature => feature.latestStatusName)
+      .flatMap(feature => feature.sourceUrls ?? categoryUrls),
+  );
+  const urls = categoryUrls.filter(url => used.has(url));
+  return urls.length ? urls : [...categoryUrls];
+}
