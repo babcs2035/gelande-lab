@@ -1,4 +1,5 @@
 // 操作後に必要な施設データを取得し，取得用 Server Actions の直列待ちを避ける．
+import type { ResortLiveCameraView } from "@/features/live-cameras/model";
 import type * as Queries from "@/server/ski-resorts/queries";
 import { withBasePath } from "@/shared/utils/basePath";
 
@@ -60,6 +61,14 @@ export function getResortLinkLists(
   ...[groups]: Parameters<typeof Queries.getResortLinkLists>
 ): ReturnType<typeof Queries.getResortLinkLists> {
   return query("/api/resorts/links", { groups });
+}
+
+/** 施設ごとのライブカメラを必要になった時点で取得する． */
+export function getResortLiveCameraLists(
+  ids: string[],
+  signal?: AbortSignal,
+): Promise<ResortLiveCameraView[][]> {
+  return query("/api/resorts/live-cameras", { ids }, signal);
 }
 
 /** 同時表示する組の詳細と地図を取得する． */

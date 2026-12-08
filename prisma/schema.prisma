@@ -227,6 +227,7 @@ model SkiResort {
   operationSummary    SkiResortOperationSummary?
   communityPosts      CommunityPost[]
   resortLinks         ResortLink[]
+  liveCameras         ResortLiveCamera[]
 
   @@index([mergedIntoId])
   @@map("ski_resorts")
@@ -325,6 +326,53 @@ model ResortLink {
   @@index([skiResortId, sortOrder])
   @@index([source, type])
   @@map("resort_links")
+}
+
+/// スキー場のライブカメラ。1カメラ=1行。
+/// 調査スキル（collect-ski-live-cameras）が映像・画像そのもののURLと埋め込みの可否を入れ、
+/// 地図上の位置は管理画面で付ける。カメラのある「ページ」へのリンクは resort_links（liveCamera）が持つ。
+model ResortLiveCamera {
+  id             String    @id @default(cuid())
+  skiResortId    String
+  skiResort      SkiResort @relation(fields: [skiResortId], references: [id], onDelete: Cascade)
+  /// 地点名（山頂、センターハウス前など）
+  name           String    @db.VarChar(100)
+  /// 映像の種類。youtube / image は画面に埋め込める。iframe / video / page はリンクで開く
+  kind           String    @db.VarChar(20)
+  /// 映像・画像そのもののURL（youtube は動画・配信・チャンネルのライブURL、image は画像のURL）
+  url            String    @db.Text
+  /// カメラが載っている公式ページ。出典として出し、埋め込めないときの飛び先にする
+  pageUrl        String?   @db.Text
+  /// 埋め込みの可否。allowed（禁止の明記なし）/ prohibited（規約で禁止の明記あり）/ unavailable（技術的に埋め込めない）
+  embedPolicy    String    @db.VarChar(20)
+  /// 禁止の明記があったページと、その文（prohibited のときの根拠）
+  policyUrl      String?   @db.Text
+  policyQuote    String?   @db.VarChar(500)
+  lat            Float?
+  lng            Float?
+  /// カメラの向き（度）。北が0で時計回り、0以上360未満。位置があるときだけ入れる
+  heading        Float?
+  /// 位置と向きの出どころ。source（配信元のデータに入っていた）/ manual（管理画面で置いた）。
+  /// manual は調査スキルの入れ替えで上書きしない
+  positionSource String?   @db.VarChar(20)
+  /// 管理画面だけに出すメモ。調査スキルが、地図に置く人への手がかり（設置場所と向き）を書く
+  note           String?   @db.VarChar(500)
+  sortOrder      Int       @default(0)
+  /// false は画面に出さない（管理画面で止めたもの）
+  isPublished    Boolean   @default(true)
+  /// 中身（名前・URL・埋め込みの可否など）を最後に決めた主体。skill は調査の結果、admin は人の手直し（調査で上書きしない）。
+  /// resort_links と同じ決まり
+  editorKind     String    @db.VarChar(20)
+  /// 書いたスキル名か、管理画面で保存した人のユーザーID（記録用）
+  editorId       String?   @db.VarChar(100)
+  /// 調査で最後に確かめた日時
+  checkedAt      DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+
+  @@unique([skiResortId, url])
+  @@index([skiResortId, sortOrder])
+  @@map("resort_live_cameras")
 }
 
 // 1スキー場 × 1シーズンのリフト券料金。料金計算は文書全体を一度に使い、

@@ -49,6 +49,7 @@ import {
 import { nearestCourseId } from "@/features/community/location";
 import { COMMUNITY_KIND_COLORS } from "@/features/community/mapOverlay";
 import { useCommunityMapLayer } from "@/features/community/mapPostStore";
+import { LiveCameraMapOverlay } from "@/features/live-cameras/LiveCameraMapOverlay";
 import { FinalizedMapToolbar } from "./components/FinalizedMapToolbar";
 import { MapCourseStatusControl } from "./components/MapCourseStatusControl";
 import { MapErrorBoundary } from "./components/MapErrorBoundary";
@@ -1755,6 +1756,9 @@ function MapLibreResortMapContent({
               highlightOpen={hasFixedCommunityEntries}
             />
           )}
+        {isReady && map && selectedResortId && !embedded && isDetailMap && (
+          <LiveCameraMapOverlay map={map} resortId={selectedResortId} />
+        )}
         {showBottomToolbar && (
           <div
             // 高さは地図側が「コースを潜らせない余白」として読み取る

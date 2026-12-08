@@ -80,13 +80,24 @@ export async function GET(request: Request) {
       url,
       AbortSignal.any([request.signal, AbortSignal.timeout(FETCH_TIMEOUT_MS)]),
     );
-  } catch {
+  } catch (error) {
+    console.warn("[trail-map] upstream error", {
+      url: target,
+      error: error instanceof Error ? error.message : String(error),
+    });
     return errorPage(502, "地図を取得できませんでした。", target);
   }
 
   const { contentType, length, status, body } = upstream;
   const mediaType = contentType.split(";", 1)[0].trim().toLowerCase();
   if (status < 200 || status >= 300 || !isAllowedType(mediaType)) {
+    // 公式サイト前段のボット対策が画像の代わりに小さな HTML を返すことがある．
+    console.warn("[trail-map] unusable upstream response", {
+      url: target,
+      status,
+      contentType,
+      length,
+    });
     await body.cancel();
     return errorPage(502, "地図を取得できませんでした。", target);
   }

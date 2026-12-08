@@ -13,6 +13,7 @@ const FULL_HEIGHT_PATHS = [
   "/admin/resort",
   "/admin/links",
   "/admin/ev-chargers",
+  "/admin/live-cameras",
 ];
 
 export const isFullHeightAdminPath = (pathname: string): boolean =>

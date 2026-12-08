@@ -8,10 +8,17 @@ import { requireEditingPage } from "@/server/edit-requests/authPages";
 // Disable prerendering to avoid DB connection failures during build.
 export const dynamic = "force-dynamic";
 
+/** 申請を通さず直接書く画面。管理者だけに出す */
+const ADMIN_ONLY_PATHS = new Set([
+  "/admin/crawl",
+  "/admin/live-cameras",
+]);
+
 const TOOL_LINKS: Array<{ href: string; label: string }> = [
   { href: "/admin/resort", label: "スキー場マスター編集" },
   { href: "/admin/links", label: "リンク編集" },
   { href: "/admin/ev-chargers", label: "EV充電" },
+  { href: "/admin/live-cameras", label: "ライブカメラ" },
   { href: "/admin/resort-relations", label: "スキー場の関係一覧" },
   { href: "/admin/lift", label: "リフト入力" },
   { href: "/admin/slope", label: "コース入力" },
@@ -45,7 +52,7 @@ export default async function AdminDashboardPage() {
       </h2>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4">
         {TOOL_LINKS.filter(
-          link => actor.role === "admin" || link.href !== "/admin/crawl",
+          link => actor.role === "admin" || !ADMIN_ONLY_PATHS.has(link.href),
         ).map(link => (
           <Link key={link.href} href={link.href} className="block h-full">
             <Card className="shadow-lg transition-colors duration-200 h-full border-gray-200 hover:border-gray-300">

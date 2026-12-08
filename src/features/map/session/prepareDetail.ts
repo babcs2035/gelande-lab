@@ -1,6 +1,6 @@
 import {
   isTrailMapPdf,
-  trailMapProxyUrl,
+  trailMapDisplayUrl,
 } from "@/features/resort-detail/utils/trailMapUrl";
 import { BASE_PATH } from "@/shared/utils/basePath";
 import type { SkiResortDetail } from "@/types/skiResorts";
@@ -40,7 +40,8 @@ export async function prepareDetail(data: SkiResortDetail, dataSaved: boolean) {
         .filter(item => !isTrailMapPdf(item.url))
         .map(
           item =>
-            new URL(trailMapProxyUrl(item.url), window.location.origin).href,
+            // 表示と同じ URL（https の画像は公式サイト，http は中継）を保存する
+            new URL(trailMapDisplayUrl(item.url), window.location.origin).href,
         ),
     });
   } catch {

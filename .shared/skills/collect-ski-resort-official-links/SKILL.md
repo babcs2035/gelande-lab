@@ -39,6 +39,7 @@ description: スキー場の公式サイトと、公式ページに載ってい�
 | コース・リフトの営業状況、積雪・天気、お知らせ | 営業状況クローラー（`build-ski-resort-latest-crawler`） |
 | リフト券料金、Web購入、レンタル料金 | リフト券データ（`collect-ski-lift-ticket-pricing`） |
 | ゲレンデマップと掲載ページ | `maintain-ski-trail-maps` |
+| ライブカメラの映像・画像そのもののURLと、埋め込みの可否（ここで集めるのはカメラの載っているページだけ） | `collect-ski-live-cameras` |
 | 公式サイト、Googleマップ、スクール、公式YouTube、X・Instagram・Facebook・LINE・Threads、天気サイト | `SkiResortLinks.json`（管理画面のリンク編集） |
 | ツアー会社・割引サービスの一覧、道路カメラ、動画サイト、他のまとめサイト | 外部サイトのクローラー（サイトはユーザーが指定する） |
 

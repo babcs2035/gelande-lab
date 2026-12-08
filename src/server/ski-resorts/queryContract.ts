@@ -84,6 +84,9 @@ export const resortMapsQuerySchema = z.object({
 export const resortLinksQuerySchema = z.object({
   groups: z.array(z.array(resortIdSchema).min(1).max(20)).min(1).max(8),
 });
+export const resortLiveCamerasQuerySchema = z.object({
+  ids: z.array(resortIdSchema).min(1).max(8),
+});
 export const resortGroupQuerySchema = z.object({
   resortId: resortIdSchema,
   groupId: z.string().min(1).max(200),
