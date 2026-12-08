@@ -17,6 +17,7 @@ import { CommunityMapPreview } from "@/features/community/CommunityMapPreview";
 import {
   COMPOSE_EVENT,
   type ComposeRequest,
+  focusCommunityMapPoint,
   MAP_TARGET_EVENT,
   peekPendingCompose,
   returnFromComposer,
@@ -25,13 +26,17 @@ import {
   setCommunityMapPoint,
   takePendingCompose,
 } from "@/features/community/composerEvents";
-import type { ReportMapTarget } from "@/features/community/contract";
+import type {
+  PublicMapEntry,
+  ReportMapTarget,
+} from "@/features/community/contract";
 import {
   communityMapData,
   resortReportMap,
 } from "@/features/community/mapData";
 import {
   highlightCommunityMapEntry,
+  type OpenCommunityPosts,
   openCommunityMapPosts,
   useCommunityMapPostHost,
   useOpenCommunityMapPosts,
@@ -295,6 +300,12 @@ export const SkiResortDetailView = ({
   const handleMapPoint = useCallback(
     (point: [number, number] | null) => {
       if (composeResortId) setCommunityMapPoint(composeResortId, point);
+    },
+    [composeResortId],
+  );
+  const handleMapPointFocus = useCallback(
+    (point: [number, number]) => {
+      if (composeResortId) focusCommunityMapPoint(composeResortId, point);
     },
     [composeResortId],
   );
@@ -570,9 +581,42 @@ export const SkiResortDetailView = ({
   const { open: openPosts } = useOpenCommunityMapPosts(composeResortId);
   useCommunityMapPostHost(composeResortId, true);
   const openPostsKey = openPosts?.key;
+  // 投稿の「詳細」で開いたコース・リフト。その詳細を×で閉じたら、元の投稿へ戻す
+  const postReturn = useRef<{
+    open: OpenCommunityPosts;
+    entryId: string;
+    feature: SelectedMapFeature;
+  } | null>(null);
+  // 別のコース・リフトに選び直したら、戻り先は忘れる
   useEffect(() => {
-    if (openPostsKey && latestSelection.current)
-      onSelectedFinalizedFeatureChange(null);
+    const back = postReturn.current;
+    if (
+      back &&
+      (back.feature.kind !== selectedFinalizedFeature?.kind ||
+        back.feature.id !== selectedFinalizedFeature.id)
+    )
+      postReturn.current = null;
+  }, [selectedFinalizedFeature]);
+  // コース・リフトの詳細から開いた投稿。投稿を×で閉じたら、その詳細へ戻す
+  // （閉じたら開く前の画面に戻る）
+  const featureReturn = useRef<SelectedMapFeature | null>(null);
+  const hadOpenPosts = useRef(false);
+  const restoringPost = useRef(false);
+  useEffect(() => {
+    const wasOpen = hadOpenPosts.current;
+    hadOpenPosts.current = Boolean(openPostsKey);
+    if (!openPostsKey) {
+      // 投稿の「詳細」でコース・リフトへ移っている間は、戻り先を持ち続ける
+      if (!postReturn.current) featureReturn.current = null;
+      return;
+    }
+    const current = latestSelection.current;
+    if (!wasOpen) {
+      // 「詳細」から投稿へ戻ったときは、最初の戻り先のまま
+      if (!restoringPost.current) featureReturn.current = current;
+      restoringPost.current = false;
+    }
+    if (current) onSelectedFinalizedFeatureChange(null);
   }, [onSelectedFinalizedFeatureChange, openPostsKey]);
   useEffect(() => {
     if (
@@ -603,6 +647,13 @@ export const SkiResortDetailView = ({
       correctionLayout === "form" ? "full" : "half",
     );
   }, [correcting, correctionLayout, isSidePanel]);
+  // 地図の印で開いた投稿は、畳んでいても全開でも中段にする。
+  // 上半分の地図に印、下半分に投稿が出る (コースを選んだときと同じ)
+  useEffect(() => {
+    if (isSidePanel || !openPostsKey) return;
+    if (latestSheet.current.mobileSheetSnap !== "half")
+      latestSheet.current.onMobileSheetSnapChange("half");
+  }, [isSidePanel, openPostsKey]);
   // 投稿は、畳んだままでは入力欄が見えないので中段まで広げる
   useEffect(() => {
     if (isSidePanel || !composing) return;
@@ -612,9 +663,9 @@ export const SkiResortDetailView = ({
   // 読み込み中・読み込み後・投稿・修正のどれでも、同じシートの中身だけを差し替える。
   // 別の部品として描くと、詳細が届いた瞬間にシートが作り直され、下からもう一度
   // 出てきてしまう。key を揃えて、描く場所が変わっても同じシートを使い続ける
-  // 位置の修正と投稿は、上の地図を見ながら下の一覧・入力欄を送る
-  const mobileSheetScrollAtHalf =
-    composing || (correcting && correctionLayout !== "form");
+  // 位置の修正だけは、上の地図を見ながら下の一覧を送る（中段でも中身を送れる）。
+  // 投稿の入力はほかの画面と同じく、上に払うとシートが広がる
+  const mobileSheetScrollAtHalf = correcting && correctionLayout !== "form";
   const renderMobileSheet = (content: ReactNode) => (
     <BottomSheet
       key="mobile-detail-sheet"
@@ -785,8 +836,22 @@ export const SkiResortDetailView = ({
       : null;
   // 一覧は概要タブに常時表示されるので、詳細を閉じたら選択を解除するだけでよい
   const closeFeatureDetail = () => {
+    const back = postReturn.current;
+    postReturn.current = null;
     onSelectedFinalizedFeatureChange(null);
     onSelectedElevationProfilePointChange(null);
+    // 投稿の「詳細」から来て、そのまま閉じたときは元の投稿へ戻す
+    if (
+      back &&
+      back.feature.kind === selectedFinalizedFeature?.kind &&
+      back.feature.id === selectedFinalizedFeature.id
+    ) {
+      restoringPost.current = true;
+      openCommunityMapPosts(resort.id, {
+        ...back.open,
+        selectedId: back.entryId,
+      });
+    }
   };
   const renderFeatureDetail = () =>
     selectedCourseGroup || selectedLift ? (
@@ -834,7 +899,7 @@ export const SkiResortDetailView = ({
         <CommunityFeed
           resortId={resort.id}
           resortIds={simultaneous.partners.map(partner => partner.id)}
-          highlightOnMap
+          openOnMap
           correctable
         />
       )}
@@ -867,6 +932,7 @@ export const SkiResortDetailView = ({
             selectedMapTarget={composeTarget}
             onMapPickModeChange={handlePickMode}
             onMapPointChange={handleMapPoint}
+            onMapPointFocus={handleMapPointFocus}
             onTargetChange={handleComposeTargetChange}
             allowPreview={process.env.NODE_ENV === "development"}
           />
@@ -892,12 +958,42 @@ export const SkiResortDetailView = ({
   // いつもの地図は作り直さず、閉じたら元の表示のまま戻る。
   const correctionMapActive =
     Boolean(correction) && correctionLayout !== "form";
+  // 投稿の「詳細」は、そのコース・リフトの詳細を開く。詳細を×で閉じると投稿へ戻る
+  const postTargetDetail = (entry: PublicMapEntry) => {
+    const course = entry.courseId
+      ? correctionCourses?.find(item => item.groupId === entry.courseId)
+      : undefined;
+    const lift =
+      !course && entry.liftId
+        ? displayedMapData?.lifts?.features.find(
+            item => item.id === entry.liftId,
+          )
+        : undefined;
+    const feature: SelectedMapFeature | null = course
+      ? { kind: "course", id: course.groupId }
+      : lift
+        ? { kind: "lift", id: lift.id }
+        : null;
+    if (!feature) return null;
+    return () => {
+      if (openPosts)
+        postReturn.current = { open: openPosts, entryId: entry.id, feature };
+      onSelectedFinalizedFeatureChange(feature);
+    };
+  };
   const postDetail = openPosts ? (
     <CommunityMapPreview
       key={openPosts.key}
       posts={openPosts.posts}
+      initialSelectedId={openPosts.selectedId}
       onSelect={entry => highlightCommunityMapEntry(resort.id, entry)}
-      onClose={() => openCommunityMapPosts(resort.id, null)}
+      onClose={() => {
+        const feature = featureReturn.current;
+        featureReturn.current = null;
+        openCommunityMapPosts(resort.id, null);
+        if (feature) onSelectedFinalizedFeatureChange(feature);
+      }}
+      targetDetail={postTargetDetail}
     />
   ) : null;
   // 地図は PC・スマホとも画面いっぱいの1枚をそのまま使い、詳細だけを差し替える。
@@ -1036,6 +1132,8 @@ export const SkiResortDetailView = ({
           )}
         >
           <AnimatedPanel
+            // 地図がこのパネルの下に潜らせないもの（寄せる位置・凡例）を避けるための目印
+            data-ski-resort-detail-panel="true"
             visible
             rootClassName="h-full w-full md:w-auto"
             contentClassName={cn(

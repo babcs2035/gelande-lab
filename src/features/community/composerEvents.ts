@@ -7,6 +7,7 @@ export const MAP_PICK_MODE_EVENT = "rusutsu:community-map-pick-mode";
 export const MAP_TARGET_EVENT = "rusutsu:community-map-target";
 export const MAP_POINT_EVENT = "rusutsu:community-map-point";
 export const MAP_HIGHLIGHT_EVENT = "rusutsu:community-map-highlight";
+export const MAP_FOCUS_POINT_EVENT = "rusutsu:community-map-focus-point";
 type ComposeMapState = {
   active: boolean;
   mode: "POINT" | null;
@@ -118,6 +119,19 @@ export function setCommunityMapPoint(
   mapStates.set(resortId, { ...getCommunityMapState(resortId), point });
   window.dispatchEvent(
     new CustomEvent(MAP_POINT_EVENT, { detail: { resortId, point } }),
+  );
+}
+
+/**
+ * 投稿の入力中に、自動で入った場所（写真の位置情報）を地図の真ん中に出す。
+ * スマホで全開のシートは中段へ下げ、地図は見えている範囲の真ん中へその場所を寄せる。
+ */
+export function focusCommunityMapPoint(
+  resortId: string,
+  point: [number, number],
+) {
+  window.dispatchEvent(
+    new CustomEvent(MAP_FOCUS_POINT_EVENT, { detail: { resortId, point } }),
   );
 }
 

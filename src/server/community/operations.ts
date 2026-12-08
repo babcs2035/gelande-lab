@@ -24,7 +24,7 @@ import { reportLocationError } from "@/features/community/location";
 import type { AnonymousProof } from "@/features/corrections/anonymousCheck";
 import { prisma } from "@/lib/prisma";
 import { drainModerationJobs } from "@/server/community/moderation";
-import { readReportPhotos } from "@/server/community/photos";
+import { normalizeAvatar, readReportPhotos } from "@/server/community/photos";
 import {
   AnonymousChallengeError,
   consumeWriteLimit,
@@ -33,6 +33,8 @@ import {
 import {
   accountDto,
   courseOptions,
+  publicAuthor,
+  publicAuthorSelect,
   publicPostInclude,
   reactionActor,
   readFeed,
@@ -121,8 +123,13 @@ export async function getCommunityMapSummary(resortId: string) {
 export async function getCommunityAccount() {
   return result(async () => {
     const id = await viewerId();
-    const user = id ? await prisma.user.findUnique({ where: { id } }) : null;
-    return user ? accountDto(user) : null;
+    const user = id
+      ? await prisma.user.findUnique({
+          where: { id },
+          include: { avatar: { select: { id: true } } },
+        })
+      : null;
+    return user ? accountDto(user, user.avatar?.id ?? null) : null;
   }, "アカウント情報を読み込めませんでした。時間を置いて再度お試しください。");
 }
 export async function saveCommunityProfile(
@@ -143,13 +150,66 @@ export async function saveCommunityProfile(
             ? (user.name?.trim().slice(0, 40) ?? "")
             : name;
       if (!publicName) throw new Error("公開名を入力してください。");
-      return accountDto(
-        await tx.user.update({
-          where: { id },
-          data: { publicName, nameMode: selected },
-        }),
-      );
+      const updated = await tx.user.update({
+        where: { id },
+        data: { publicName, nameMode: selected },
+        include: { avatar: { select: { id: true } } },
+      });
+      return accountDto(updated, updated.avatar?.id ?? null);
     });
+  });
+}
+
+/** 投稿者アイコンを設定する。写真は1枚 ("avatar") で、256px の正方形に作り直して持つ */
+export async function saveCommunityAvatar(form: FormData) {
+  return result(async () => {
+    const id = await requireUserId();
+    if (
+      !(form instanceof FormData) ||
+      [...form.keys()].some(key => key !== "avatar") ||
+      form.getAll("avatar").length !== 1
+    )
+      throw new Error("アイコンの写真を1枚選んでください。");
+    const file = form.get("avatar");
+    if (!(file instanceof File))
+      throw new Error("アイコンの写真を選んでください。");
+    await consumeWriteLimit("avatar", id, 20);
+    const avatar = await normalizeAvatar(file);
+    const saved = await prisma.$transaction(async tx => {
+      const user = await writableUser(tx, id, false);
+      // 変えるたびに id を作り直し、前のアイコンの配信URLを使えなくする
+      await tx.userAvatar.deleteMany({ where: { userId: id } });
+      const created = await tx.userAvatar.create({
+        data: { userId: id, ...avatar },
+        select: { id: true },
+      });
+      await queueModeration(tx, "AVATAR", created.id, 1);
+      return accountDto(user, created.id);
+    });
+    after(() => drainModerationJobs());
+    refresh();
+    return saved;
+  });
+}
+export async function deleteCommunityAvatar() {
+  return result(async () => {
+    const id = await requireUserId();
+    const saved = await prisma.$transaction(async tx => {
+      const user = await writableUser(tx, id, false);
+      const removed = await tx.userAvatar.findUnique({
+        where: { userId: id },
+        select: { id: true },
+      });
+      if (removed) {
+        await tx.communityModerationJob.deleteMany({
+          where: { targetKind: "AVATAR", targetId: removed.id },
+        });
+        await tx.userAvatar.delete({ where: { userId: id } });
+      }
+      return accountDto(user, null);
+    });
+    refresh();
+    return saved;
   });
 }
 
@@ -516,7 +576,7 @@ export async function getDayReports(authorId: string, observedOn: string) {
     const actor = await reactionActor();
     const author = await prisma.user.findUnique({
       where: { id: authorId },
-      select: { id: true, publicName: true },
+      select: publicAuthorSelect,
     });
     if (!author) throw new Error("投稿が見つかりません。");
     const rows = await prisma.communityPost.findMany({
@@ -526,7 +586,7 @@ export async function getDayReports(authorId: string, observedOn: string) {
       take: 100,
     });
     return {
-      author: { id: author.id, publicName: author.publicName ?? "匿名" },
+      author: publicAuthor(author),
       observedOn,
       posts: await serializePosts(rows, actor?.key ?? null),
       viewerId: actor?.userId ?? null,
@@ -564,7 +624,7 @@ export async function getPublicProfile(userId: string) {
     idSchema.parse(userId);
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, publicName: true },
+      select: publicAuthorSelect,
     });
     if (!user) throw new Error("プロフィールが見つかりません。");
     const rows = await prisma.communityPost.findMany({
@@ -574,7 +634,7 @@ export async function getPublicProfile(userId: string) {
       take: 100,
     });
     return {
-      author: { id: user.id, publicName: user.publicName ?? "匿名" },
+      author: publicAuthor(user),
       posts: await serializePosts(rows, (await reactionActor())?.key ?? null),
     };
   });
@@ -623,10 +683,16 @@ export async function deleteCommunityAccount(confirm: "削除") {
         where: { authorId: id },
         select: { id: true },
       });
+      const avatar = await tx.userAvatar.findUnique({
+        where: { userId: id },
+        select: { id: true },
+      });
       await tx.communityModerationJob.deleteMany({
         where: {
-          targetKind: "POST",
-          targetId: { in: posts.map(row => row.id) },
+          OR: [
+            { targetKind: "POST", targetId: { in: posts.map(row => row.id) } },
+            ...(avatar ? [{ targetKind: "AVATAR", targetId: avatar.id }] : []),
+          ],
         },
       });
       // 本人が押したリアクションの通知は、受け取った人が別のユーザーでも消す

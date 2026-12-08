@@ -14,19 +14,17 @@ import {
 } from "@/components/ui/select";
 import type {
   FeedInput,
+  PublicMapEntry,
   PublicPost,
-  PublicReportEntry,
 } from "@/features/community/contract";
 import {
   correctionUrl,
   requestCorrection,
 } from "@/features/corrections/correctionEvents";
-import type { SelectedMapFeature } from "@/features/map/types";
 import { cn } from "@/lib/utils";
 import { getCommunityFeed } from "@/shared/queries/community";
 import {
   communityComposerUrl,
-  highlightCommunityPost,
   requestCommunityComposer,
 } from "./composerEvents";
 import { useFeedModal } from "./feedModalContext";
@@ -35,10 +33,13 @@ import {
   getPeriodStart,
   todayInJapan,
 } from "./mapOverlay";
-import { PostReactions } from "./PostReactions";
+import {
+  highlightCommunityMapEntry,
+  openCommunityMapPosts,
+} from "./mapPostStore";
+import { PostBody, PostTargetTitle, postTargetTitle } from "./PostView";
 import { usePhotosModal } from "./photosModalContext";
 import { useProfileModal } from "./profileModalContext";
-import { ReportSections } from "./ReportSections";
 
 const PERIODS: Record<CommunityPeriod, string> = {
   all: "全期間",
@@ -98,21 +99,43 @@ function ToolbarSelect<T extends string>({
   );
 }
 
-// 投稿の対象（コース・リフト）と場所を、地図に強調表示する形にする
-function mapHighlight(entry: PublicReportEntry | undefined) {
+/** 地図の印に使う形。投稿1件は1項目なので、その項目の場所と写真を使う。 */
+function toMapEntry(post: PublicPost): PublicMapEntry | null {
+  const entry = post.entries[0];
   if (!entry) return null;
-  const feature: SelectedMapFeature | null =
-    entry.kind === "LIFT" && entry.liftId
-      ? { kind: "lift", id: entry.liftId }
-      : entry.courseId
-        ? { kind: "course", id: entry.courseId }
-        : null;
-  const point: [number, number] | null =
-    entry.latitude != null && entry.longitude != null
-      ? [entry.longitude, entry.latitude]
-      : null;
-  return feature || point ? { feature, point, kind: entry.kind } : null;
+  return {
+    id: entry.id,
+    postId: post.id,
+    kind: entry.kind,
+    observedOn: post.observedOn,
+    latitude: entry.latitude,
+    longitude: entry.longitude,
+    courseId: entry.courseId,
+    liftId: entry.liftId,
+    targetName: entry.targetName,
+    photo: entry.photos[0] ?? null,
+    photoCount: entry.photos.length,
+    status: entry.status,
+  };
 }
+
+/**
+ * 投稿を開く直前の一覧。投稿を開くと一覧は画面から外れて作り直されるので、
+ * 閉じて戻ったときに、読み込み済みの投稿・絞り込みをそのまま出すのに使う。
+ */
+type SavedFeed = {
+  savedAt: number;
+  queryKey: string;
+  posts: PublicPost[];
+  nextCursor: string | null;
+  sort: "observed" | "created";
+  kind: keyof typeof KINDS;
+  from: string;
+  to: string;
+};
+const savedFeeds = new Map<string, SavedFeed>();
+/** これより前に開いた投稿から戻ったときは、取り直す */
+const SAVED_FEED_MAX_AGE_MS = 30 * 60 * 1000;
 
 /** 初期一覧があれば表示し，利用者の条件変更後に投稿を取得し直す． */
 export function CommunityFeed({
@@ -122,7 +145,7 @@ export function CommunityFeed({
   liftId,
   compact = false,
   hideHeading = false,
-  highlightOnMap = false,
+  openOnMap = false,
   correctable = false,
   initialFeed,
 }: {
@@ -134,8 +157,11 @@ export function CommunityFeed({
   /** コース・リフト詳細の中に出す短い一覧 */
   compact?: boolean;
   hideHeading?: boolean;
-  /** 投稿を押したとき、地図にその投稿の対象と場所を出す */
-  highlightOnMap?: boolean;
+  /**
+   * 投稿を押したとき、地図の印を押したときと同じ投稿の画面を開き、
+   * 地図にその投稿の対象と場所を出す（スキー場詳細の「投稿」タブ）
+   */
+  openOnMap?: boolean;
   /** 「＋投稿」の右に、スキー場の情報を直す「情報を修正」を出す */
   correctable?: boolean;
   initialFeed?: Awaited<ReturnType<typeof getCommunityFeed>>;
@@ -144,19 +170,35 @@ export function CommunityFeed({
   const openProfile = useProfileModal();
   const openFeed = useFeedModal();
   const openPhotos = usePhotosModal();
+  // 投稿を開いて戻ってきたときは、開く前の一覧をそのまま出す
+  const savedKey = JSON.stringify([resortId, resortIds, courseId, liftId]);
+  const [saved] = useState(() => {
+    const value = openOnMap ? savedFeeds.get(savedKey) : undefined;
+    return value && Date.now() - value.savedAt < SAVED_FEED_MAX_AGE_MS
+      ? value
+      : null;
+  });
+  useEffect(() => {
+    savedFeeds.delete(savedKey);
+  }, [savedKey]);
   const [posts, setPosts] = useState<PublicPost[]>(
-    initialFeed?.ok ? initialFeed.data.posts : [],
+    saved?.posts ?? (initialFeed?.ok ? initialFeed.data.posts : []),
   );
-  const [sort, setSort] = useState<"observed" | "created">("observed");
-  const [kind, setKind] = useState<keyof typeof KINDS>("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  const [sort, setSort] = useState<"observed" | "created">(
+    saved?.sort ?? "observed",
+  );
+  const [kind, setKind] = useState<keyof typeof KINDS>(saved?.kind ?? "");
+  const [from, setFrom] = useState(saved?.from ?? "");
+  const [to, setTo] = useState(saved?.to ?? "");
   const [nextCursor, setNextCursor] = useState<string | null>(
-    initialFeed?.ok ? initialFeed.data.nextCursor : null,
+    saved
+      ? saved.nextCursor
+      : initialFeed?.ok
+        ? initialFeed.data.nextCursor
+        : null,
   );
-  const [busy, setBusy] = useState(!initialFeed);
-  const [failed, setFailed] = useState(initialFeed?.ok === false);
-  const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(!saved && !initialFeed);
+  const [failed, setFailed] = useState(!saved && initialFeed?.ok === false);
   const period = matchingPeriod(from, to);
   const query: FeedInput = {
     resortId,
@@ -172,10 +214,17 @@ export function CommunityFeed({
   const serverQueryKey = JSON.stringify({ resortId, sort: "observed" });
   const changedConditions = useRef(false);
   const pageRequest = useRef({ pending: false });
+  // 戻ってきた一覧と同じ条件のあいだは取り直さない。条件を変えたら取り直す
+  const keepsSaved = useRef(Boolean(saved));
   useEffect(() => {
     // 条件が変わったら，元の一覧の追加ページは採用しない．
     const activePageRequest = { pending: false };
     pageRequest.current = activePageRequest;
+    if (keepsSaved.current && saved?.queryKey === queryKey) {
+      changedConditions.current = true;
+      return;
+    }
+    keepsSaved.current = false;
     if (queryKey !== serverQueryKey) changedConditions.current = true;
     if (initialFeed && !changedConditions.current) {
       setPosts(initialFeed.ok ? initialFeed.data.posts : []);
@@ -208,19 +257,28 @@ export function CommunityFeed({
     return () => {
       active = false;
     };
-  }, [initialFeed, queryKey, serverQueryKey]);
-  useEffect(() => {
-    if (!highlightOnMap) return;
-    const post = posts.find(item => item.id === selectedPostId);
-    highlightCommunityPost(resortId, mapHighlight(post?.entries[0]));
-  }, [highlightOnMap, posts, resortId, selectedPostId]);
-  // 一覧を離れたら地図の強調を消す
-  useEffect(
-    () => () => {
-      if (highlightOnMap) highlightCommunityPost(resortId, null);
-    },
-    [highlightOnMap, resortId],
-  );
+  }, [initialFeed, queryKey, saved, serverQueryKey]);
+  // 地図の印を押したときと同じ画面で投稿を開く。閉じたらこの一覧に戻れるよう、
+  // いまの一覧を覚えておく
+  const openPost = (post: PublicPost) => {
+    const entry = toMapEntry(post);
+    if (!entry) return;
+    savedFeeds.set(savedKey, {
+      savedAt: Date.now(),
+      queryKey,
+      posts,
+      nextCursor,
+      sort,
+      kind,
+      from,
+      to,
+    });
+    openCommunityMapPosts(resortId, {
+      key: `feed:${post.id}`,
+      posts: [entry],
+    });
+    highlightCommunityMapEntry(resortId, entry);
+  };
   const loadMore = () => {
     const request = pageRequest.current;
     if (!nextCursor || busy || request.pending) return;
@@ -384,16 +442,8 @@ export function CommunityFeed({
               key={post.id}
               post={post}
               showResort={Boolean(resortIds?.length)}
-              selected={highlightOnMap && post.id === selectedPostId}
               onAuthorClick={openProfile}
-              onSelect={
-                highlightOnMap
-                  ? () =>
-                      setSelectedPostId(current =>
-                        current === post.id ? null : post.id,
-                      )
-                  : undefined
-              }
+              onSelect={openOnMap ? () => openPost(post) : undefined}
             />
           ))}
         </div>
@@ -415,26 +465,26 @@ export function CommunityFeed({
 export function PostCard({
   post,
   showResort = true,
-  selected = false,
   onSelect,
   onAuthorClick,
 }: {
   post: PublicPost;
   /** スキー場の中の一覧ではスキー場名を出さない */
   showResort?: boolean;
-  selected?: boolean;
-  /** 押すと地図に対象を出す。リンクや写真を押したときは呼ばない */
+  /** 押すと投稿を開き、地図に対象を出す。リンクや写真を押したときは呼ばない */
   onSelect?: () => void;
-  /** 著者名を押したときの処理。渡すとページ遷移せずこの関数を呼ぶ */
+  /** 投稿者を押したときの処理 (その人のほかの投稿を開く) */
   onAuthorClick?: (authorId: string) => void;
 }) {
+  // 投稿1件は1項目。地図で開いた投稿と同じく、種類と対象名を見出しにする
+  const entry = post.entries.length === 1 ? post.entries[0] : null;
+  const title = entry ? postTargetTitle(entry, entry.itemType) : null;
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: キーボードでは下の「地図に表示」ボタンで同じ操作ができる
+    // biome-ignore lint/a11y/useKeyWithClickEvents: キーボードでは下の「投稿を開く」ボタンで同じ操作ができる
     <article
       className={cn(
-        "rounded-lg border p-3 text-sm",
+        "rounded-lg border border-gray-200 p-3 text-sm",
         onSelect && "cursor-pointer",
-        selected ? "border-blue-600 ring-1 ring-blue-600" : "border-gray-200",
       )}
       onClick={event => {
         if (!onSelect) return;
@@ -448,47 +498,21 @@ export function PostCard({
       }}
     >
       {showResort && (
-        <div className="mb-1 font-semibold">
-          現地レポート
-          <span className="ml-1 text-xs font-normal text-slate-500">
-            {post.resortName}
-          </span>
-        </div>
+        <p className="truncate text-xs text-slate-500">{post.resortName}</p>
       )}
-      <div className="flex items-baseline justify-between gap-2">
-        {onAuthorClick ? (
-          <button
-            type="button"
-            className="min-w-0 truncate text-sm font-bold text-gray-900 hover:underline md:text-base"
-            onClick={() => onAuthorClick(post.author.id)}
-          >
-            {post.author.publicName}
-          </button>
-        ) : (
-          <Link
-            className="min-w-0 truncate text-sm font-bold text-gray-900 hover:underline md:text-base"
-            href={`/profile/${encodeURIComponent(post.author.id)}`}
-          >
-            {post.author.publicName}
-          </Link>
-        )}
-        <time className="shrink-0 text-xs text-gray-500 tabular-nums">
-          <span className="mr-1 text-gray-400">滑走日時</span>
-          {post.observedOn} {post.observedTime}
-        </time>
-      </div>
-      <div className="mt-1.5">
-        <ReportSections entries={post.entries} bare />
-      </div>
-      <PostReactions post={post} />
+      {title && (
+        <h3 className="mb-2 min-w-0 truncate text-base leading-snug font-semibold text-gray-900 font-heading">
+          <PostTargetTitle title={title} />
+        </h3>
+      )}
+      <PostBody post={post} onAuthorClick={onAuthorClick} />
       {onSelect && (
         <button
           type="button"
-          aria-pressed={selected}
           className="sr-only focus:not-sr-only focus:text-xs"
           onClick={onSelect}
         >
-          地図に表示
+          投稿を開く
         </button>
       )}
     </article>

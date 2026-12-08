@@ -25,6 +25,7 @@ export const SelectedLiftDetail = ({
   sourceUrls,
   selectedElevationProfilePoint,
   onSelectedElevationProfilePointChange,
+  section,
 }: {
   lift: FinalizedLiftFeature;
   resortId?: string;
@@ -35,6 +36,8 @@ export const SelectedLiftDetail = ({
   onSelectedElevationProfilePointChange: (
     point: ElevationProfileMapPoint | null,
   ) => void;
+  /** overview は断面図以外のすべて、profile は断面図だけ */
+  section: "overview" | "profile";
 }) => {
   const profilePoints = createLiftElevationProfile(lift.coordinates);
   const statusSymbol = normalizeIconSymbol(lift.properties.status);
@@ -98,6 +101,31 @@ export const SelectedLiftDetail = ({
     return value ? [{ ...item, value }] : [];
   });
 
+  if (section === "profile")
+    return profilePoints.length >= 2 ? (
+      <ElevationProfile
+        kind="lift"
+        points={profilePoints}
+        activeDistance={
+          selectedElevationProfilePoint?.liftId === lift.id
+            ? selectedElevationProfilePoint.distance
+            : 0
+        }
+        onPointSelect={point =>
+          onSelectedElevationProfilePointChange({
+            liftId: lift.id,
+            courseName: lift.name,
+            coordinate: point.coordinate,
+            distance: point.distance,
+            elevation: point.elevation,
+            slope: point.slope,
+          })
+        }
+      />
+    ) : (
+      <p className="text-xs text-slate-500">断面図のデータがありません。</p>
+    );
+
   return (
     <div className="flex flex-col gap-3">
       <FeatureHeadline
@@ -154,26 +182,6 @@ export const SelectedLiftDetail = ({
         comments={comments}
         descriptions={descriptions}
         descriptionLabel="リフト紹介"
-      />
-
-      <ElevationProfile
-        kind="lift"
-        points={profilePoints}
-        activeDistance={
-          selectedElevationProfilePoint?.liftId === lift.id
-            ? selectedElevationProfilePoint.distance
-            : 0
-        }
-        onPointSelect={point =>
-          onSelectedElevationProfilePointChange({
-            liftId: lift.id,
-            courseName: lift.name,
-            coordinate: point.coordinate,
-            distance: point.distance,
-            elevation: point.elevation,
-            slope: point.slope,
-          })
-        }
       />
 
       <FeatureMediaGallery

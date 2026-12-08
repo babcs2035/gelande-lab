@@ -224,12 +224,27 @@ test("map reads accept all four kinds and target-only photo entries without priv
     photo: { id: "photo-1", width: 120, height: 80 },
     photoCount: 2,
   };
-  assert.equal(
-    successPayloadSchemas.mapEntries.safeParse({
+  // 状況を返す前の版の応答は、状況なしとして読む
+  assert.deepEqual(
+    successPayloadSchemas.mapEntries.parse({
       entries: [entry],
       nextCursor: null,
+    }).entries[0].status,
+    null,
+  );
+  assert.equal(
+    successPayloadSchemas.mapEntries.parse({
+      entries: [{ ...entry, status: "積雪不足" }],
+      nextCursor: null,
+    }).entries[0].status,
+    "積雪不足",
+  );
+  assert.equal(
+    successPayloadSchemas.mapEntries.safeParse({
+      entries: [{ ...entry, status: "知らない状況" }],
+      nextCursor: null,
     }).success,
-    true,
+    false,
   );
   assert.equal(
     successPayloadSchemas.mapEntries.safeParse({

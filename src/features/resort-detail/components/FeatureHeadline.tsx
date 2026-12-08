@@ -1,6 +1,6 @@
 "use client";
 
-import { Circle, Minus, Pencil, Play, Triangle, X } from "lucide-react";
+import { Pencil, Play } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -12,27 +12,12 @@ import {
 } from "@/features/corrections/correctionEvents";
 import { cn } from "@/lib/utils";
 import { ExternalLinkComponent } from "@/shared/components/ExternalLink";
+import { StatusChip } from "@/shared/components/StatusChip";
 import type { GroomingLabel, StatusSymbol } from "../utils/detailMetrics";
 import { getYoutubeSearchUrl } from "../utils/featureLinks";
 import type { FeatureStatusSource } from "../utils/featureSources";
 import { SourceLine } from "./CompactInfo";
 
-// 一覧の ○△× と同じ記号・同じ色。営業状況だけ塗りで目立たせる
-const STATUS_STYLE = {
-  "○": {
-    Icon: Circle,
-    className: "border-emerald-300 bg-emerald-50 text-emerald-800",
-  },
-  "△": {
-    Icon: Triangle,
-    className: "border-amber-300 bg-amber-50 text-amber-900",
-  },
-  "×": { Icon: X, className: "border-slate-300 bg-slate-100 text-slate-700" },
-};
-const UNKNOWN_STATUS_STYLE = {
-  Icon: Minus,
-  className: "border-slate-200 bg-white text-slate-500",
-};
 const GROOMING_CLASS: Record<GroomingLabel, string> = {
   圧雪: "text-cyan-700",
   日によって圧雪: "text-violet-700",
@@ -141,28 +126,13 @@ export const FeatureHeadline = ({
   correctionTarget?: CorrectionTarget;
 }) => {
   const router = useRouter();
-  const statusStyle = status.symbol
-    ? STATUS_STYLE[status.symbol]
-    : UNKNOWN_STATUS_STYLE;
   const label = kind === "course" ? "コース状況" : "リフト状況";
   const resortId = reportContext?.resortId;
 
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-start gap-2">
-        <span
-          className={cn(
-            "inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2.5 text-sm font-bold whitespace-nowrap",
-            statusStyle.className,
-          )}
-        >
-          <statusStyle.Icon
-            aria-hidden="true"
-            className="size-4"
-            strokeWidth={3}
-          />
-          {status.text}
-        </span>
+        <StatusChip symbol={status.symbol} text={status.text} />
 
         {sources.length > 0 && (
           <div className="flex min-h-7 min-w-0 flex-1 flex-col justify-center gap-1">

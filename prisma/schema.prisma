@@ -29,8 +29,22 @@ model User {
   communityNotifications CommunityNotification[]
   contributionPhotos     ContributionPhoto[]
   skiTrackImports        SkiTrackImport[]
+  avatar                 UserAvatar?
 
   @@map("users")
+}
+
+/// 現地レポートの投稿者アイコン。1人1枚で、変えるたびに id を作り直す (配信URLのキャッシュを切り替える)。
+/// 256px の正方形 WebP に作り直した画像だけを持つ (位置情報などは残さない)。
+model UserAvatar {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bytes     Bytes
+  mimeType  String   @db.VarChar(40)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@map("user_avatars")
 }
 
 model Account {

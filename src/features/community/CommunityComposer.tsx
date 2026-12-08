@@ -112,6 +112,8 @@ type Props = {
   /** PCの背後の地図で、クリックを地点の指定に使うかどうか */
   onMapPickModeChange?: (mode: "POINT" | null) => void;
   onMapPointChange?: (point: [number, number] | null) => void;
+  /** 写真の位置情報から場所が入ったとき。地図でその場所を真ん中に見せる */
+  onMapPointFocus?: (point: [number, number]) => void;
   /** 選んだコース・リフトを背後の地図でも選択状態にする */
   onTargetChange?: (target: FeatureTarget | null) => void;
   initialTarget?: FeatureTarget;
@@ -198,6 +200,7 @@ export function CommunityComposer({
   onStartNew,
   onMapPickModeChange,
   onMapPointChange,
+  onMapPointFocus,
   onTargetChange,
   initialTarget,
   selectedMapTarget = null,
@@ -258,6 +261,12 @@ export function CommunityComposer({
   const mounted = useRef(true);
   const lastExternalTarget = useRef<ReportMapTarget | null>(null);
   const initialTargetRef = useRef(initialTarget);
+  // コース・リフトの詳細から始めた投稿の対象。コースなら種類を「コース・コブ・
+  // パーク」に絞り、どれを選んでもそのコースを選んだ状態で始める。リフトなら
+  // 種類を選ばせず、そのリフトの入力から始める（種類の選び直しもさせない）
+  const [lockedTarget, setLockedTarget] = useState<FeatureTarget | null>(null);
+  const lockedTargetRef = useRef(lockedTarget);
+  lockedTargetRef.current = lockedTarget;
   const mapDataRef = useRef(mapData);
   mapDataRef.current = mapData;
   const reportRef = useRef(report);
@@ -399,21 +408,19 @@ export function CommunityComposer({
         setPreviewOnly(canPreview && !account?.publicName);
         const initial = blankReport();
         const target = initialTargetRef.current;
+        let locked: FeatureTarget | null = null;
         if (
           target &&
           (target.kind === "COURSE" ? courses.courses : courses.lifts).some(
             item => item.id === target.id,
           )
         ) {
-          targetEdited.current = true;
-          initial.entries = [
-            {
-              ...blankEntry(target.kind),
-              ...(target.kind === "COURSE"
-                ? { courseId: target.id }
-                : { liftId: target.id }),
-            },
-          ];
+          if (!postId) locked = target;
+          // コースは種類（コース・コブ・パーク）を選んでから入力を始める
+          if (target.kind === "LIFT") {
+            targetEdited.current = true;
+            initial.entries = [{ ...blankEntry("LIFT"), liftId: target.id }];
+          }
         }
         let currentVersion: number | null = null;
         let currentPhotos: PublicPhoto[] = [];
@@ -492,7 +499,9 @@ export function CommunityComposer({
                 rideMinutesText: saved.rideMinutesText,
                 rideSecondsText: saved.rideSecondsText,
               };
-              setRestoredNotice("下書きを復元しました。");
+              // 種類を選ぶ前に閉じただけなら、復元するものが無い
+              if (saved.report.entries.length)
+                setRestoredNotice("下書きを復元しました。");
             } else {
               setRestoredNotice(
                 postId
@@ -508,6 +517,22 @@ export function CommunityComposer({
             );
         }
         if (!alive) return;
+        // 種類を選ぶ前に閉じた下書き（項目なし）では、リフトの入力から始め直す
+        if (!restoredReport.entries.length && initial.entries.length)
+          restoredReport = { ...restoredReport, entries: initial.entries };
+        // 別の対象の下書きが残っていたら、下書きを優先して対象を固定しない
+        const restoredEntry = restoredReport.entries[0];
+        if (
+          locked &&
+          restoredEntry &&
+          (locked.kind === "LIFT"
+            ? restoredEntry.kind !== "LIFT" ||
+              restoredEntry.liftId !== locked.id
+            : restoredEntry.kind === "LIFT" ||
+              restoredEntry.courseId !== locked.id)
+        )
+          locked = null;
+        setLockedTarget(locked);
         draftScope.current = scope;
         draftEnabled.current = true;
         setReport(restoredReport);
@@ -604,6 +629,14 @@ export function CommunityComposer({
         applyPoint(target.coordinates);
         return;
       }
+      const locked = lockedTargetRef.current;
+      if (!current && locked) {
+        // 種類を選ぶ前に地図で別のコースを押したら、そのコースの投稿にする。
+        // リフトは選ばせず、地図の選択を元のコースへ戻す
+        if (target.kind !== "COURSE") onTargetChange?.(locked);
+        else if (target.id !== locked.id) setLockedTarget(target);
+        return;
+      }
       if (!current) {
         targetEdited.current = true;
         startEntry(
@@ -624,7 +657,7 @@ export function CommunityComposer({
         );
       }
     },
-    [applyPoint, patchEntry, startEntry],
+    [applyPoint, onTargetChange, patchEntry, startEntry],
   );
 
   useEffect(() => {
@@ -837,7 +870,9 @@ export function CommunityComposer({
   useEffect(() => {
     // 選ばせた分だけ外す。投稿前から地図で選んでいたものはそのまま残す。
     if (!featureTarget) {
-      if (sentFeatureTarget.current) onTargetChange?.(null);
+      // 種類の選び直しへ戻ったら、地図の選択も始めたコースへ戻す
+      if (step === "choose" && lockedTarget) onTargetChange?.(lockedTarget);
+      else if (sentFeatureTarget.current) onTargetChange?.(null);
       sentFeatureTarget.current = false;
       return;
     }
@@ -847,7 +882,7 @@ export function CommunityComposer({
       kind: featureTarget.slice(0, separator) as FeatureTarget["kind"],
       id: featureTarget.slice(separator + 1),
     });
-  }, [featureTarget, onTargetChange]);
+  }, [featureTarget, lockedTarget, onTargetChange, step]);
 
   const resetForNext = () => {
     if (editingPostId && onStartNew) {
@@ -872,7 +907,9 @@ export function CommunityComposer({
     draftEnabled.current = true;
     setDraftNotice("");
     setRestoredNotice("");
-    setStep("choose");
+    if (lockedTarget?.kind === "LIFT")
+      startEntry("LIFT", { liftId: lockedTarget.id });
+    else setStep("choose");
   };
 
   const addPhotos = async (files: FileList | null) => {
@@ -909,8 +946,16 @@ export function CommunityComposer({
         setReport(current => ({ ...current, observedOn, observedTime }));
       }
       const current = reportRef.current.entries[0];
-      if (gps && current && !locationEdited.current && current.latitude == null)
+      if (
+        gps &&
+        current &&
+        !locationEdited.current &&
+        current.latitude == null
+      ) {
         applyPoint(gps, undefined, false);
+        // 入った場所が合っているか、その場で地図で確かめられるようにする
+        onMapPointFocus?.(gps);
+      }
     } catch (cause) {
       if (!mounted.current || draftScope.current !== scope) return;
       setError(
@@ -1074,7 +1119,7 @@ export function CommunityComposer({
     >
       {header(
         title,
-        step === "edit" && !editingPostId
+        step === "edit" && !editingPostId && lockedTarget?.kind !== "LIFT"
           ? () => {
               replaceNewPhotos([]);
               setError("");
@@ -1271,28 +1316,47 @@ export function CommunityComposer({
       </div>,
     );
 
-  if (step === "choose" || !entry)
+  if (step === "choose" || !entry) {
+    const lockedCourse = lockedTarget?.kind === "COURSE" ? lockedTarget : null;
+    const lockedCourseName = lockedCourse
+      ? mapData.courses.find(course => course.id === lockedCourse.id)?.name
+      : undefined;
     return shell(
       "現地レポート",
       <div className="space-y-2 p-3 md:p-4">
         <p className="text-sm text-gray-600 @min-[30rem]/resort-detail:text-base">
-          どの項目についてレポートしますか？
+          {lockedCourseName
+            ? `${lockedCourseName}の、どの項目についてレポートしますか？`
+            : "どの項目についてレポートしますか？"}
         </p>
-        <div className="grid grid-cols-2 gap-2">
-          {KINDS.map(kind => (
-            <Button
-              key={kind}
-              type="button"
-              variant="outline"
-              className="h-12 text-sm font-semibold text-gray-800 md:text-base"
-              onClick={() => startEntry(kind)}
-            >
-              {ENTRY_KINDS[kind]}
-            </Button>
-          ))}
+        <div
+          className={cn(
+            "grid gap-2",
+            lockedCourse ? "grid-cols-3" : "grid-cols-2",
+          )}
+        >
+          {(lockedCourse ? KINDS.filter(kind => kind !== "LIFT") : KINDS).map(
+            kind => (
+              <Button
+                key={kind}
+                type="button"
+                variant="outline"
+                className="h-12 text-sm font-semibold text-gray-800 md:text-base"
+                onClick={() =>
+                  startEntry(
+                    kind,
+                    lockedCourse ? { courseId: lockedCourse.id } : {},
+                  )
+                }
+              >
+                {ENTRY_KINDS[kind]}
+              </Button>
+            ),
+          )}
         </div>
       </div>,
     );
+  }
 
   const hasLocation = entry.latitude != null && entry.longitude != null;
 

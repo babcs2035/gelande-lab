@@ -8,16 +8,15 @@ import { DetailButton } from "@/shared/components/DetailButton";
 import { LoadingSpinner } from "@/shared/components/LoadingSpinner";
 import { PanelCloseButton } from "@/shared/components/PanelCloseButton";
 import { BASE_PATH } from "@/shared/utils/basePath";
+import { EntryListMark } from "./CommunityKindIcon";
 import {
   type ActionResult,
   ENTRY_KINDS,
   type PublicMapEntry,
   type PublicPost,
 } from "./contract";
-import { COMMUNITY_KIND_COLORS } from "./mapOverlay";
-import { PostReactions } from "./PostReactions";
-import { usePostDetailModal } from "./postDetailModalContext";
-import { ReportSections } from "./ReportSections";
+import { PostBody, PostTargetTitle, postTargetTitle } from "./PostView";
+import { useProfileModal } from "./profileModalContext";
 
 type PreviewDetail = { post: PublicPost };
 
@@ -25,18 +24,29 @@ export function CommunityMapPreview({
   posts,
   onSelect,
   onClose,
+  targetDetail,
+  initialSelectedId,
   className,
   style,
 }: {
   posts: PublicMapEntry[];
+  /** 同じ場所に複数あるとき、一覧ではなくこの1件を開いた状態で出す */
+  initialSelectedId?: string;
   onSelect: (entry: PublicMapEntry) => void;
   onClose: () => void;
+  /**
+   * 投稿のコース・リフトの詳細を開く処理。開けないとき (地図に無い対象・コブ単体など) は null。
+   * 渡さなければ「詳細」を出さない。
+   */
+  targetDetail?: (entry: PublicMapEntry) => (() => void) | null;
   /** 既定はコース詳細と同じく、置かれた場所いっぱいのパネル */
   className?: string;
   style?: CSSProperties;
 }) {
-  const openPostDetail = usePostDetailModal();
-  const [selected, setSelected] = useState<PublicMapEntry | null>(null);
+  const openProfile = useProfileModal();
+  const [selected, setSelected] = useState<PublicMapEntry | null>(
+    () => posts.find(entry => entry.id === initialSelectedId) ?? null,
+  );
   const [detail, setDetail] = useState<PreviewDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -105,13 +115,12 @@ export function CommunityMapPreview({
   const matchingEntry = activePost?.entries.find(
     entry => entry.id === effectiveSelected?.id,
   );
-  const targetOnly =
-    effectiveSelected &&
-    (effectiveSelected.kind === "COURSE" ||
-      effectiveSelected.kind === "LIFT") &&
-    effectiveSelected.latitude === null &&
-    effectiveSelected.longitude === null;
-
+  const title = effectiveSelected
+    ? postTargetTitle(effectiveSelected, matchingEntry?.itemType)
+    : null;
+  const openTarget = effectiveSelected
+    ? (targetDetail?.(effectiveSelected) ?? null)
+    : null;
   return (
     <section
       role="dialog"
@@ -141,13 +150,17 @@ export function CommunityMapPreview({
           </Button>
         )}
         <h2 className="min-w-0 flex-1 truncate text-base leading-snug font-semibold text-gray-900 font-heading md:text-lg">
-          {showingList ? "この場所の投稿" : "現地レポート"}
+          {showingList || !title ? (
+            "この場所の投稿"
+          ) : (
+            <PostTargetTitle title={title} />
+          )}
         </h2>
-        {!showingList && effectiveSelected && (
+        {!showingList && title && openTarget && (
           <DetailButton
             compact
-            aria-label="投稿の詳細を開く"
-            onClick={() => openPostDetail(effectiveSelected.postId)}
+            aria-label={`${title.name || title.kind}の詳細を開く`}
+            onClick={openTarget}
           />
         )}
         <PanelCloseButton label="閉じる" onClose={onClose} />
@@ -164,8 +177,7 @@ export function CommunityMapPreview({
             >
               {entry.photo && (
                 <Image
-                  className="size-10 shrink-0 rounded border-[3px] object-cover"
-                  style={{ borderColor: COMMUNITY_KIND_COLORS[entry.kind] }}
+                  className="size-10 shrink-0 rounded object-cover"
                   src={`${BASE_PATH}/api/community/photos/${encodeURIComponent(entry.photo.id)}?size=thumb`}
                   alt=""
                   width={entry.photo.width}
@@ -174,10 +186,9 @@ export function CommunityMapPreview({
                 />
               )}
               {!entry.photo && (
-                <span
-                  className="size-3 shrink-0 rounded-full"
-                  style={{ backgroundColor: COMMUNITY_KIND_COLORS[entry.kind] }}
-                />
+                <span className="flex size-10 shrink-0 items-center justify-center rounded bg-slate-100 text-slate-900">
+                  <EntryListMark entry={entry} className="size-5" />
+                </span>
               )}
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold text-slate-800 md:text-base">
@@ -221,25 +232,11 @@ export function CommunityMapPreview({
             </div>
           )}
           {effectiveSelected && activePost && !loading && !error && (
-            <div className="space-y-2">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-slate-800 md:text-base">
-                  {targetOnly
-                    ? effectiveSelected.kind === "COURSE"
-                      ? "コース全体"
-                      : "リフト全体"
-                    : effectiveSelected.targetName}
-                </p>
-                <p className="text-xs text-slate-500 md:text-sm">
-                  {activePost.author.publicName} · 滑走日時{" "}
-                  {activePost.observedOn} {activePost.observedTime}
-                </p>
-              </div>
-              {matchingEntry && (
-                <ReportSections entries={[matchingEntry]} bare />
-              )}
-              <PostReactions post={activePost} showPostedAt={false} />
-            </div>
+            <PostBody
+              post={activePost}
+              entries={matchingEntry ? [matchingEntry] : []}
+              onAuthorClick={openProfile}
+            />
           )}
         </div>
       )}

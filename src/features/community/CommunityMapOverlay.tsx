@@ -24,19 +24,36 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import type { FinalizedResortMapData } from "@/lib/finalizedResortGeojsonShared";
 import { BASE_PATH } from "@/shared/utils/basePath";
+import { CommunityKindIcon } from "./CommunityKindIcon";
 import { CommunityMapPreview } from "./CommunityMapPreview";
 import {
   communityComposerUrl,
   requestCommunityComposer,
 } from "./composerEvents";
 import { ENTRY_KINDS, type PublicMapEntry } from "./contract";
+import {
+  hasKindIcon,
+  type IconKind,
+  KIND_ICON_PATHS,
+  KIND_ICON_TRANSFORM,
+  KIND_ICON_VIEW_BOX,
+} from "./kindIcons";
 import { communityMapData } from "./mapData";
 import {
-  COMMUNITY_KIND_COLORS,
+  COMMUNITY_CLUSTER_DISTANCE,
+  COMMUNITY_SPREAD_MIN_ZOOM,
   type CommunityPeriod,
+  describeMarker,
+  entryAlert,
   groupMapEntries,
+  MARKER_CATEGORIES,
   type MapEntryGroup,
+  type MarkerAlert,
+  type MarkerCategory,
+  type MarkerSpec,
+  markerStackOrder,
   resolveMapEntries,
+  spreadOffsets,
 } from "./mapOverlay";
 import {
   ALL_COMMUNITY_KINDS,
@@ -56,6 +73,7 @@ const PERIODS = {
 
 export function CommunityMapControls({
   resortId,
+  target,
   enabled,
   available = false,
   onEnabledChange,
@@ -63,6 +81,8 @@ export function CommunityMapControls({
   onRetry,
 }: {
   resortId: string;
+  /** コース・リフトを選んでいる間の「＋投稿」の対象。詳細の「＋投稿」と同じ始まり方にする */
+  target?: { kind: "COURSE" | "LIFT"; id: string };
   enabled: boolean;
   available?: boolean;
   onEnabledChange: (enabled: boolean) => void;
@@ -102,7 +122,7 @@ export function CommunityMapControls({
         variant="outline"
         className="h-8 rounded-md border border-slate-300 bg-white px-1 text-sm font-semibold whitespace-nowrap text-slate-700 shadow-sm hover:bg-slate-50 min-[375px]:px-1.5 md:h-8 md:px-1.5 md:text-xs"
         onClick={() => {
-          const request = { resortId };
+          const request = { resortId, target };
           if (!requestCommunityComposer(request))
             router.push(communityComposerUrl(request));
         }}
@@ -139,7 +159,7 @@ export function CommunityMapFilters({
   settings: ReactNode;
 }) {
   const chipClass =
-    "h-8 min-w-0 flex-1 rounded-md px-1 text-xs font-semibold whitespace-nowrap md:text-sm";
+    "h-8 min-w-0 flex-1 gap-0.5 rounded-md px-1 text-xs font-semibold whitespace-nowrap md:text-sm";
   return (
     <div
       className="flex w-full min-w-0 flex-col gap-1"
@@ -192,17 +212,8 @@ export function CommunityMapFilters({
         {ALL_COMMUNITY_KINDS.map(kind => (
           <Button
             key={kind}
-            variant="outline"
+            variant={kinds.includes(kind) ? "default" : "outline"}
             className={chipClass}
-            style={{
-              borderColor: COMMUNITY_KIND_COLORS[kind],
-              backgroundColor: kinds.includes(kind)
-                ? COMMUNITY_KIND_COLORS[kind]
-                : undefined,
-              color: kinds.includes(kind)
-                ? "white"
-                : COMMUNITY_KIND_COLORS[kind],
-            }}
             aria-pressed={kinds.includes(kind)}
             onClick={() =>
               onKindsChange(
@@ -212,6 +223,9 @@ export function CommunityMapFilters({
               )
             }
           >
+            {hasKindIcon(kind) && (
+              <CommunityKindIcon kind={kind} className="size-4" />
+            )}
             {ENTRY_KINDS[kind]}
           </Button>
         ))}
@@ -257,111 +271,273 @@ export function CommunityMapFilters({
   );
 }
 
-/** 投稿の写真・点。コース名などのラベル（同じ地図のマーカー）より必ず上に出す。 */
-const MARKER_Z_INDEX = "5";
+/**
+ * 投稿の印の重なり順。コース名などのラベル (同じ地図のマーカー) より必ず上に出し、
+ * 印どうしはパーク > コブ > コース > リフトの順に上へ出す。
+ */
+const markerZIndex = (category: MarkerCategory) =>
+  String(4 + markerStackOrder(category));
+/** 開いている投稿の印。どの印よりも上に出す */
+const OPEN_MARKER_Z_INDEX = String(5 + MARKER_CATEGORIES.length);
 
-/** 一覧と地図を行き来する画面で、選んだ投稿の印を青い枠で囲み、ほかの印より上に出す。 */
+/** 開いている投稿の印を青い枠で囲み、ほかの印より上に出す。 */
 function setMarkerHighlight(button: HTMLElement, highlighted: boolean) {
   button.style.boxShadow = highlighted
     ? "0 0 0 2px #f8fafc, 0 0 0 5px #2563eb"
     : "";
-  button.style.zIndex = highlighted ? "6" : MARKER_Z_INDEX;
+  button.style.zIndex = highlighted
+    ? OPEN_MARKER_Z_INDEX
+    : (button.dataset.zIndex ?? "");
 }
 
-/** 投稿を表す点。複数あれば件数を中に書く。 */
-export function communityDotElement(color: string, count = 1) {
-  const element = document.createElement("span");
-  element.className =
-    "flex items-center justify-center rounded-full text-xs leading-none font-bold text-white shadow-md";
-  const size = count > 1 ? "24px" : "18px";
-  element.style.width = size;
-  element.style.height = size;
-  element.style.border = "2px solid white";
-  element.style.backgroundColor = color;
-  if (count > 1) element.textContent = String(count);
-  return element;
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+function svgElement(viewBox: string, size: number) {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", viewBox);
+  svg.setAttribute("width", String(size));
+  svg.setAttribute("height", String(size));
+  svg.setAttribute("aria-hidden", "true");
+  svg.style.flexShrink = "0";
+  return svg;
+}
+
+function svgPath(attributes: Record<string, string>) {
+  const path = document.createElementNS(SVG_NS, "path");
+  for (const [name, value] of Object.entries(attributes))
+    path.setAttribute(name, value);
+  return path;
+}
+
+/** リフト・コブ・パークの絵。色は親の文字色に従う。 */
+function kindIconElement(kind: IconKind, size: number) {
+  const svg = svgElement(KIND_ICON_VIEW_BOX, size);
+  svg.setAttribute("fill", "currentColor");
+  svg.append(
+    svgPath({ transform: KIND_ICON_TRANSFORM, d: KIND_ICON_PATHS[kind] }),
+  );
+  return svg;
 }
 
 /**
- * 位置情報のない投稿と写真のない投稿は点にする。
- * 開いている投稿も、写真は下のプレビューに出るので点にする。
+ * 状況の記号。投稿フォームと同じ緑のチェック・黄色の三角・赤の横線で、
+ * 色はこの記号にだけ使う (種類は形で示す)。
  */
-function setMarkerContent(
-  button: HTMLButtonElement,
-  group: MapEntryGroup,
-  opened: boolean,
-) {
-  const primary =
-    group.posts.find(post => post.entry.photo && !post.targetOnly) ??
-    group.posts[0];
-  const { entry, targetOnly } = primary;
-  const count = group.posts.length;
-  const color = group.posts.every(post => post.entry.kind === entry.kind)
-    ? COMMUNITY_KIND_COLORS[entry.kind]
-    : "#334155";
-  const setDot = () => {
-    button.className =
-      "rounded-full outline-offset-2 focus-visible:outline-2 focus-visible:outline-blue-600";
-    button.style.border = "";
-    button.replaceChildren(communityDotElement(color, count));
-  };
-  if (opened || !entry.photo || targetOnly) {
-    setDot();
-    return;
+function statusElement(alert: MarkerAlert | null, size: number) {
+  if (alert === "caution") {
+    const svg = svgElement("0 0 24 24", size);
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "#111827");
+    svg.setAttribute("stroke-width", "2");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    // 地図のどの色の上でも輪郭が読めるよう、白い縁を付ける
+    svg.style.filter =
+      "drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff) drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.4))";
+    svg.append(
+      svgPath({
+        d: "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3",
+        fill: "#facc15",
+      }),
+      svgPath({ d: "M12 9v4" }),
+      svgPath({ d: "M12 17h.01" }),
+    );
+    return svg;
   }
-  button.className =
-    "relative flex rounded-md bg-white shadow-md outline-offset-2 focus-visible:outline-2 focus-visible:outline-blue-600";
-  button.style.border = `3px solid ${COMMUNITY_KIND_COLORS[entry.kind]}`;
-  const markerPhotoSize = 40;
+  const mark = document.createElement("span");
+  mark.className = `flex shrink-0 items-center justify-center rounded-full border-2 border-white shadow-md ${alert === "closed" ? "bg-red-600" : "bg-green-600"}`;
+  mark.style.width = `${size}px`;
+  mark.style.height = `${size}px`;
+  const icon = svgElement("0 0 24 24", Math.round(size * 0.6));
+  icon.setAttribute("fill", "none");
+  icon.setAttribute("stroke", "#fff");
+  icon.setAttribute("stroke-width", alert === "closed" ? "4" : "3.5");
+  icon.setAttribute("stroke-linecap", "round");
+  icon.setAttribute("stroke-linejoin", "round");
+  icon.append(
+    svgPath({ d: alert === "closed" ? "M5 12h14" : "M20 6 9 17l-5-5" }),
+  );
+  mark.append(icon);
+  return mark;
+}
+
+/** 状況のないコースの投稿を表す点。 */
+function neutralDotElement(size: number) {
+  const dot = document.createElement("span");
+  dot.className =
+    "shrink-0 rounded-full border-2 border-white bg-slate-900 shadow-md";
+  dot.style.width = `${size}px`;
+  dot.style.height = `${size}px`;
+  return dot;
+}
+
+/** コースの状況の記号。状況のない投稿は点。 */
+function courseStatusElement(status: PublicMapEntry["status"]) {
+  if (!status) return neutralDotElement(18);
+  const alert = entryAlert(status);
+  return statusElement(alert, alert === "caution" ? 32 : 28);
+}
+
+/** リフト・コブ・パークの印。白い丸にアイコン。 */
+function kindMarkElement(kind: IconKind) {
+  const mark = document.createElement("span");
+  mark.className =
+    "flex size-9 items-center justify-center rounded-full bg-white text-slate-900 shadow-md";
+  mark.append(kindIconElement(kind, 26));
+  return mark;
+}
+
+/** 投稿を地図に出していないときに、開いた投稿の場所を示す印。 */
+export function communityMarkElement(kind: PublicMapEntry["kind"]) {
+  return hasKindIcon(kind) ? kindMarkElement(kind) : neutralDotElement(18);
+}
+
+/** 同じ分類の投稿をまとめた数。印の右上に出す。 */
+function countBadgeElement(count: number) {
+  const badge = document.createElement("span");
+  badge.className =
+    "pointer-events-none absolute -top-2 -right-2 h-5 min-w-5 rounded-full border-2 border-white bg-slate-900 px-1 text-center text-[11px] leading-4 font-bold text-white tabular-nums shadow";
+  badge.textContent = String(count);
+  return badge;
+}
+
+/** 場所の指定がない投稿 (対象の線の上に置いた印) を、破線の枠で見分ける。 */
+function approximateRingElement() {
+  const ring = document.createElement("span");
+  ring.className =
+    "pointer-events-none absolute -inset-1 rounded-full border-2 border-dashed border-white";
+  ring.style.filter = "drop-shadow(0 0 1px #0f172a)";
+  return ring;
+}
+
+function markerPhotoElement(
+  photoId: string,
+  size: number,
+  className: string,
+  onError: () => void,
+) {
   const {
     props: { style, ...imageProps },
   } = getImageProps({
-    src: `${BASE_PATH}/api/community/photos/${encodeURIComponent(entry.photo.id)}?size=map`,
+    src: `${BASE_PATH}/api/community/photos/${encodeURIComponent(photoId)}?size=map`,
     alt: "",
-    width: markerPhotoSize,
-    height: markerPhotoSize,
+    width: size,
+    height: size,
     loading: "eager",
     unoptimized: true,
-    className: "size-10 rounded-[3px] object-cover",
+    className,
   });
   const image = document.createElement("img");
-  image.addEventListener("error", setDot, { once: true });
+  image.addEventListener("error", onError, { once: true });
   Object.assign(image.style, style);
   Object.assign(image, imageProps);
-  button.replaceChildren(image);
-  if (count > 1 || entry.photoCount > 1) {
-    const badge = document.createElement("span");
-    badge.className =
-      "absolute -top-2 -right-2 min-w-5 rounded-full border border-white px-1 text-center text-xs leading-[18px] font-bold text-white";
-    badge.textContent = count > 1 ? String(count) : `＋${entry.photoCount - 1}`;
-    badge.style.backgroundColor = count > 1 ? color : "rgba(0,0,0,0.65)";
-    button.append(badge);
-  }
+  return image;
 }
 
-function markerElement(
+// 位置は MapLibre の maplibregl-marker (position:absolute) に任せる。
+// relative などの position を足すと、印が地図の正しい位置からずれる。
+const MARKER_BASE_CLASS =
+  "flex items-center justify-center rounded-full outline-offset-2 focus-visible:outline-2 focus-visible:outline-blue-600";
+
+/**
+ * 印の見た目のクラスを差し替える。MapLibre が付けたクラス (maplibregl-marker など) は残す。
+ * 丸ごと書き換えると位置指定が外れ、拡大・縮小や開閉のたびに印がずれる。
+ */
+function setMarkerClass(button: HTMLElement, className: string) {
+  const kept = Array.from(button.classList).filter(name =>
+    name.startsWith("maplibregl-"),
+  );
+  button.className = [...kept, className].join(" ");
+}
+
+/**
+ * 印を描く。種類は形で示し、色は状況の記号だけに使う。
+ * - リフト・コブ・パーク: 白い丸にアイコン (写真は出さない)。
+ * - コース: 写真を丸く切り抜いて出す。積雪不足・クローズはその記号だけ。
+ * - 同じ分類の投稿をまとめた印は、右上に件数を出す。
+ */
+function applyMarkerSpec(button: HTMLButtonElement, spec: MarkerSpec) {
+  const children: Node[] = [];
+  if (spec.type === "photo") {
+    // 写真は 44px (写真部分 40px) のまま。混み具合では縮めない
+    setMarkerClass(button, `${MARKER_BASE_CLASS} size-11 bg-white shadow-md`);
+    children.push(
+      markerPhotoElement(
+        spec.photoId,
+        40,
+        "size-10 rounded-full object-cover",
+        () =>
+          applyMarkerSpec(button, {
+            type: "status",
+            status: null,
+            count: spec.count,
+            approximate: spec.approximate,
+          }),
+      ),
+    );
+  } else {
+    setMarkerClass(button, `${MARKER_BASE_CLASS} size-9`);
+    children.push(
+      spec.type === "icon"
+        ? kindMarkElement(spec.kind)
+        : courseStatusElement(spec.status),
+    );
+  }
+  if (spec.approximate) children.push(approximateRingElement());
+  if (spec.count > 1) children.push(countBadgeElement(spec.count));
+  button.replaceChildren(...children);
+}
+
+/**
+ * 開いている投稿の印か。写真は消さずに青い枠で囲む。
+ * 1日分のページ (`highlightOpen`) は、開いた投稿を含む印を地図を動かした後も囲む。
+ */
+function isOpenGroup(
   group: MapEntryGroup,
-  opened: boolean,
-  onClick: () => void,
+  openKey: string | null,
+  openEntryIds: Set<string>,
+  highlightOpen: boolean,
 ) {
+  return (
+    group.key === openKey ||
+    (highlightOpen && group.posts.some(post => openEntryIds.has(post.entry.id)))
+  );
+}
+
+const CATEGORY_LABELS: Record<MarkerCategory, string> = {
+  ITEM: ENTRY_KINDS.ITEM,
+  MOGUL: ENTRY_KINDS.MOGUL,
+  COURSE_CLOSED: `${ENTRY_KINDS.COURSE}（クローズ）`,
+  COURSE_CAUTION: `${ENTRY_KINDS.COURSE}（積雪不足）`,
+  COURSE: ENTRY_KINDS.COURSE,
+  LIFT: ENTRY_KINDS.LIFT,
+};
+
+function markerElement(group: MapEntryGroup, onClick: () => void) {
   const { entry, targetOnly } = group.posts[0];
   const count = group.posts.length;
+  const label = CATEGORY_LABELS[group.category];
   const button = document.createElement("button");
   button.type = "button";
-  button.dataset.communityMarker = "true";
+  button.dataset.communityMarker = group.category;
+  button.dataset.zIndex = markerZIndex(group.category);
   button.setAttribute(
     "aria-label",
-    `${entry.targetName}・${ENTRY_KINDS[entry.kind]}・${count}件の投稿`,
+    count === 1
+      ? `${entry.targetName}・${label}・1件の投稿`
+      : `${label}・${count}件の投稿`,
   );
   button.title = `${entry.targetName} · 滑走日 ${entry.observedOn}${targetOnly ? " · 対象全体の投稿" : ""}`;
-  button.style.zIndex = MARKER_Z_INDEX;
-  setMarkerContent(button, group, opened);
+  button.style.zIndex = button.dataset.zIndex;
+  applyMarkerSpec(button, describeMarker(group));
   button.addEventListener("click", event => {
     event.stopPropagation();
     onClick();
   });
   return button;
 }
+
+const NO_OFFSET: [number, number] = [0, 0];
 
 export function CommunityMapOverlay({
   map,
@@ -441,8 +617,14 @@ export function CommunityMapOverlay({
         resolved,
         point => map.project(point),
         { width: canvas.clientWidth, height: canvas.clientHeight },
-        80,
+        COMMUNITY_CLUSTER_DISTANCE,
       );
+      const project = (point: [number, number]) => map.project(point);
+      // 拡大したときだけ、分類の違う印が重なっていたらずらして、どれも押せるようにする
+      const offsets =
+        map.getZoom() >= COMMUNITY_SPREAD_MIN_ZOOM
+          ? spreadOffsets(groups, project)
+          : new Map<string, [number, number]>();
       const keys = new Set(groups.map(group => group.key));
       for (const [key, { marker }] of markers)
         if (!keys.has(key)) {
@@ -450,9 +632,13 @@ export function CommunityMapOverlay({
           markers.delete(key);
         }
       for (const group of groups) {
-        if (markers.has(group.key)) continue;
-        const opened = group.key === openKeyRef.current;
-        const element = markerElement(group, opened, () => {
+        const offset = offsets.get(group.key) ?? NO_OFFSET;
+        const existing = markers.get(group.key);
+        if (existing) {
+          existing.marker.setOffset(offset);
+          continue;
+        }
+        const element = markerElement(group, () => {
           openCommunityMapPosts(resortId, {
             key: group.key,
             posts: group.posts.map(post => post.entry),
@@ -460,14 +646,18 @@ export function CommunityMapOverlay({
           if (group.posts.length === 1)
             highlightCommunityMapEntry(resortId, group.posts[0].entry);
         });
-        if (highlightOpen)
-          setMarkerHighlight(
-            element,
-            group.posts.some(post => openEntryIds.current.has(post.entry.id)),
-          );
+        setMarkerHighlight(
+          element,
+          isOpenGroup(
+            group,
+            openKeyRef.current,
+            openEntryIds.current,
+            highlightOpen,
+          ),
+        );
         markers.set(group.key, {
           group,
-          marker: new Marker({ element, anchor: "center" })
+          marker: new Marker({ element, anchor: "center", offset })
             .setLngLat(group.coordinates)
             .addTo(map),
         });
@@ -485,30 +675,21 @@ export function CommunityMapOverlay({
       markers.clear();
     };
   }, [enabled, map, resolved, close, resortId, highlightOpen]);
+  // 開いた投稿の印を青い枠で囲む。写真は消さない。
   useEffect(() => {
+    openKeyRef.current = open?.key ?? null;
     openEntryIds.current = new Set(open?.posts.map(post => post.id));
-    if (!highlightOpen) return;
     for (const { marker, group } of markersRef.current.values())
       setMarkerHighlight(
         marker.getElement(),
-        group.posts.some(post => openEntryIds.current.has(post.entry.id)),
+        isOpenGroup(
+          group,
+          openKeyRef.current,
+          openEntryIds.current,
+          highlightOpen,
+        ),
       );
   }, [open, highlightOpen]);
-  // 開いた投稿だけ写真をやめて点にし、閉じたら写真に戻す。
-  const openKey = open?.key ?? null;
-  useEffect(() => {
-    const previous = openKeyRef.current;
-    openKeyRef.current = openKey;
-    for (const key of [previous, openKey]) {
-      const item = key ? markersRef.current.get(key) : undefined;
-      if (item)
-        setMarkerContent(
-          item.marker.getElement() as HTMLButtonElement,
-          item.group,
-          key === openKey,
-        );
-    }
-  }, [openKey]);
   // スキー場詳細が出ていれば、そちらがコース詳細と同じ場所に出す
   if (!enabled || !open || hosted) return null;
   return (

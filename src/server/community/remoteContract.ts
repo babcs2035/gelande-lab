@@ -1,9 +1,11 @@
 import { z } from "zod";
 import {
+  COURSE_STATUSES,
   type CommunityAccount,
   type CommunityMapData,
   type CommunityNotificationDto,
   idSchema,
+  LIFT_STATUSES,
   mapEntriesInputSchema,
   observedOnSchema,
   type PostReaction,
@@ -124,6 +126,10 @@ const commandSchemaBase = z.discriminatedUnion("operation", [
     photoId: idSchema,
     size: z.enum(["thumb", "map"]).optional(),
   }),
+  // 写真1枚 ("avatar") を一緒に送る
+  z.strictObject({ operation: z.literal("avatar") }),
+  z.strictObject({ operation: z.literal("deleteAvatar") }),
+  z.strictObject({ operation: z.literal("avatarImage"), avatarId: idSchema }),
 ]);
 
 export const commandSchema = commandSchemaBase;
@@ -157,12 +163,14 @@ const courseOptionSchema = z.strictObject({
 const liftOptionSchema = courseOptionSchema.safeExtend({
   distance: z.number().nullable().default(null),
 });
-const accountSchema: z.ZodType<CommunityAccount> = z.strictObject({
+const accountSchema: z.ZodType<CommunityAccount, unknown> = z.strictObject({
   id: z.string(),
   publicName: z.string().nullable(),
   nameMode: modeSchema.nullable(),
   googleName: z.string().nullable(),
   suspended: z.boolean(),
+  // 接続先がアイコン対応前の版でも読めるよう、無ければアイコンなしにする
+  avatarId: z.string().nullable().default(null),
 });
 const mapDataSchema: z.ZodType<CommunityMapData> = z.strictObject({
   name: z.string(),
@@ -170,7 +178,12 @@ const mapDataSchema: z.ZodType<CommunityMapData> = z.strictObject({
   courses: z.array(courseOptionSchema),
   lifts: z.array(liftOptionSchema),
 });
-const authorSchema = z.strictObject({ id: z.string(), publicName: z.string() });
+const authorSchema = z.strictObject({
+  id: z.string(),
+  publicName: z.string(),
+  // 接続先がアイコン対応前の版でも読めるよう、無ければアイコンなしにする
+  avatarId: z.string().nullable().default(null),
+});
 const photoSchema = z.strictObject({
   id: z.string(),
   width: z.number().int(),
@@ -203,7 +216,7 @@ const postShape = {
   reactions: z.array(reactionSchema).default([]),
 };
 const postSchema: z.ZodType<PublicPost, unknown> = z.object(postShape);
-const mapEntrySchema: z.ZodType<PublicMapEntry> = z.strictObject({
+const mapEntrySchema: z.ZodType<PublicMapEntry, unknown> = z.strictObject({
   id: z.string(),
   postId: z.string(),
   kind: z.enum(["COURSE", "LIFT", "MOGUL", "ITEM"]),
@@ -215,6 +228,11 @@ const mapEntrySchema: z.ZodType<PublicMapEntry> = z.strictObject({
   targetName: z.string(),
   photo: photoSchema.nullable(),
   photoCount: z.number().int().nonnegative(),
+  // 接続先が状況を返す前の版でも地図を読めるよう、無ければ状況なしにする。
+  status: z
+    .enum([...COURSE_STATUSES, ...LIFT_STATUSES])
+    .nullable()
+    .default(null),
 });
 const notificationSchema: z.ZodType<CommunityNotificationDto> = z.strictObject({
   id: z.string(),
@@ -277,7 +295,12 @@ export const successPayloadSchemas = {
   }),
   readNotifications: emptySchema,
   deleteAccount: emptySchema,
-} satisfies Record<Exclude<CommunityCommand["operation"], "photo">, z.ZodType>;
+  avatar: accountSchema,
+  deleteAvatar: accountSchema,
+} satisfies Record<
+  Exclude<CommunityCommand["operation"], "photo" | "avatarImage">,
+  z.ZodType
+>;
 
 export type CommunitySuccessPayloads = {
   [K in keyof typeof successPayloadSchemas]: z.infer<

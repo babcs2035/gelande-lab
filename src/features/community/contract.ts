@@ -188,7 +188,22 @@ export type PublicPhoto = { id: string; width: number; height: number };
 export type ReportMapTarget =
   | { kind: "COURSE" | "LIFT"; id: string }
   | { kind: "POINT"; coordinates: [number, number]; courseId: string | null };
-export type PublicAuthor = { id: string; publicName: string };
+export type PublicAuthor = {
+  id: string;
+  publicName: string;
+  /** 自分で設定したアイコン。無ければ名前の1文字目を出す */
+  avatarId: string | null;
+};
+export type EntryStatus = NonNullable<ReportEntryDraft["status"]>;
+const ENTRY_STATUSES: readonly string[] = [
+  ...COURSE_STATUSES,
+  ...LIFT_STATUSES,
+];
+/** DB の文字列を状況の値に直す。知らない値は状況なしとして扱う。 */
+export const toEntryStatus = (
+  value: string | null | undefined,
+): EntryStatus | null =>
+  value && ENTRY_STATUSES.includes(value) ? (value as EntryStatus) : null;
 export type PublicReportEntry = ReportEntryDraft & {
   id: string;
   targetName: string;
@@ -236,6 +251,8 @@ export type PublicMapEntry = {
   targetName: string;
   photo: PublicPhoto | null;
   photoCount: number;
+  /** 現地で見た状況。地図の印で注意・クローズを示すのに使う */
+  status: EntryStatus | null;
 };
 export const mapEntriesInputSchema = z.strictObject({
   resortId: idSchema,
@@ -268,6 +285,8 @@ export type CommunityAccount = {
   nameMode: "GOOGLE" | "NICKNAME" | "ANONYMOUS" | null;
   googleName: string | null;
   suspended: boolean;
+  /** 自分で設定したアイコン */
+  avatarId: string | null;
 };
 export type CommunityNotificationDto = {
   id: string;

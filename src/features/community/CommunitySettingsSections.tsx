@@ -1,17 +1,20 @@
 "use client";
 
-// アカウント設定のセクション（公開名・通知・アカウント削除）をまとめた本体。
+// アカウント設定のセクション（アイコン・公開名・通知・アカウント削除）をまとめた本体。
 // 見出し（PanelHeader）を持たないため、アカウントメニューの dialog 内や
 // 単独ページの設定ビューの両方で同じ中身を使える。
 import Link from "next/link";
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { AuthorAvatar } from "@/features/community/AuthorAvatar";
 import {
   deleteCommunityAccount,
+  deleteCommunityAvatar,
   markNotificationsRead,
+  saveCommunityAvatar,
   saveCommunityProfile,
   startCommunityLogin,
 } from "@/features/community/actions";
@@ -57,6 +60,12 @@ export function CommunitySettingsSections({
     initialAccount?.nameMode ?? "ANONYMOUS",
   );
   const [nickname, setNickname] = useState(initialAccount?.publicName ?? "");
+  // 保存済みの公開名とアイコン。アイコンを設定していないときの丸に名前の1文字目を出す
+  const [publicName, setPublicName] = useState(
+    initialAccount?.publicName ?? "匿名",
+  );
+  const [avatarId, setAvatarId] = useState(initialAccount?.avatarId ?? null);
+  const avatarInput = useRef<HTMLInputElement>(null);
   const [notes, setNotes] = useState<CommunityNotificationDto[]>(
     initialNotifications?.notifications ?? [],
   );
@@ -84,6 +93,8 @@ export function CommunitySettingsSections({
       }
       setMode(accountResult.data.nameMode ?? "ANONYMOUS");
       setNickname(accountResult.data.publicName ?? "");
+      setPublicName(accountResult.data.publicName ?? "匿名");
+      setAvatarId(accountResult.data.avatarId);
       setNotes(notificationResult.data.notifications);
       setCount(notificationResult.data.unreadCount);
     } catch (cause) {
@@ -124,8 +135,79 @@ export function CommunitySettingsSections({
   const showProfile = !section || section === "profile";
   const showNotifications = !section || section === "notifications";
 
+  const changeAvatar = (file: File | null) => {
+    if (!file) return;
+    start(async () => {
+      try {
+        const form = new FormData();
+        form.set("avatar", file);
+        const result = file.size
+          ? await saveCommunityAvatar(form)
+          : await deleteCommunityAvatar();
+        if (!result.ok) {
+          toast.error(result.error);
+          return;
+        }
+        setAvatarId(result.data.avatarId);
+        toast.success(
+          result.data.avatarId
+            ? "アイコンを保存しました。"
+            : "アイコンを削除しました。",
+        );
+      } catch (cause) {
+        toast.error(
+          cause instanceof Error ? cause.message : "保存できませんでした。",
+        );
+      }
+    });
+  };
+
   return (
     <div className="space-y-3">
+      {showProfile && (
+        <section className="space-y-2">
+          <h2 className="font-semibold">アイコン</h2>
+          <div className="flex items-center gap-2">
+            <AuthorAvatar
+              author={{ publicName, avatarId }}
+              className="size-12 text-xl"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="font-semibold"
+              disabled={busy}
+              onClick={() => avatarInput.current?.click()}
+            >
+              写真を選ぶ
+            </Button>
+            {avatarId && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="font-semibold"
+                disabled={busy}
+                onClick={() => changeAvatar(new File([], "none"))}
+              >
+                削除
+              </Button>
+            )}
+            <input
+              ref={avatarInput}
+              type="file"
+              hidden
+              accept="image/*,image/heic,image/heif,.heic,.heif"
+              aria-label="アイコンの写真"
+              onChange={event => {
+                changeAvatar(event.target.files?.[0] ?? null);
+                event.target.value = "";
+              }}
+            />
+          </div>
+        </section>
+      )}
       {showProfile && (
         <section className="space-y-2">
           <h2 className="font-semibold">公開名</h2>
@@ -169,6 +251,7 @@ export function CommunitySettingsSections({
                 try {
                   const result = await saveCommunityProfile(mode, nickname);
                   if (result.ok) {
+                    setPublicName(result.data.publicName ?? "匿名");
                     toast.success("公開名を保存しました。");
                   } else toast.error(result.error);
                 } catch (cause) {

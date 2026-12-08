@@ -199,7 +199,11 @@ export type JapanResortMapProps = {
   onBoundsChange?: (bounds: MapBounds) => void;
   onViewChange?: (view: MapViewSnapshot) => void;
   onUserMapInteraction?: () => void;
+  /** 指やホイールで拡大縮小を始めたとき（プログラムからの拡大縮小では呼ばない） */
+  onUserMapZoomStart?: () => void;
   onUserMapZoomInteraction?: () => void;
+  /** 選んだスキー場で、投稿か修正の入力中（「書く」画面）。地図の上の操作を出さない */
+  detailEditing?: boolean;
   restoreViewRequest?: MapViewRestoreRequest | null;
   finalizedMapData?: FinalizedResortMapData | null;
   mapPresentation?: "default" | "preview" | "expanded";

@@ -331,6 +331,72 @@ export async function verifyRemoteCommunity(
     assert.equal(feed.result.data.posts[0].id, postId);
     assert.equal(feed.result.data.viewerId, canonicalIds.owner);
     assert.equal(feed.result.data.posts[0].entries[0].photos.length, 1);
+    // 投稿者アイコンも写真と同じく multipart で送り、誰でも配信を読める
+    const avatarForm = new FormData();
+    avatarForm.set(
+      "command",
+      JSON.stringify({
+        command: { operation: "avatar" },
+        googleAccountId: key,
+      }),
+    );
+    avatarForm.append("avatar", photo);
+    const avatarSaved = await (
+      await fetch(endpoint, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: avatarForm,
+      })
+    ).json();
+    assert.equal(avatarSaved.result.ok, true);
+    const avatarId = avatarSaved.result.data.avatarId as string;
+    assert.ok(avatarId);
+    const avatarFeed = await (
+      await request(
+        { operation: "feed", input: { resortId: ids.resortId } },
+        null,
+      )
+    ).json();
+    assert.equal(avatarFeed.result.data.posts[0].author.avatarId, avatarId);
+    const avatarImage = await request(
+      { operation: "avatarImage", avatarId },
+      null,
+    );
+    assert.equal(avatarImage.status, 200);
+    assert.equal(avatarImage.headers.get("content-type"), "image/webp");
+    assert.equal(
+      (await sharp(Buffer.from(await avatarImage.arrayBuffer())).metadata())
+        .width,
+      256,
+    );
+    // 写真を送れない操作に添えたアイコンは受け付けない
+    const strayAvatar = new FormData();
+    strayAvatar.set(
+      "command",
+      JSON.stringify({
+        command: { operation: "deleteAvatar" },
+        googleAccountId: key,
+      }),
+    );
+    strayAvatar.append("avatar", photo);
+    assert.equal(
+      (
+        await fetch(endpoint, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+          body: strayAvatar,
+        })
+      ).status,
+      422,
+    );
+    const avatarDeleted = await (
+      await request({ operation: "deleteAvatar" }, key)
+    ).json();
+    assert.equal(avatarDeleted.result.data.avatarId, null);
+    assert.equal(
+      (await request({ operation: "avatarImage", avatarId }, null)).status,
+      404,
+    );
     const photoId = (
       await remote.query(
         'SELECT id FROM contribution_photos WHERE "postId"=$1',

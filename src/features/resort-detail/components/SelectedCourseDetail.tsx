@@ -1,10 +1,7 @@
 "use client";
 
-import { type ReactNode, useRef } from "react";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SimilarCourses } from "@/features/course-recommendations/SimilarCourses";
 import type { ElevationProfileMapPoint } from "@/features/map/types";
-import useMediaQuery from "@/hooks/use-media-query";
 import type { FinalizedResortMapData } from "@/lib/finalizedResortGeojsonShared";
 import type { FinalizedCourseGroup } from "../types";
 import {
@@ -40,6 +37,8 @@ type Props = {
   onSelectedElevationProfilePointChange: (
     point: ElevationProfileMapPoint | null,
   ) => void;
+  /** overview は断面図以外のすべて、profile は断面図だけ */
+  section: "overview" | "profile";
 };
 
 export const SelectedCourseDetail = ({
@@ -51,9 +50,8 @@ export const SelectedCourseDetail = ({
   mapData,
   selectedElevationProfilePoint,
   onSelectedElevationProfilePointChange,
+  section,
 }: Props) => {
-  const [isMobile] = useMediaQuery("(max-width: 767px)");
-  const figuresRef = useRef<HTMLDivElement>(null);
   const selectedCourse = courseGroup.courses[0];
 
   if (!selectedCourse) return null;
@@ -79,9 +77,6 @@ export const SelectedCourseDetail = ({
     resortSearchWordName,
     featureName: courseGroup.displayName,
   });
-  const notesContent = (
-    <FeatureNotes comments={comments} descriptions={notes.description} />
-  );
   const profile = (
     <ElevationProfile
       points={profilePoints}
@@ -103,88 +98,12 @@ export const SelectedCourseDetail = ({
       }
     />
   );
-  const media = (
-    <div className="empty:hidden">
-      <FeatureMediaGallery
-        media={collectFeatureMedia(
-          courseGroup.courses.map(course => course.properties),
-        )}
-        name={courseGroup.displayName}
-      />
-    </div>
-  );
-  const renderFigures = (similarCourses: ReactNode, count: number | null) => {
-    if (isMobile && similarCourses) {
-      return (
-        <Tabs
-          ref={figuresRef}
-          defaultValue="profile"
-          className="flex-col gap-2"
-          onValueChange={() => {
-            const figures = figuresRef.current;
-            if (!figures) return;
-            let scroller = figures.parentElement;
-            while (
-              scroller &&
-              !["auto", "scroll"].includes(getComputedStyle(scroller).overflowY)
-            ) {
-              scroller = scroller.parentElement;
-            }
-            if (!scroller) return;
-            // 読み進めてから切り替えた場合も、新しい内容の先頭を見せる。
-            const offset =
-              figures.getBoundingClientRect().top -
-              scroller.getBoundingClientRect().top -
-              scroller.clientTop -
-              Number.parseFloat(getComputedStyle(scroller).paddingTop);
-            if (offset < 0) scroller.scrollTop += offset;
-          }}
-        >
-          <TabsList
-            variant="line"
-            aria-label="コース詳細の表示"
-            className="sticky top-0 z-10 -mx-3 h-9 w-auto shrink-0 rounded-none border-b border-gray-200 bg-white px-3 py-0"
-          >
-            <TabsTrigger
-              value="profile"
-              className="h-9 rounded-none border-0 border-b-2 border-transparent text-xs after:hidden data-active:border-blue-600 data-active:font-semibold data-active:text-blue-600"
-            >
-              断面図
-            </TabsTrigger>
-            <TabsTrigger
-              value="similar"
-              className="h-9 rounded-none border-0 border-b-2 border-transparent text-xs after:hidden data-active:border-blue-600 data-active:font-semibold data-active:text-blue-600"
-            >
-              斜度の近いコース{count == null ? "" : `（${count}）`}
-            </TabsTrigger>
-          </TabsList>
-          <TabsContent value="profile" keepMounted>
-            {profilePoints.length >= 2 ? (
-              profile
-            ) : (
-              <p className="text-xs text-slate-500">
-                断面図のデータがありません。
-              </p>
-            )}
-          </TabsContent>
-          <TabsContent value="similar" keepMounted>
-            {similarCourses}
-          </TabsContent>
-          {notesContent}
-          {media}
-        </Tabs>
-      );
-    }
-    return (
-      <>
-        {!isMobile && notesContent}
-        {similarCourses}
-        {profile}
-        {isMobile && notesContent}
-        {media}
-      </>
+  if (section === "profile")
+    return profilePoints.length >= 2 ? (
+      profile
+    ) : (
+      <p className="text-xs text-slate-500">断面図のデータがありません。</p>
     );
-  };
 
   return (
     <div className="flex flex-col gap-2 md:gap-3">
@@ -217,19 +136,28 @@ export const SelectedCourseDetail = ({
 
       <FeatureMetrics items={getCourseGroupMetricItems(courseGroup)} />
 
-      {resortId ? (
+      {/* 当日の状況は数値のすぐ下、コースの紹介は斜度の近いコースの下に置く */}
+      <FeatureNotes comments={comments} />
+
+      {resortId && (
         <SimilarCourses
           resortId={resortId}
           resortName={resortLabelName}
           courseGroup={courseGroup}
           mapData={mapData}
-          showHeading={!isMobile}
-        >
-          {renderFigures}
-        </SimilarCourses>
-      ) : (
-        renderFigures(null, null)
+        />
       )}
+
+      <FeatureNotes comments={[]} descriptions={notes.description} />
+
+      <div className="empty:hidden">
+        <FeatureMediaGallery
+          media={collectFeatureMedia(
+            courseGroup.courses.map(course => course.properties),
+          )}
+          name={courseGroup.displayName}
+        />
+      </div>
     </div>
   );
 };

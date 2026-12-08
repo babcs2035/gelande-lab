@@ -35,20 +35,23 @@ import {
   CommunityMapControls,
   CommunityMapFilters,
   CommunityMapOverlay,
-  communityDotElement,
+  communityMarkElement,
 } from "@/features/community/CommunityMapOverlay";
 import {
   COMPOSE_STATE_EVENT,
   type CommunityMapHighlight,
   getCommunityMapState,
+  MAP_FOCUS_POINT_EVENT,
   MAP_HIGHLIGHT_EVENT,
   MAP_PICK_MODE_EVENT,
   MAP_POINT_EVENT,
   selectCommunityMapTarget,
 } from "@/features/community/composerEvents";
 import { nearestCourseId } from "@/features/community/location";
-import { COMMUNITY_KIND_COLORS } from "@/features/community/mapOverlay";
-import { useCommunityMapLayer } from "@/features/community/mapPostStore";
+import {
+  useCommunityMapLayer,
+  useOpenCommunityMapPosts,
+} from "@/features/community/mapPostStore";
 import { LiveCameraMapOverlay } from "@/features/live-cameras/LiveCameraMapOverlay";
 import { FinalizedMapToolbar } from "./components/FinalizedMapToolbar";
 import { MapCourseStatusControl } from "./components/MapCourseStatusControl";
@@ -105,7 +108,11 @@ import {
   useSelectedFeatureViewport,
 } from "./maplibre/useMapViewport";
 import { useResortMarkers } from "./maplibre/useResortMarkers";
-import { getCoordinateBounds, type ViewportMotion } from "./maplibre/viewport";
+import {
+  getCoordinateBounds,
+  getDetailPanelOverlapRightWidth,
+  type ViewportMotion,
+} from "./maplibre/viewport";
 import { useMapSession } from "./session/MapSessionProvider";
 import {
   mapSessionKey,
@@ -161,6 +168,8 @@ export const MapLibreResortMap = memo(function MapLibreResortMap(
 
 /** スキー場を開いた地図で、保存済みの位置として使う最小のズーム */
 const MIN_RESTORED_DETAIL_ZOOM = 9;
+/** 写真の位置へ寄せた直後、コースの自動選択で動いても寄せ直す時間 */
+const COMMUNITY_FOCUS_HOLD_MS = 2000;
 
 function MapLibreResortMapContent({
   onMapReady,
@@ -186,7 +195,9 @@ function MapLibreResortMapContent({
   onBoundsChange,
   onViewChange,
   onUserMapInteraction,
+  onUserMapZoomStart,
   onUserMapZoomInteraction,
+  detailEditing = false,
   restoreViewRequest = null,
   finalizedMapData = null,
   mapPresentation = "default",
@@ -235,6 +246,11 @@ function MapLibreResortMapContent({
   const [communityHighlight, setCommunityHighlight] = useState<
     (CommunityMapHighlight & { seq: number }) | null
   >(null);
+  // 投稿の入力中に自動で入った場所（写真の位置情報）。地図の真ん中に出す
+  const [communityFocus, setCommunityFocus] = useState<{
+    point: [number, number];
+    at: number;
+  } | null>(null);
   useEffect(() => {
     const state = getCommunityMapState(selectedResortId);
     setCommunityPointMode(state.mode === "POINT");
@@ -276,10 +292,19 @@ function MapLibreResortMapContent({
         );
     };
     window.addEventListener(MAP_HIGHLIGHT_EVENT, highlight);
+    const focusPoint = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ resortId: string; point: [number, number] }>
+      ).detail;
+      if (detail?.resortId === selectedResortId)
+        setCommunityFocus({ point: detail.point, at: performance.now() });
+    };
+    window.addEventListener(MAP_FOCUS_POINT_EVENT, focusPoint);
     return () => {
       window.removeEventListener(MAP_PICK_MODE_EVENT, handle);
       window.removeEventListener(MAP_POINT_EVENT, point);
       window.removeEventListener(MAP_HIGHLIGHT_EVENT, highlight);
+      window.removeEventListener(MAP_FOCUS_POINT_EVENT, focusPoint);
     };
   }, [selectedResortId]);
   useEffect(() => {
@@ -411,6 +436,9 @@ function MapLibreResortMapContent({
     !embedded && interactionMode !== "compare" && !hasFixedCommunityEntries,
   );
   const showCommunityPosts = hasFixedCommunityEntries || communityLayer.enabled;
+  // 地図の印で投稿を開いている間は、滑走日・表示項目の欄を出さない
+  const { open: openCommunityPosts } =
+    useOpenCommunityMapPosts(selectedResortId);
   const communityPosts = useMemo(
     () =>
       communityEntries ??
@@ -606,9 +634,7 @@ function MapLibreResortMapContent({
     const point = communityHighlightDot?.point;
     if (!map || !isReady || !point) return;
     const marker = new Marker({
-      element: communityDotElement(
-        COMMUNITY_KIND_COLORS[communityHighlightDot.kind],
-      ),
+      element: communityMarkElement(communityHighlightDot.kind),
       anchor: "center",
     })
       .setLngLat(point)
@@ -888,19 +914,24 @@ function MapLibreResortMapContent({
     const handleUserGestureStart = (event: { originalEvent?: unknown }) => {
       if (event.originalEvent) onUserMapInteraction?.();
     };
+    const handleUserZoomStart = (event: { originalEvent?: unknown }) => {
+      if (!event.originalEvent) return;
+      onUserMapInteraction?.();
+      onUserMapZoomStart?.();
+    };
 
     handleMoveEnd();
     map.on("movestart", handleMoveStart);
     map.on("moveend", handleMoveEnd);
     map.on("dragstart", handleDragStart);
-    map.on("zoomstart", handleUserGestureStart);
+    map.on("zoomstart", handleUserZoomStart);
     map.on("rotatestart", handleUserGestureStart);
     map.on("zoomend", handleZoomEnd);
     return () => {
       map.off("movestart", handleMoveStart);
       map.off("moveend", handleMoveEnd);
       map.off("dragstart", handleDragStart);
-      map.off("zoomstart", handleUserGestureStart);
+      map.off("zoomstart", handleUserZoomStart);
       map.off("rotatestart", handleUserGestureStart);
       map.off("zoomend", handleZoomEnd);
     };
@@ -909,6 +940,7 @@ function MapLibreResortMapContent({
     map,
     onBoundsChange,
     onUserMapInteraction,
+    onUserMapZoomStart,
     onUserMapZoomInteraction,
     onViewChange,
   ]);
@@ -1465,6 +1497,28 @@ function MapLibreResortMapContent({
     animate: viewportMotion,
     getSheetInset,
   });
+  // 写真の位置情報から入った場所を、シートを避けた見えている範囲の真ん中へ寄せる。
+  // 場所から近いコース・リフトが自動で選ばれると、少し遅れてそのコースへ寄せる
+  // 動きが入る。直後に選択が変わったときは、もう一度この場所へ寄せ直す
+  // （上の useSelectedFeatureViewport より後に置き、こちらの動きを残す）
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 選択が変わったら寄せ直す
+  useEffect(() => {
+    if (!map || !isReady || !communityFocus) return;
+    if (performance.now() - communityFocus.at > COMMUNITY_FOCUS_HOLD_MS) return;
+    map.easeTo({
+      center: communityFocus.point,
+      zoom: Math.max(map.getZoom(), 15),
+      offset: [-getDetailPanelOverlapRightWidth(map) / 2, -getSheetInset() / 2],
+      duration: viewportMotion ? 500 : 0,
+    });
+  }, [
+    communityFocus,
+    displayedFinalizedFeature,
+    getSheetInset,
+    isReady,
+    map,
+    viewportMotion,
+  ]);
 
   const showCommunityControls =
     !!selectedResortId &&
@@ -1472,6 +1526,51 @@ function MapLibreResortMapContent({
     !isPreviewMap &&
     !hasFixedCommunityEntries &&
     interactionMode !== "compare";
+  // 詳細の地図が、いまどの画面の後ろにあるか。地図の上に出す操作をこれで決める
+  // （docs/d0010_ui-guidelines.md の 0.5 章の表）。
+  //   browse  … 探す（一覧・スキー場詳細のタブ）。すべて出す
+  //   feature … 見る（コース・リフトの詳細）。「投稿」「＋投稿」だけ出す
+  //   post    … 見る（投稿1件）。縮尺・出典・方位だけ
+  //   write   … 書く（投稿・修正の入力）。縮尺・出典・方位だけ
+  const mapScreen: "browse" | "feature" | "post" | "write" =
+    !showCommunityControls
+      ? "browse"
+      : communityComposeActive || detailEditing
+        ? "write"
+        : openCommunityPosts
+          ? "post"
+          : selectedFinalizedFeature
+            ? "feature"
+            : "browse";
+  const isBrowseScreen = mapScreen === "browse";
+  // コース・リフトを選んでいる間は、そのコース・リフトの投稿だけを印にする。
+  // 期間は最後に選んだまま、表示項目では絞らない（絞り込みの欄を出さないので）
+  const screenCommunityPosts = useMemo(() => {
+    if (mapScreen !== "feature" || !selectedFinalizedFeature)
+      return communityPosts;
+    const { kind, id } = selectedFinalizedFeature;
+    return communityLayer.entries.filter(post =>
+      kind === "lift" ? post.liftId === id : post.courseId === id,
+    );
+  }, [
+    communityLayer.entries,
+    communityPosts,
+    mapScreen,
+    selectedFinalizedFeature,
+  ]);
+  const communityComposeTarget = useMemo(
+    () =>
+      mapScreen === "feature" && selectedFinalizedFeature
+        ? {
+            kind:
+              selectedFinalizedFeature.kind === "lift"
+                ? ("LIFT" as const)
+                : ("COURSE" as const),
+            id: selectedFinalizedFeature.id,
+          }
+        : undefined,
+    [mapScreen, selectedFinalizedFeature],
+  );
   const hasBottomToolbar =
     !isPreviewMap &&
     showMapToolbar &&
@@ -1492,6 +1591,7 @@ function MapLibreResortMapContent({
     isReady &&
       !embedded &&
       showLocationControl &&
+      isBrowseScreen &&
       interactionMode !== "compare" &&
       !isPreviewMap,
   );
@@ -1553,6 +1653,7 @@ function MapLibreResortMapContent({
         {isReady &&
           !embedded &&
           showLocationControl &&
+          isBrowseScreen &&
           interactionMode !== "compare" && (
             <MapLocationControl
               map={map}
@@ -1745,8 +1846,8 @@ function MapLibreResortMapContent({
             <CommunityMapOverlay
               map={map}
               resortId={selectedResortId}
-              enabled={showCommunityPosts}
-              posts={communityPosts}
+              enabled={showCommunityPosts && mapScreen !== "write"}
+              posts={screenCommunityPosts}
               mapData={finalizedMapData}
               filterKey={
                 hasFixedCommunityEntries
@@ -1756,9 +1857,14 @@ function MapLibreResortMapContent({
               highlightOpen={hasFixedCommunityEntries}
             />
           )}
-        {isReady && map && selectedResortId && !embedded && isDetailMap && (
-          <LiveCameraMapOverlay map={map} resortId={selectedResortId} />
-        )}
+        {isReady &&
+          map &&
+          selectedResortId &&
+          !embedded &&
+          isDetailMap &&
+          isBrowseScreen && (
+            <LiveCameraMapOverlay map={map} resortId={selectedResortId} />
+          )}
         {showBottomToolbar && (
           <div
             // 高さは地図側が「コースを潜らせない余白」として読み取る
@@ -1783,7 +1889,7 @@ function MapLibreResortMapContent({
                     isMobile ? "items-start" : "items-end",
                   )}
                 >
-                  {linkedAreaControl && (
+                  {linkedAreaControl && isBrowseScreen && (
                     <div
                       className={cn(
                         "flex min-w-0",
@@ -1794,7 +1900,7 @@ function MapLibreResortMapContent({
                     </div>
                   )}
                   <div className="flex min-h-7 min-w-0 flex-nowrap items-center gap-1">
-                    {showMapOpenOnlyControl && !embedded && (
+                    {showMapOpenOnlyControl && !embedded && isBrowseScreen && (
                       <MapCourseStatusControl
                         inline
                         enabled={hasCourseOperatingData(finalizedMapData)}
@@ -1804,16 +1910,19 @@ function MapLibreResortMapContent({
                         onSettingsChange={setMapDisplaySettings}
                       />
                     )}
-                    {showCommunityControls && selectedResortId && (
-                      <CommunityMapControls
-                        resortId={selectedResortId}
-                        enabled={showCommunityPosts}
-                        onEnabledChange={communityLayer.setEnabled}
-                        available={communityLayer.available}
-                        error={communityLayer.summaryError}
-                        onRetry={communityLayer.retry}
-                      />
-                    )}
+                    {showCommunityControls &&
+                      selectedResortId &&
+                      (isBrowseScreen || mapScreen === "feature") && (
+                        <CommunityMapControls
+                          resortId={selectedResortId}
+                          target={communityComposeTarget}
+                          enabled={showCommunityPosts}
+                          onEnabledChange={communityLayer.setEnabled}
+                          available={communityLayer.available}
+                          error={communityLayer.summaryError}
+                          onRetry={communityLayer.retry}
+                        />
+                      )}
                   </div>
                 </div>
                 {isMobile && (
@@ -1823,7 +1932,7 @@ function MapLibreResortMapContent({
                   </div>
                 )}
               </div>
-              {finalizedToolbar}
+              {isBrowseScreen && finalizedToolbar}
             </div>
           </div>
         )}

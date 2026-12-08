@@ -124,6 +124,7 @@ function mapEntry(id: string) {
     targetName: "コースA",
     photo: null,
     photoCount: 0,
+    status: null,
   };
 }
 

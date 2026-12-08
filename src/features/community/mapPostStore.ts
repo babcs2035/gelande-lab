@@ -247,7 +247,12 @@ export function rememberCommunityPost(resortId: string) {
  * （スマホは地図の下、PCは右パネル）に出す。詳細が出ていない地図では、
  * 地図の上に重ねて出す。
  */
-export type OpenCommunityPosts = { key: string; posts: PublicMapEntry[] };
+export type OpenCommunityPosts = {
+  key: string;
+  posts: PublicMapEntry[];
+  /** 同じ場所に複数あるとき、一覧ではなくこの1件を開いた状態で出す */
+  selectedId?: string;
+};
 const openPosts = new Map<string, OpenCommunityPosts>();
 const postHosts = new Map<string, number>();
 

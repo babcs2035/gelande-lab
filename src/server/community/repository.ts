@@ -8,11 +8,13 @@ import {
   type FeedInput,
   type MapEntriesInput,
   type PostReaction,
+  type PublicAuthor,
   type PublicMapEntry,
   type PublicPost,
   type ReactionKind,
   type ReportEntryDraft,
   reactionKindsFor,
+  toEntryStatus,
 } from "@/features/community/contract";
 import { communityMapData } from "@/features/community/mapData";
 import { todayInJapan } from "@/features/community/mapOverlay";
@@ -56,7 +58,9 @@ export async function writableUser(tx: Tx, id: string, needsProfile = true) {
   return user;
 }
 export const publicPostInclude = {
-  author: { select: { id: true, publicName: true } },
+  author: {
+    select: { id: true, publicName: true, avatar: { select: { id: true } } },
+  },
   resort: { select: { nameJa: true } },
   entries: {
     orderBy: { position: "asc" as const },
@@ -85,19 +89,41 @@ export async function courseOptions(
   );
 }
 
-export function accountDto(user: {
+/** 投稿者として公開する項目。名前とアイコンだけで、Googleの名前・画像は出さない */
+export const publicAuthorSelect = {
+  id: true,
+  publicName: true,
+  avatar: { select: { id: true } },
+} satisfies Prisma.UserSelect;
+export function publicAuthor(user: {
   id: string;
   publicName: string | null;
-  nameMode: string | null;
-  name: string | null;
-  suspendedAt: Date | null;
-}): CommunityAccount {
+  avatar: { id: string } | null;
+}): PublicAuthor {
+  return {
+    id: user.id,
+    publicName: user.publicName ?? "匿名",
+    avatarId: user.avatar?.id ?? null,
+  };
+}
+
+export function accountDto(
+  user: {
+    id: string;
+    publicName: string | null;
+    nameMode: string | null;
+    name: string | null;
+    suspendedAt: Date | null;
+  },
+  avatarId: string | null,
+): CommunityAccount {
   return {
     id: user.id,
     publicName: user.publicName,
     nameMode: user.nameMode as CommunityAccount["nameMode"],
     googleName: user.name,
     suspended: !!user.suspendedAt,
+    avatarId,
   };
 }
 
@@ -179,7 +205,7 @@ export async function serializePosts(
       depth: entry.depth as ReportEntryDraft["depth"],
       photos: entry.photos,
     })),
-    author: { id: row.author.id, publicName: row.author.publicName ?? "匿名" },
+    author: publicAuthor(row.author),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     reactions: reactions.get(row.id) ?? [],
@@ -293,6 +319,7 @@ export async function readMapEntries(input: MapEntriesInput) {
       courseId: true,
       liftId: true,
       targetName: true,
+      status: true,
       photos: {
         select: { id: true, width: true, height: true },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -316,6 +343,7 @@ export async function readMapEntries(input: MapEntriesInput) {
     targetName: row.targetName,
     photo: row.photos[0] ?? null,
     photoCount: row._count.photos,
+    status: toEntryStatus(row.status),
   }));
   return { entries, nextCursor: rows.length > 100 ? rows[99].id : null };
 }

@@ -30,6 +30,7 @@ type TestApi = typeof import("@/features/community/actions") &
       cookies: Map<string, string>;
     }>;
     photoGET: typeof import("@/app/api/community/photos/[photoId]/route").GET;
+    avatarGET: typeof import("@/app/api/community/avatars/[avatarId]/route").GET;
     internalCommunityPOST: typeof import("@/app/api/admin/community/route").POST;
   };
 
@@ -45,7 +46,7 @@ test("community reports: atomic daily report lifecycle and privacy", {
   const outfile = path.join(root, "integration.mjs");
   await build({
     stdin: {
-      contents: `export {revalidations} from 'next/cache'; export {runtime} from 'community-test-runtime'; export {prisma,disconnectPrisma} from '@/lib/prisma'; export * from '@/features/community/actions'; export * from '@/server/community/reportMutations'; export * from '@/server/community/queries'; export * from '@/server/community/moderation'; export {normalizePhoto} from '@/server/community/photos'; export {GET as photoGET} from '@/app/api/community/photos/[photoId]/route'; export {POST as internalCommunityPOST} from '@/app/api/admin/community/route'; export * from '@/server/community/admin';`,
+      contents: `export {revalidations} from 'next/cache'; export {runtime} from 'community-test-runtime'; export {prisma,disconnectPrisma} from '@/lib/prisma'; export * from '@/features/community/actions'; export * from '@/server/community/reportMutations'; export * from '@/server/community/queries'; export * from '@/server/community/moderation'; export {normalizePhoto} from '@/server/community/photos'; export {GET as photoGET} from '@/app/api/community/photos/[photoId]/route'; export {GET as avatarGET} from '@/app/api/community/avatars/[avatarId]/route'; export {POST as internalCommunityPOST} from '@/app/api/admin/community/route'; export * from '@/server/community/admin';`,
       resolveDir: process.cwd(),
       loader: "ts",
     },
@@ -279,6 +280,71 @@ test("community reports: atomic daily report lifecycle and privacy", {
       await run(b, () => api.saveCommunityProfile("NICKNAME", "雪だるま")),
     );
 
+    // 投稿者アイコン: 256px の正方形 WebP に作り直し、位置情報などは残さない
+    const portrait = await sharp({
+      create: { width: 300, height: 200, channels: 3, background: "blue" },
+    })
+      .jpeg()
+      .withExif({ IFD0: { Artist: "Private artist" } })
+      .toBuffer();
+    const avatarForm = new FormData();
+    avatarForm.set(
+      "avatar",
+      new File([new Uint8Array(portrait)], "me.jpg", { type: "image/jpeg" }),
+    );
+    const readAvatar = (avatarId: string) =>
+      run(g, () =>
+        api.avatarGET(new Request("http://localhost"), {
+          params: Promise.resolve({ avatarId }),
+        }),
+      );
+    assertFailure(await run(g, () => api.saveCommunityAvatar(avatarForm)));
+    const firstAvatar = assertSuccess(
+      await run(a, () => api.saveCommunityAvatar(avatarForm)),
+    ).avatarId;
+    assert.ok(firstAvatar);
+    const avatarResponse = await readAvatar(firstAvatar);
+    assert.equal(avatarResponse.status, 200);
+    assert.equal(avatarResponse.headers.get("content-type"), "image/webp");
+    const avatarMeta = await sharp(
+      Buffer.from(await avatarResponse.arrayBuffer()),
+    ).metadata();
+    assert.equal(avatarMeta.format, "webp");
+    assert.equal(avatarMeta.width, 256);
+    assert.equal(avatarMeta.height, 256);
+    assert.equal(avatarMeta.exif, undefined);
+    // 変えるたびに id が変わり、前のアイコンは配信しない
+    const avatarId = assertSuccess(
+      await run(a, () => api.saveCommunityAvatar(avatarForm)),
+    ).avatarId;
+    assert.ok(avatarId && avatarId !== firstAvatar);
+    assert.equal((await readAvatar(firstAvatar)).status, 404);
+    assert.equal(await db.userAvatar.count({ where: { userId: owner } }), 1);
+    assert.equal(
+      assertSuccess(await run(a, () => api.getCommunityAccount()))?.avatarId,
+      avatarId,
+    );
+    assert.equal(
+      assertSuccess(await run(g, () => api.getPublicProfile(owner))).author
+        .avatarId,
+      avatarId,
+    );
+    assert.equal(
+      assertSuccess(await run(g, () => api.getPublicProfile(other))).author
+        .avatarId,
+      null,
+    );
+    // 削除するとアイコンなし (名前の1文字目) に戻る
+    assert.equal(
+      assertSuccess(await run(a, () => api.deleteCommunityAvatar())).avatarId,
+      null,
+    );
+    assert.equal((await readAvatar(avatarId)).status, 404);
+    const keptAvatar = assertSuccess(
+      await run(a, () => api.saveCommunityAvatar(avatarForm)),
+    ).avatarId;
+    assert.ok(keptAvatar);
+
     const heicFixture = process.env.COMMUNITY_HEIC_TEST_FILE;
     if (heicFixture) {
       const original = await fs.readFile(heicFixture);
@@ -398,6 +464,7 @@ test("community reports: atomic daily report lifecycle and privacy", {
     assert.equal(feed.posts[0].id, created.id);
     assert.equal(feed.posts[0].entries.length, 1);
     assert.equal(feed.posts[0].author.publicName, "匿名");
+    assert.equal(feed.posts[0].author.avatarId, keptAvatar);
     assert.ok(!JSON.stringify(feed).includes("Private Google Name"));
     assert.ok(!JSON.stringify(feed).includes("@example.invalid"));
     const detail = assertSuccess(

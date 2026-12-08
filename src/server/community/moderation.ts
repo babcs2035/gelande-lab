@@ -19,6 +19,98 @@ export const moderationResponseSchema = z.object({
 });
 const MAX_MODERATION_RESPONSE_BYTES = 1024 * 1024;
 
+type ModerationInput = Array<
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string } }
+>;
+async function requestModeration(
+  input: ModerationInput,
+  key: string | undefined,
+  localEndpoint: string | null,
+) {
+  const token = localEndpoint ? process.env.COMMUNITY_MODERATION_TOKEN : key;
+  const response = await fetch(
+    localEndpoint ?? "https://api.openai.com/v1/moderations",
+    {
+      method: "POST",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: localEndpoint
+          ? process.env.COMMUNITY_MODERATION_MODEL || "site-safety"
+          : "omni-moderation-latest",
+        input,
+      }),
+      redirect: "error",
+      signal: AbortSignal.timeout(30_000),
+    },
+  );
+  if (!response.ok || !response.body) {
+    await response.body?.cancel();
+    throw new Error(`Moderation HTTP ${response.status}`);
+  }
+  return moderationResponseSchema.parse(
+    await new Response(
+      boundResponseBody(response.body, MAX_MODERATION_RESPONSE_BYTES),
+    ).json(),
+  );
+}
+const PHOTO_REVIEW_PENDING =
+  "本文確認済み。写真のAI確認にはサイト内のCOMMUNITY_MODERATION_URLを設定してください。";
+
+/**
+ * 投稿者アイコンの確認。画像だけなので、写真を確認できる接続先 (COMMUNITY_MODERATION_URL)
+ * が無いときは管理者の確認待ちにする。不適切と判定されたアイコンは消す。
+ */
+async function moderateAvatar(
+  job: { id: string; targetId: string },
+  key: string | undefined,
+  localEndpoint: string | null,
+) {
+  const avatar = await prisma.userAvatar.findUnique({
+    where: { id: job.targetId },
+    select: { bytes: true, mimeType: true },
+  });
+  if (!avatar || !localEndpoint) {
+    await prisma.communityModerationJob.updateMany({
+      where: { id: job.id, status: "RUNNING" },
+      data: {
+        status: avatar ? "FAILED" : "DONE",
+        lockedAt: null,
+        lastError: avatar ? PHOTO_REVIEW_PENDING : null,
+      },
+    });
+    return;
+  }
+  const checked = await requestModeration(
+    [
+      { type: "text", text: "投稿者のアイコン" },
+      {
+        type: "image_url",
+        image_url: {
+          url: `data:${avatar.mimeType};base64,${Buffer.from(avatar.bytes).toString("base64")}`,
+        },
+      },
+    ],
+    key,
+    localEndpoint,
+  );
+  await prisma.$transaction(async tx => {
+    const active = await tx.communityModerationJob.findUnique({
+      where: { id: job.id },
+    });
+    if (active?.status !== "RUNNING") return;
+    if (checked.results.some(entry => entry.flagged))
+      await tx.userAvatar.deleteMany({ where: { id: job.targetId } });
+    await tx.communityModerationJob.update({
+      where: { id: job.id },
+      data: { status: "DONE", lockedAt: null, result: checked },
+    });
+  });
+}
+
 // Never touches users or account permissions. Administrative actions also
 // increment versions, so an in-flight AI decision cannot override a review.
 export async function drainModerationJobs() {
@@ -56,7 +148,11 @@ export async function drainModerationJobs() {
       });
       if (claim.count !== 1) continue;
       try {
-        // 対象は投稿だけ。廃止したコメントのジョブが残っていても処理済みにする。
+        if (job.targetKind === "AVATAR") {
+          await moderateAvatar(job, key, localEndpoint);
+          continue;
+        }
+        // 対象は投稿とアイコン。廃止したコメントのジョブが残っていても処理済みにする。
         const target =
           job.targetKind === "POST"
             ? await prisma.communityPost.findUnique({
@@ -78,10 +174,7 @@ export async function drainModerationJobs() {
           });
           continue;
         }
-        const input: Array<
-          | { type: "text"; text: string }
-          | { type: "image_url"; image_url: { url: string } }
-        > = [
+        const input: ModerationInput = [
           {
             type: "text",
             text:
@@ -104,37 +197,7 @@ export async function drainModerationJobs() {
                 url: `data:${photo.mimeType};base64,${Buffer.from(photo.bytes).toString("base64")}`,
               },
             });
-        const response = await fetch(
-          localEndpoint ?? "https://api.openai.com/v1/moderations",
-          {
-            method: "POST",
-            headers: {
-              ...((localEndpoint ? process.env.COMMUNITY_MODERATION_TOKEN : key)
-                ? {
-                    Authorization: `Bearer ${localEndpoint ? process.env.COMMUNITY_MODERATION_TOKEN : key}`,
-                  }
-                : {}),
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              model: localEndpoint
-                ? process.env.COMMUNITY_MODERATION_MODEL || "site-safety"
-                : "omni-moderation-latest",
-              input,
-            }),
-            redirect: "error",
-            signal: AbortSignal.timeout(30_000),
-          },
-        );
-        if (!response.ok || !response.body) {
-          await response.body?.cancel();
-          throw new Error(`Moderation HTTP ${response.status}`);
-        }
-        const checked = moderationResponseSchema.parse(
-          await new Response(
-            boundResponseBody(response.body, MAX_MODERATION_RESPONSE_BYTES),
-          ).json(),
-        );
+        const checked = await requestModeration(input, key, localEndpoint);
         await prisma.$transaction(async tx => {
           const active = await tx.communityModerationJob.findUnique({
             where: { id: job.id },
@@ -158,9 +221,7 @@ export async function drainModerationJobs() {
                   ? "FAILED"
                   : "DONE",
               lockedAt: null,
-              lastError: photoReviewPending
-                ? "本文確認済み。写真のAI確認にはサイト内のCOMMUNITY_MODERATION_URLを設定してください。"
-                : null,
+              lastError: photoReviewPending ? PHOTO_REVIEW_PENDING : null,
               result: checked,
             },
           });

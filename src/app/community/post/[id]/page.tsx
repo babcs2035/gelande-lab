@@ -1,12 +1,13 @@
-// 投稿詳細の初期データを現在の閲覧者に対して取得する．
+// 投稿1件のページは持たない。通知・管理画面・以前に共有したリンクは、
+// その投稿を開いた状態の1日分の現地レポートへ送る．
 import Link from "next/link";
-import { PostDetailView } from "@/features/community/PostDetailView";
+import { redirect } from "next/navigation";
+import { dayReportsPath } from "@/features/community/dayShare";
 import { getPostDetail } from "@/server/community/queries";
 
 export const dynamic = "force-dynamic";
 
-/** 初期表示は RSC で読み，編集の可否だけを操作部品に渡す． */
-export default async function CommunityPostDetail({
+export default async function CommunityPostRedirect({
   params,
 }: {
   params: Promise<{ id: string }>;
@@ -22,13 +23,6 @@ export default async function CommunityPostDetail({
         </Link>
       </main>
     );
-
-  const { post, viewerId } = result.data;
-  return (
-    <PostDetailView
-      key={id}
-      post={post}
-      canEdit={viewerId === post.author.id}
-    />
-  );
+  const { post } = result.data;
+  redirect(dayReportsPath(post.author.id, post.observedOn, post.id));
 }

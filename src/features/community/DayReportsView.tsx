@@ -17,6 +17,7 @@ import { PanelCloseButton } from "@/shared/components/PanelCloseButton";
 import { SegmentedControl } from "@/shared/components/SegmentedControl";
 import { BASE_PATH } from "@/shared/utils/basePath";
 import type { MapSkiResort } from "@/types/skiResorts";
+import { EntryListMark } from "./CommunityKindIcon";
 import { communityComposerUrl } from "./composerEvents";
 import {
   type DayReports,
@@ -32,7 +33,7 @@ import {
   formatObservedOn,
 } from "./dayShare";
 import { communityMapData } from "./mapData";
-import { COMMUNITY_KIND_COLORS, resolveMapEntries } from "./mapOverlay";
+import { resolveMapEntries } from "./mapOverlay";
 import {
   highlightCommunityMapEntry,
   openCommunityMapPosts,
@@ -76,6 +77,7 @@ function toMapEntry(post: PublicPost): PublicMapEntry | null {
     targetName: entry.targetName,
     photo: entry.photos[0] ?? null,
     photoCount: entry.photos.length,
+    status: entry.status,
   };
 }
 
@@ -338,13 +340,9 @@ export function DayReportsView({
                   className="flex w-full min-w-0 items-center gap-2 text-left"
                   onClick={() => select(isSelected ? null : post)}
                 >
-                  <span
-                    className="size-2.5 shrink-0 rounded-full"
-                    style={{
-                      backgroundColor: COMMUNITY_KIND_COLORS[entry.kind],
-                    }}
-                    aria-hidden="true"
-                  />
+                  <span className="flex size-4 shrink-0 items-center justify-center text-slate-900">
+                    <EntryListMark entry={entry} className="size-4" />
+                  </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex min-w-0 items-baseline gap-1.5">
                       <time className="shrink-0 text-xs text-gray-500 tabular-nums">

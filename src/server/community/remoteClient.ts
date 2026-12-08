@@ -13,7 +13,10 @@ import {
   privatePhotoNotFoundResponse,
   privatePhotoResponseHeaders,
 } from "./photoHttp";
-import { communityPhotoResponse } from "./photoResponse";
+import {
+  communityAvatarResponse,
+  communityPhotoResponse,
+} from "./photoResponse";
 import type { PhotoPreviewSize } from "./photos";
 import { anonymousSubmissionKey, reactionIdentity } from "./rateLimit";
 import {
@@ -41,7 +44,10 @@ async function remoteRequest(command: CommunityCommand, photos?: FormData) {
     );
   // 写真はCookieを読めない経路からも取得するので、リアクションの識別子を付けない
   const reaction =
-    id || command.operation === "photo" || command.operation === "correction"
+    id ||
+    command.operation === "photo" ||
+    command.operation === "avatarImage" ||
+    command.operation === "correction"
       ? null
       : await reactionIdentity(command.operation === "react");
   const payload = JSON.stringify({
@@ -74,7 +80,9 @@ async function remoteRequest(command: CommunityCommand, photos?: FormData) {
         ([key, file]) =>
           !(command.operation === "correction"
             ? key === "photos"
-            : /^photos:[a-f0-9-]{36}$/i.test(key)) ||
+            : command.operation === "avatar"
+              ? key === "avatar"
+              : /^photos:[a-f0-9-]{36}$/i.test(key)) ||
           !(file instanceof File) ||
           !file.size ||
           file.size > 8 * 1024 * 1024,
@@ -103,7 +111,10 @@ async function remoteRequest(command: CommunityCommand, photos?: FormData) {
   );
   if (!response.ok) {
     // A missing/hidden photo is deliberately indistinguishable from no photo.
-    if (command.operation === "photo" && response.status === 404)
+    if (
+      (command.operation === "photo" || command.operation === "avatarImage") &&
+      response.status === 404
+    )
       return response;
     if (
       !response.headers
@@ -177,12 +188,22 @@ export async function getCommunityPhoto(
   size?: PhotoPreviewSize,
 ): Promise<Response> {
   if (!usesRemoteDataApi()) return communityPhotoResponse(photoId, size);
+  return remoteImage({
+    operation: "photo",
+    photoId,
+    ...(size ? { size } : {}),
+  });
+}
+export async function getCommunityAvatar(avatarId: string): Promise<Response> {
+  if (!usesRemoteDataApi()) return communityAvatarResponse(avatarId);
+  return remoteImage({ operation: "avatarImage", avatarId });
+}
+async function remoteImage(
+  command: Extract<CommunityCommand, { operation: "photo" | "avatarImage" }>,
+): Promise<Response> {
+  const filename = command.operation === "photo" ? "photo" : "avatar";
   try {
-    const response = await remoteRequest({
-      operation: "photo",
-      photoId,
-      ...(size ? { size } : {}),
-    });
+    const response = await remoteRequest(command);
     if (response.status === 404) {
       await response.body?.cancel();
       return privatePhotoNotFoundResponse();
@@ -198,7 +219,7 @@ export async function getCommunityPhoto(
       headers: {
         ...privatePhotoResponseHeaders,
         "Content-Type": "image/webp",
-        "Content-Disposition": 'inline; filename="photo.webp"',
+        "Content-Disposition": `inline; filename="${filename}.webp"`,
       },
     });
   } catch {

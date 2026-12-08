@@ -10,8 +10,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 mock.module("@/features/community/actions", {
   exports: {
     deleteCommunityAccount: async () => ({ ok: true }),
+    deleteCommunityAvatar: async () => ({ ok: true }),
     markNotificationsRead: async () => ({ ok: true }),
     saveCommunityProfile: async () => ({ ok: true }),
+    saveCommunityAvatar: async () => ({ ok: true }),
     startCommunityLogin: async () => {},
   },
 });
@@ -40,6 +42,7 @@ const render = (section?: "profile" | "notifications"): string =>
 test("section を指定するとその項目だけを描画する（アカウント dialog のタブ用）", () => {
   // アカウントタブ（profile）は公開名とアカウント削除を含む
   const profile = render("profile");
+  assert.match(profile, /写真を選ぶ/);
   assert.match(profile, /公開名を保存/);
   assert.match(profile, /コミュニティのデータを削除します/);
   assert.doesNotMatch(profile, /すべて既読/);

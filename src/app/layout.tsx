@@ -5,7 +5,6 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { DayReportsModalProvider } from "@/features/community/DayReportsModal";
 import { FeedModalProvider } from "@/features/community/FeedModal";
 import { PhotosModalProvider } from "@/features/community/PhotosModal";
-import { PostDetailModalProvider } from "@/features/community/PostDetailModal";
 import { ProfileModalProvider } from "@/features/community/ProfileModal";
 import { MAPLIBRE_WORKER_URL } from "@/features/map/maplibre/mapWorkerUrl";
 import "./globals.css";
@@ -100,11 +99,9 @@ export default function RootLayout({
         <TooltipProvider>
           <ProfileModalProvider>
             <DayReportsModalProvider>
-              <PostDetailModalProvider>
-                <FeedModalProvider>
-                  <PhotosModalProvider>{children}</PhotosModalProvider>
-                </FeedModalProvider>
-              </PostDetailModalProvider>
+              <FeedModalProvider>
+                <PhotosModalProvider>{children}</PhotosModalProvider>
+              </FeedModalProvider>
             </DayReportsModalProvider>
           </ProfileModalProvider>
         </TooltipProvider>

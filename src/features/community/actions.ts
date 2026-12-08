@@ -5,9 +5,9 @@ import { auth, signIn, signOut } from "@/auth";
 import type { AnonymousProof } from "@/features/corrections/anonymousCheck";
 import { executeCommunityOperation as execute } from "@/server/community/dispatch";
 import * as direct from "@/server/community/operations";
-import { normalizePhoto } from "@/server/community/photos";
+import { normalizeAvatar, normalizePhoto } from "@/server/community/photos";
 import { isSitePath } from "@/shared/utils/basePath";
-import type { ActionResult } from "./contract";
+import type { ActionResult, CommunityAccount } from "./contract";
 
 // Local image preparation only. No database writes and no third-party upload.
 export async function prepareCommunityPhoto(form: FormData): Promise<
@@ -70,6 +70,51 @@ export async function saveCommunityProfile(
 ) {
   return execute({ operation: "profile", mode, nickname }, () =>
     direct.saveCommunityProfile(mode, nickname),
+  );
+}
+/**
+ * 投稿者アイコンを設定する。送る前にこのサーバーで 256px に縮め、
+ * 大きな元の写真は保存先へ送らない。
+ */
+export async function saveCommunityAvatar(
+  form: FormData,
+): Promise<ActionResult<CommunityAccount>> {
+  let upload: FormData;
+  try {
+    if (!(await auth())?.user?.id)
+      throw new Error("Googleでログインしてからアイコンを設定してください。");
+    const files = form instanceof FormData ? form.getAll("avatar") : [];
+    const file = files[0];
+    if (
+      files.length !== 1 ||
+      !(file instanceof File) ||
+      [...form.keys()].some(key => key !== "avatar")
+    )
+      throw new Error("アイコンの写真を1枚選んでください。");
+    const avatar = await normalizeAvatar(file);
+    upload = new FormData();
+    upload.set(
+      "avatar",
+      new File([new Uint8Array(avatar.bytes)], "avatar.webp", {
+        type: avatar.mimeType,
+      }),
+    );
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof Error ? error.message : "写真を読み込めませんでした。",
+    };
+  }
+  return execute(
+    { operation: "avatar" },
+    () => direct.saveCommunityAvatar(upload),
+    upload,
+  );
+}
+export async function deleteCommunityAvatar() {
+  return execute({ operation: "deleteAvatar" }, () =>
+    direct.deleteCommunityAvatar(),
   );
 }
 export async function deletePost(postId: string, version: number) {

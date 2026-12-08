@@ -17,9 +17,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   COMPOSE_STATE_EVENT,
+  MAP_FOCUS_POINT_EVENT,
   MAP_HIGHLIGHT_EVENT,
   MAP_PICK_MODE_EVENT,
 } from "@/features/community/composerEvents";
+import { useOpenCommunityMapPosts } from "@/features/community/mapPostStore";
 import { CORRECTION_STATE_EVENT } from "@/features/corrections/correctionEvents";
 import type { Filters } from "@/features/filters/types";
 import {
@@ -255,9 +257,15 @@ export const HomeLayout = ({
   // --- スマホの下シートと地図の連動 ----------------------------------------
   const isEditingDetail =
     Boolean(selectedResortId) && selectedResortId === composingResortId;
+  // 「見る」画面: コース・リフトの詳細と、投稿1件を開いている間
+  const { open: openMapPosts } = useOpenCommunityMapPosts(selectedResortId);
+  const isViewingMapItem =
+    Boolean(selectedResortId) &&
+    (Boolean(selectedFinalizedFeature) || Boolean(openMapPosts));
   const sheetControl = useRef({
     detailSheetSnap,
     isEditingDetail,
+    isViewingMapItem,
     isSidePanelLayout,
     selectedResortId,
     onDetailSheetSnapChange,
@@ -266,28 +274,37 @@ export const HomeLayout = ({
   sheetControl.current = {
     detailSheetSnap,
     isEditingDetail,
+    isViewingMapItem,
     isSidePanelLayout,
     selectedResortId,
     onDetailSheetSnapChange,
     onUserMapInteraction,
   };
-  // 地図を指で動かしたら（移動・ピンチ・回転）、シートを見出しだけに畳んで
-  // 地図を広く見せる。投稿・修正の入力中は、入力欄を畳まない。
+  // 地図を指で拡大縮小したら（ピンチ・ダブルタップ）、シートを見出しだけに畳んで
+  // 地図を広く見せる。1本指で横に動かしただけでは畳まない。
+  // 畳むのは「探す」画面（一覧・スキー場詳細のタブ）だけ。「見る」画面（コース・
+  // リフトの詳細、投稿1件）と「書く」画面（投稿・修正の入力）では、地図と
+  // シートの中身を見比べるので畳まない。
   // シートは React の更新を待たずにその場で動かす（collapseBottomSheets）。
   // 地図を動かしている最中に画面全体を描き直すと、シートの動き出しが遅れる
-  const handleUserMapGesture = useCallback(() => {
+  const notifyUserMapInteraction = useCallback(() => {
+    sheetControl.current.onUserMapInteraction?.();
+  }, []);
+  const handleUserMapZoomStart = useCallback(() => {
     const control = sheetControl.current;
     control.onUserMapInteraction?.();
     if (control.isSidePanelLayout) return;
-    if (control.selectedResortId && control.isEditingDetail) return;
+    if (control.isEditingDetail || control.isViewingMapItem) return;
     collapseBottomSheets();
   }, []);
-  // 2本の指が地図に乗ったとき（拡大縮小）と、1本の指が少し動いたとき（移動）に畳む。
-  // 押しただけ（スキー場やコースを選ぶ）では畳まない。
-  // タッチの「動いた」イベントは指がある程度動くまで届かないので、
-  // 1px 目から届くポインターイベントで見る
+  // 2本の指が地図に乗ったとき（拡大縮小）に畳む。地図が拡大縮小を始めたと
+  // 判定するのを待つと、指がかなり動いてから下がり始めるので、
+  // 1本目から届くポインターイベントで見る。ダブルタップでの拡大は地図の
+  // zoomstart（onUserMapZoomStart）で畳む。
+  // 1本の指が少し動いたとき（移動）は、地図に触ったことだけを伝える
   const mapPointers = useRef(new Map<number, { x: number; y: number }>());
-  const mapGestureDone = useRef(false);
+  const mapMoveNotified = useRef(false);
+  const mapZoomHandled = useRef(false);
   const handleMapPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLElement>) => {
       if (event.pointerType !== "touch") return;
@@ -299,17 +316,21 @@ export const HomeLayout = ({
         pointers.clear();
         return;
       }
-      if (pointers.size === 0) mapGestureDone.current = false;
+      if (pointers.size === 0) {
+        mapMoveNotified.current = false;
+        mapZoomHandled.current = false;
+      }
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-      if (pointers.size < 2 || mapGestureDone.current) return;
-      mapGestureDone.current = true;
-      handleUserMapGesture();
+      if (pointers.size < 2 || mapZoomHandled.current) return;
+      mapZoomHandled.current = true;
+      mapMoveNotified.current = true;
+      handleUserMapZoomStart();
     },
-    [handleUserMapGesture],
+    [handleUserMapZoomStart],
   );
   const handleMapPointerMove = useCallback(
     (event: ReactPointerEvent<HTMLElement>) => {
-      if (mapGestureDone.current) return;
+      if (mapMoveNotified.current) return;
       const start = mapPointers.current.get(event.pointerId);
       if (!start) return;
       if (
@@ -317,10 +338,10 @@ export const HomeLayout = ({
         MAP_GESTURE_SLOP
       )
         return;
-      mapGestureDone.current = true;
-      handleUserMapGesture();
+      mapMoveNotified.current = true;
+      notifyUserMapInteraction();
     },
-    [handleUserMapGesture],
+    [notifyUserMapInteraction],
   );
   const handleMapPointerEnd = useCallback(
     (event: ReactPointerEvent<HTMLElement>) => {
@@ -357,11 +378,15 @@ export const HomeLayout = ({
       const detail = (event as CustomEvent<{ mode: unknown }>).detail;
       if (detail?.mode) revealMapBehindDetail();
     };
+    // 投稿の入力中に、写真の位置情報から場所が入ったとき
+    const handleFocusPoint = () => revealMapBehindDetail();
     window.addEventListener(MAP_HIGHLIGHT_EVENT, handleHighlight);
     window.addEventListener(MAP_PICK_MODE_EVENT, handlePickMode);
+    window.addEventListener(MAP_FOCUS_POINT_EVENT, handleFocusPoint);
     return () => {
       window.removeEventListener(MAP_HIGHLIGHT_EVENT, handleHighlight);
       window.removeEventListener(MAP_PICK_MODE_EVENT, handlePickMode);
+      window.removeEventListener(MAP_FOCUS_POINT_EVENT, handleFocusPoint);
     };
   }, [revealMapBehindDetail]);
 
@@ -486,7 +511,8 @@ export const HomeLayout = ({
     onToggleCompare,
     onBoundsChange: () => undefined,
     onViewChange: onMapViewChange,
-    onUserMapInteraction: handleUserMapGesture,
+    onUserMapInteraction: notifyUserMapInteraction,
+    onUserMapZoomStart: handleUserMapZoomStart,
     onUserMapZoomInteraction,
     restoreViewRequest,
     finalizedMapData: selectedMapData,
@@ -502,6 +528,7 @@ export const HomeLayout = ({
     selectedElevationProfilePoint,
     onSelectedElevationProfilePointChange,
     followsBottomSheet: !isSidePanelLayout,
+    detailEditing: isEditingDetail,
   };
   // 隠している間は最後に表示した状態のまま止め、裏で地図を動かさない。
   // 一度も表示していない（URL から詳細を開いた）ときは全国の表示で作る。

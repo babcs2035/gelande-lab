@@ -59,3 +59,25 @@ export async function communityPhotoResponse(
     },
   });
 }
+
+/** 投稿者アイコン。利用を止めたアカウントのアイコンは出さない */
+export async function communityAvatarResponse(avatarId: string) {
+  if (!/^[a-z0-9]{20,40}$/.test(avatarId))
+    return privatePhotoNotFoundResponse();
+  const avatar = await prisma.userAvatar.findUnique({
+    where: { id: avatarId },
+    select: {
+      bytes: true,
+      mimeType: true,
+      user: { select: { suspendedAt: true } },
+    },
+  });
+  if (!avatar || avatar.user.suspendedAt) return privatePhotoNotFoundResponse();
+  return new Response(new Uint8Array(avatar.bytes), {
+    headers: {
+      ...privatePhotoResponseHeaders,
+      "Content-Type": avatar.mimeType,
+      "Content-Disposition": 'inline; filename="avatar.webp"',
+    },
+  });
+}

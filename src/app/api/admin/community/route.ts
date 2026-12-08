@@ -4,7 +4,10 @@ import { usesRemoteDataApi } from "@/lib/internalDataApiClient";
 import { prisma } from "@/lib/prisma";
 import { withInternalCommunityActor } from "@/server/community/actorContext";
 import * as operations from "@/server/community/operations";
-import { communityPhotoResponse } from "@/server/community/photoResponse";
+import {
+  communityAvatarResponse,
+  communityPhotoResponse,
+} from "@/server/community/photoResponse";
 import {
   type CommunityCommand,
   MAX_COMMAND_JSON_BYTES,
@@ -38,6 +41,7 @@ const publicOperations = new Set<CommunityCommand["operation"]>([
   "report",
   "react",
   "photo",
+  "avatarImage",
 ]);
 
 async function readCommand(request: Request) {
@@ -66,6 +70,7 @@ async function readCommand(request: Request) {
         key =>
           key !== "command" &&
           key !== "photos" &&
+          key !== "avatar" &&
           !/^photos:[a-f0-9-]{36}$/i.test(key),
       ) ||
       form.getAll("command").length !== 1
@@ -99,7 +104,8 @@ async function readCommand(request: Request) {
     if (
       parsed.command.operation !== "publish" &&
       parsed.command.operation !== "update" &&
-      parsed.command.operation !== "correction"
+      parsed.command.operation !== "correction" &&
+      parsed.command.operation !== "avatar"
     )
       throw new RequestBodyError(
         422,
@@ -113,7 +119,9 @@ async function readCommand(request: Request) {
         ([key, file]) =>
           !(parsed.command.operation === "correction"
             ? key === "photos"
-            : /^photos:[a-f0-9-]{36}$/i.test(key)) ||
+            : parsed.command.operation === "avatar"
+              ? key === "avatar"
+              : /^photos:[a-f0-9-]{36}$/i.test(key)) ||
           !(file instanceof File) ||
           !file.size ||
           file.size > 8 * 1024 * 1024,
@@ -138,7 +146,7 @@ async function readCommand(request: Request) {
 }
 
 async function dispatch(
-  command: Exclude<CommunityCommand, { operation: "photo" }>,
+  command: Exclude<CommunityCommand, { operation: "photo" | "avatarImage" }>,
   photos: FormData,
 ) {
   switch (command.operation) {
@@ -200,6 +208,10 @@ async function dispatch(
       return operations.markNotificationsRead();
     case "deleteAccount":
       return operations.deleteCommunityAccount(command.confirm);
+    case "avatar":
+      return operations.saveCommunityAvatar(photos);
+    case "deleteAvatar":
+      return operations.deleteCommunityAvatar();
   }
 }
 
@@ -272,6 +284,8 @@ export async function POST(request: Request) {
       async () => {
         if (command.operation === "photo")
           return communityPhotoResponse(command.photoId, command.size);
+        if (command.operation === "avatarImage")
+          return communityAvatarResponse(command.avatarId);
         return internalApiJson({ result: await dispatch(command, photos) });
       },
     );

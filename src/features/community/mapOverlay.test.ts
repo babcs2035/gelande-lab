@@ -3,9 +3,15 @@ import { test } from "node:test";
 import type { CommunityMapData, PublicMapEntry } from "./contract";
 import {
   chooseCommunityPeriod,
+  describeMarker,
+  entryAlert,
   getPeriodStart,
   groupMapEntries,
+  type MapEntryGroup,
+  markerCategory,
+  markerStackOrder,
   resolveMapEntries,
+  spreadOffsets,
 } from "./mapOverlay";
 
 const entry = (
@@ -23,6 +29,7 @@ const entry = (
   targetName: "コースA",
   photo: null,
   photoCount: 0,
+  status: null,
   ...opts,
 });
 
@@ -210,7 +217,7 @@ test("uses latitude-scaled line distances and rejects unmappable geometry", () =
   assert.deepEqual(resolved[0]?.coordinates, [0.5, 0]);
 });
 
-test("groups same target entries and nearby points while retaining newest order", () => {
+test("groups same target entries, keeping other kinds nearby apart, in newest order", () => {
   const resolved = resolveMapEntries(
     [
       entry("target-old", {
@@ -259,16 +266,17 @@ test("groups same target entries and nearby points while retaining newest order"
   );
   assert.deepEqual(
     target?.posts.map(post => post.entry.id),
-    ["target-new", "nearby", "target-old"],
-  );
-  assert.deepEqual(target?.coordinates, [1, 1.0005]);
-  assert.deepEqual(
-    target?.posts.filter(post => post.targetOnly).map(post => post.entry.id),
     ["target-new", "target-old"],
   );
-  assert.equal(
-    target?.posts.find(post => post.entry.id === "nearby")?.targetOnly,
-    false,
+  assert.equal(target?.category, "COURSE");
+  assert.deepEqual(target?.coordinates, [1, 1.0005]);
+  assert.ok(target?.posts.every(post => post.targetOnly));
+  // 近くても分類の違うコブは別の印
+  assert.deepEqual(
+    groups
+      .find(group => group.posts.some(post => post.entry.id === "nearby"))
+      ?.posts.map(post => post.entry.id),
+    ["nearby"],
   );
   assert.equal(
     groups.find(group => group.posts.some(post => post.entry.id === "isolated"))
@@ -342,4 +350,196 @@ test("groups close points across spatial hash cell boundaries", () => {
     groups[0]?.posts.map(post => post.entry.id),
     ["right", "left"],
   );
+});
+
+const at = (
+  id: string,
+  x: number,
+  opts: Partial<PublicMapEntry> = {},
+): MapEntryGroup => {
+  const item = entry(id, { photo, photoCount: 1, ...opts });
+  return {
+    key: id,
+    category: markerCategory(item),
+    coordinates: [x, 0],
+    posts: [{ entry: item, coordinates: [x, 0], targetOnly: false }],
+  };
+};
+const photo = { id: "photo-1", width: 160, height: 160 };
+const screen = (coordinates: [number, number]) => ({
+  x: coordinates[0],
+  y: coordinates[1],
+});
+const point = (id: string, x: number, opts: Partial<PublicMapEntry> = {}) => ({
+  entry: entry(id, opts),
+  coordinates: [x, 0] as [number, number],
+  targetOnly: false,
+});
+const viewport = { width: 400, height: 400 };
+
+test("status maps to the alert shown on a marker", () => {
+  assert.equal(entryAlert("積雪不足"), "caution");
+  assert.equal(entryAlert("減速中"), "caution");
+  assert.equal(entryAlert("クローズ"), "closed");
+  assert.equal(entryAlert("オープン"), null);
+  assert.equal(entryAlert(null), null);
+});
+
+test("courses are split by status, other kinds by kind", () => {
+  assert.equal(markerCategory(entry("a", { kind: "LIFT" })), "LIFT");
+  assert.equal(
+    markerCategory(entry("a", { kind: "LIFT", status: "クローズ" })),
+    "LIFT",
+  );
+  assert.equal(
+    markerCategory(entry("a", { kind: "COURSE", status: "積雪不足" })),
+    "COURSE_CAUTION",
+  );
+  assert.equal(
+    markerCategory(entry("a", { kind: "COURSE", status: "クローズ" })),
+    "COURSE_CLOSED",
+  );
+  assert.equal(
+    markerCategory(entry("a", { kind: "COURSE", status: "オープン" })),
+    "COURSE",
+  );
+  assert.equal(markerCategory(entry("a", { kind: "COURSE" })), "COURSE");
+});
+
+test("lifts, moguls and parks are always icons, even with a photo", () => {
+  for (const kind of ["LIFT", "MOGUL", "ITEM"] as const)
+    assert.deepEqual(describeMarker(at("a", 0, { kind })), {
+      type: "icon",
+      kind,
+      count: 1,
+      approximate: false,
+    });
+});
+
+test("a course is its photo; a snow-short or closed course is only its status mark", () => {
+  assert.deepEqual(describeMarker(at("a", 0, { kind: "COURSE" })), {
+    type: "photo",
+    photoId: "photo-1",
+    count: 1,
+    approximate: false,
+  });
+  assert.deepEqual(
+    describeMarker(at("a", 0, { kind: "COURSE", status: "積雪不足" })),
+    { type: "status", status: "積雪不足", count: 1, approximate: false },
+  );
+  assert.deepEqual(
+    describeMarker(at("a", 0, { kind: "COURSE", status: "クローズ" })),
+    { type: "status", status: "クローズ", count: 1, approximate: false },
+  );
+  // 写真のないコースは状況の記号 (オープンがあればオープン)
+  assert.deepEqual(
+    describeMarker(
+      at("a", 0, { kind: "COURSE", status: "オープン", photo: null }),
+    ),
+    { type: "status", status: "オープン", count: 1, approximate: false },
+  );
+});
+
+test("only the same category is counted together; a snow-short post and a photo at one spot stay two markers", () => {
+  const groups = groupMapEntries(
+    [
+      point("photo-new", 0, {
+        kind: "COURSE",
+        observedOn: "2026-10-21",
+        photo: { ...photo, id: "photo-2" },
+      }),
+      point("photo-old", 5, { kind: "COURSE", photo }),
+      point("short", 2, { kind: "COURSE", status: "積雪不足" }),
+      point("lift", 3, { kind: "LIFT" }),
+    ],
+    screen,
+    viewport,
+  );
+  const byCategory = Object.fromEntries(
+    groups.map(group => [group.category, describeMarker(group)]),
+  );
+  assert.deepEqual(byCategory, {
+    COURSE: {
+      type: "photo",
+      photoId: "photo-2",
+      count: 2,
+      approximate: false,
+    },
+    COURSE_CAUTION: {
+      type: "status",
+      status: "積雪不足",
+      count: 1,
+      approximate: false,
+    },
+    LIFT: { type: "icon", kind: "LIFT", count: 1, approximate: false },
+  });
+});
+
+test("markers are clustered only when they would overlap, without chaining far apart", () => {
+  const points = (xs: number[]) => xs.map(x => point(`p${x}`, x));
+  // 50px 離れた印は重ならないので、1件ずつ置く
+  assert.equal(
+    groupMapEntries(points([0, 50, 100]), screen, viewport, 40).length,
+    3,
+  );
+  // 35px おきに並んでも、つないで1つにはしない
+  assert.equal(
+    groupMapEntries(points([0, 35, 70, 105, 140, 175]), screen, viewport, 40)
+      .length,
+    3,
+  );
+});
+
+test("course photos keep one size, so they are counted together a little farther apart than icons", () => {
+  // 46px 離れた写真 (44px) は重なるのでまとめ、同じ距離のアイコン (36px) は分けて置く
+  const pair = (kind: PublicMapEntry["kind"]) =>
+    groupMapEntries(
+      [0, 46].map(x => point(`${kind}${x}`, x, { kind, photo })),
+      screen,
+      viewport,
+    ).length;
+  assert.equal(pair("COURSE"), 1);
+  assert.equal(pair("MOGUL"), 2);
+});
+
+test("parks, moguls, courses and lifts stack in that order", () => {
+  const order = (
+    ["LIFT", "COURSE", "COURSE_CAUTION", "MOGUL", "ITEM"] as const
+  ).map(markerStackOrder);
+  assert.deepEqual(
+    order,
+    [...order].sort((a, b) => a - b),
+  );
+});
+
+test("when zoomed in, overlapping markers of different categories move apart by priority", () => {
+  const groups = [
+    at("lift", 0, { kind: "LIFT" }),
+    at("course", 0, { kind: "COURSE" }),
+    at("short", 2, { kind: "COURSE", status: "積雪不足" }),
+    at("park", 1, { kind: "ITEM" }),
+    at("far", 300, { kind: "MOGUL" }),
+  ];
+  const offsets = spreadOffsets(groups, screen);
+  // パークは元の場所、ほかは重ならない所へずらす。離れた印は動かさない
+  assert.equal(offsets.has("park"), false);
+  assert.equal(offsets.has("far"), false);
+  const placed = groups
+    .filter(group => group.key !== "far")
+    .map(group => {
+      const [dx, dy] = offsets.get(group.key) ?? [0, 0];
+      // コースの写真は 44px、ほかは 36px
+      const size = group.category === "COURSE" ? 44 : 36;
+      return { x: group.coordinates[0] + dx, y: dy, size };
+    });
+  for (const [index, a] of placed.entries())
+    for (const b of placed.slice(index + 1)) {
+      const apart = (a.size + b.size) / 2;
+      assert.ok(
+        Math.abs(a.x - b.x) >= apart || Math.abs(a.y - b.y) >= apart,
+        `${JSON.stringify(a)} overlaps ${JSON.stringify(b)}`,
+      );
+    }
+  // ずらす量は印1つ分ほど
+  for (const [dx, dy] of offsets.values()) assert.ok(Math.hypot(dx, dy) <= 100);
 });

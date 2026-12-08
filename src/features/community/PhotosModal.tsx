@@ -10,8 +10,8 @@ import { LoadingSpinner } from "@/shared/components/LoadingSpinner";
 import { getCommunityFeed } from "@/shared/queries/community";
 import { BASE_PATH } from "@/shared/utils/basePath";
 import type { PublicPost } from "./contract";
+import { useDayReportsModal } from "./dayReportsModalContext";
 import { PhotosModalContext, type PhotosTarget } from "./photosModalContext";
-import { usePostDetailModal } from "./postDetailModalContext";
 
 export function PhotosModalProvider({
   children,
@@ -22,7 +22,7 @@ export function PhotosModalProvider({
   const [posts, setPosts] = useState<PublicPost[]>([]);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
-  const openPostDetail = usePostDetailModal();
+  const openDayReports = useDayReportsModal();
 
   const open = useCallback((next: PhotosTarget) => {
     setTarget(next);
@@ -110,7 +110,13 @@ export function PhotosModalProvider({
                     key={photo.id}
                     type="button"
                     className="overflow-hidden rounded-lg border text-left"
-                    onClick={() => openPostDetail(post.id)}
+                    onClick={() =>
+                      openDayReports({
+                        authorId: post.author.id,
+                        observedOn: post.observedOn,
+                        postId: post.id,
+                      })
+                    }
                   >
                     <Image
                       className="aspect-square w-full object-cover"
