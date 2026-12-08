@@ -9,10 +9,7 @@ import { requireEditingPage } from "@/server/edit-requests/authPages";
 export const dynamic = "force-dynamic";
 
 /** 申請を通さず直接書く画面。管理者だけに出す */
-const ADMIN_ONLY_PATHS = new Set([
-  "/admin/crawl",
-  "/admin/live-cameras",
-]);
+const ADMIN_ONLY_PATHS = new Set(["/admin/crawl", "/admin/live-cameras"]);
 
 const TOOL_LINKS: Array<{ href: string; label: string }> = [
   { href: "/admin/resort", label: "スキー場マスター編集" },
