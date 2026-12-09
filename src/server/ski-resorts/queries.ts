@@ -9,6 +9,7 @@ import {
 } from "@/features/lift-ticket/utils/resortPriceCalculation";
 import { legacyLinkItems } from "@/features/resort-links/legacy";
 import type { ResortLinkItem } from "@/features/resort-links/model";
+import type { ResortNewsView } from "@/features/resort-news/model";
 import { getFinalizedResortMapData } from "@/lib/finalizedResortGeojson";
 import { getResortLabelName } from "@/lib/resortAliases";
 import { getLiftTicketDataMap } from "@/lib/resortDecisionData";
@@ -18,6 +19,10 @@ import { readSkiResortsForMap } from "@/lib/skiResortData";
 import { readOperatingSummaries } from "@/server/course-lift/summaryClient";
 import { listLiftTicketSeasons } from "@/server/lift-tickets/client";
 import { findResortLinks } from "@/server/resort-links/client";
+import {
+  readActiveResortNewsByResort,
+  resortNewsOf,
+} from "@/server/resort-news/publicQueries";
 import {
   readLegacyResortLinks,
   readResortMapDataByIds,
@@ -32,20 +37,26 @@ import { withMapElevation } from "@/shared/utils/resortElevation";
 // 料金データ本体は送らず、どのスキー場の料金データを使うかだけを持たせる。
 // 料金は日付を入れたときに calculateLiftTicketAndRentalForList でサーバー計算する。
 export async function getSkiResortsForMap() {
-  const [resorts, liftTicketSeasons, operatingSummaries] = await Promise.all([
-    readSkiResortsForMap(),
-    // 料金は付加情報なので、取得できなくても地図と一覧は表示する。
-    listLiftTicketSeasons().catch(error => {
-      console.warn("リフト券料金の一覧を取得できませんでした:", error);
-      return [];
-    }),
-    readOperatingSummaries().catch(
-      (error): Record<string, ResortOperatingCounts> => {
-        console.warn("コース・リフトの集計を取得できませんでした:", error);
-        return {};
-      },
-    ),
-  ]);
+  const [resorts, liftTicketSeasons, operatingSummaries, newsByResort] =
+    await Promise.all([
+      readSkiResortsForMap(),
+      // 料金は付加情報なので、取得できなくても地図と一覧は表示する。
+      listLiftTicketSeasons().catch(error => {
+        console.warn("リフト券料金の一覧を取得できませんでした:", error);
+        return [];
+      }),
+      readOperatingSummaries().catch(
+        (error): Record<string, ResortOperatingCounts> => {
+          console.warn("コース・リフトの集計を取得できませんでした:", error);
+          return {};
+        },
+      ),
+      // ニュースは付加情報なので、読めなくても地図と一覧は表示する。
+      readActiveResortNewsByResort().catch(error => {
+        console.warn("スキー場のニュースを取得できませんでした:", error);
+        return new Map<string, ResortNewsView[]>();
+      }),
+    ]);
   const resortIdsWithTickets = new Set(
     liftTicketSeasons.map(season => season.resortId),
   );
@@ -65,6 +76,8 @@ export async function getSkiResortsForMap() {
     liftTicketResortId: liftTicketResortIdOf(resort),
     // 対象サービスを返す前のデータAPIでは欄が無い
     passProgramIds: resort.passProgramIds ?? [],
+    /** 掲載中の一言ニュース。先頭を一覧のカードに出す */
+    news: resortNewsOf(newsByResort, resort),
     operatingCounts: operatingSummaries[resort.id] ?? {
       hasMap: false,
       courses:

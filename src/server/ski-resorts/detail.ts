@@ -11,6 +11,7 @@ import {
   collectNewsLinks,
   collectTrailMapLinks,
 } from "@/features/resort-detail/utils/trailMapLinks";
+import type { ResortNewsView } from "@/features/resort-news/model";
 import {
   resolveResortWeatherIds,
   weatherLinksMapFromDocument,
@@ -32,6 +33,10 @@ import {
   listDataDocuments,
 } from "@/server/data-documents/client";
 import { currentEditCapture } from "@/server/edit-requests/capture";
+import {
+  readActiveResortNewsByResort,
+  resortNewsOf,
+} from "@/server/resort-news/publicQueries";
 import { readPublicResortAccess } from "@/server/ski-resorts/publicAccess";
 import type { SkiResortDetailRecord } from "@/server/ski-resorts/repository";
 import { withMapElevation } from "@/shared/utils/resortElevation";
@@ -121,11 +126,17 @@ export async function readLegacyResortLinks(resortIds: readonly string[]) {
   return resortIds.map(id => linksMap[id]).filter(Boolean);
 }
 
+/** 管理画面用。旧来のリンク文書を、スキー場IDごとに返す */
+export async function readLegacyResortLinksMap() {
+  return (await readResortLinks()).linksMap;
+}
+
 const buildSkiResortDetail = async (
   resort: SkiResortDetailRecord,
   links: ResortLinks,
   finalizedMapData: FinalizedResortMapData | null,
   operationMapData: FinalizedResortMapData | null = finalizedMapData,
+  news: ResortNewsView[] = [],
 ) => {
   const sourceIds = resort.sourceResortIds?.length
     ? resort.sourceResortIds
@@ -160,6 +171,8 @@ const buildSkiResortDetail = async (
       ...sourceIds,
     ]),
     newsLinks: collectNewsLinks(links.linksMap, [resort.id, ...sourceIds]),
+    /** 掲載中の一言ニュース（オープン決定・営業休止など）。優先順 */
+    news,
     weatherIds,
     // 同時表示の組の地図は、チェックしたときに読む
     finalizedMapData,
@@ -238,7 +251,7 @@ export async function readSkiResortDetails(
   { withMap }: { withMap: boolean },
 ): Promise<SkiResortDetailData[]> {
   if (ids.length === 0) return [];
-  const [links, maps, summaries] = await Promise.all([
+  const [links, maps, summaries, newsByResort] = await Promise.all([
     readResortLinks(),
     Promise.all(
       ids.map(async id => {
@@ -258,6 +271,11 @@ export async function readSkiResortDetails(
         return {};
       },
     ),
+    // ニュースは付加情報なので、読めなくても詳細を出す
+    readActiveResortNewsByResort().catch(error => {
+      console.warn("スキー場のニュースを取得できませんでした:", error);
+      return new Map<string, ResortNewsView[]>();
+    }),
   ]);
   const details = await Promise.all(
     maps.map(async entry => {
@@ -269,6 +287,7 @@ export async function readSkiResortDetails(
         links,
         withMap ? mapData : null,
         mapData,
+        resortNewsOf(newsByResort, source),
       );
     }),
   );

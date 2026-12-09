@@ -20,6 +20,7 @@ import {
   conditionText,
   record,
 } from "@/features/resort-detail/utils/currentConditions";
+import { ResortNewsLine } from "@/features/resort-news/ResortNewsLine";
 import { getResortLabelName } from "@/lib/resortAliases";
 import { cn } from "@/lib/utils";
 import { CompareResortButton } from "@/shared/components/CompareResortButton";
@@ -268,6 +269,8 @@ const ResortCard = ({
           layout="column"
         />
       </div>
+      {/* オフライン用に保存した古い詳細には news が無い */}
+      {resort.news?.[0] && <ResortNewsLine news={resort.news[0]} />}
     </section>
   );
 };

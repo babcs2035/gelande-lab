@@ -242,6 +242,7 @@ model SkiResort {
   communityPosts      CommunityPost[]
   resortLinks         ResortLink[]
   liveCameras         ResortLiveCamera[]
+  news                ResortNews[]
 
   @@index([mergedIntoId])
   @@map("ski_resorts")
@@ -387,6 +388,44 @@ model ResortLiveCamera {
   @@unique([skiResortId, url])
   @@index([skiResortId, sortOrder])
   @@map("resort_live_cameras")
+}
+
+// スキー場の一言ニュース（オープン決定・営業休止など）。1件=1行。
+// 一覧のカード・詳細・比較に、掲載中（published かつ期限内）のものだけを出す。
+// 種類・一言の組み立て・期限・並びの決まりは src/features/resort-news/model.ts。
+model ResortNews {
+  id          String    @id @default(cuid())
+  skiResortId String
+  skiResort   SkiResort @relation(fields: [skiResortId], references: [id], onDelete: Cascade)
+  /// 種類（open_confirmed、suspended など）
+  kind        String    @db.VarChar(30)
+  /// 種類ごとに意味が決まる日付（オープン日、休止の終わりの日など）。YYYY-MM-DD（日本時間）
+  date        String?   @db.VarChar(10)
+  /// 理由（snow_shortage、rain など）
+  reason      String?   @db.VarChar(20)
+  /// 種類のラベルの後ろに出す一言（例: 12/11 まで・雨）
+  text        String    @db.VarChar(40)
+  /// 詳細にだけ出す補足
+  body        String?   @db.VarChar(200)
+  sourceUrl   String?   @db.Text
+  /// published（掲載）/ held（自動取得の確認待ち。公開しない）/ withdrawn（取り下げ）/ replaced（同じ系列の新しい投稿で置き換え）
+  status      String    @db.VarChar(20)
+  /// manual（管理画面）/ auto（自動取得）
+  origin      String    @db.VarChar(20)
+  /// 自動取得の出どころ（operation、comment、news、top）と、確度・読んだ文
+  detector    String?   @db.VarChar(20)
+  confidence  Float?
+  evidence    String?   @db.Text
+  editorId    String?   @db.VarChar(100)
+  publishedAt DateTime? @db.Timestamptz(3)
+  /// これを過ぎたら画面に出さない
+  expiresAt   DateTime  @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+
+  @@index([status, expiresAt])
+  @@index([skiResortId, status])
+  @@map("resort_news")
 }
 
 // 1スキー場 × 1シーズンのリフト券料金。料金計算は文書全体を一度に使い、

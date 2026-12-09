@@ -13,6 +13,7 @@ import {
   useDetailCourseStatus,
 } from "@/features/map/utils/detailCourseStatusFilter";
 import { ResortQuickLinks } from "@/features/resort-links/ResortLinksTab";
+import { ResortNewsNotices } from "@/features/resort-news/ResortNewsLine";
 import { NotFetchedBadge, SourceLine } from "../components/CompactInfo";
 import {
   CurrentOverview,
@@ -200,6 +201,8 @@ export function OverviewTab({
             <NotFetchedBadge title="営業状況はまだ取得できていません" />
           )}
         </div>
+        {/* オフライン用に保存した古い詳細には news が無い */}
+        <ResortNewsNotices news={sourceResort.news ?? []} />
         <CollapsibleSection
           open={collapsibleOpen.course}
           onToggle={open => onCollapsibleToggle("course", open)}

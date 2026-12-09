@@ -20,6 +20,7 @@ import { LiftTicketConditionsDialog } from "@/features/lift-ticket/components/Li
 import type { LiftTicketSearchInput } from "@/features/lift-ticket/types";
 import { priceText } from "@/features/lift-ticket/utils/priceText";
 import { distanceKm } from "@/features/map/utils/distance";
+import { ResortNewsLine } from "@/features/resort-news/ResortNewsLine";
 import { cn } from "@/lib/utils";
 import { CompareResortButton } from "@/shared/components/CompareResortButton";
 import { CopyResortNameButton } from "@/shared/components/CopyResortNameButton";
@@ -702,6 +703,10 @@ const SkiResortListItem = memo(
                 }
               />
             </div>
+            {/* オフライン用に保存した古い一覧には news が無い */}
+            {resort.news?.[0] && (
+              <ResortNewsLine news={resort.news[0]} className="mt-1" />
+            )}
             {showYukiMagi && resort.yukiMagiSummary && (
               <FeatureLine
                 label="雪マジ"
