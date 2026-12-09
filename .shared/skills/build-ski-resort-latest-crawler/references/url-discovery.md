@@ -7,12 +7,13 @@ URLの指定がない、または不足カテゴリの調査も頼まれたと�
 | キー | 中身 | クローラーでの扱い |
 | --- | --- | --- |
 | weatherUrl | 天気・気温・積雪・降雪・雪質/コンディション・風速・更新日時 | 値を読む |
-| commentUrl | スキー場が毎日（営業日ごと）書く、その日の営業・ゲレンデに関するコメント欄 | 本文を `comment` として読む |
+| commentUrl | 公式が営業について、その場に文章で書いている場所（当日のコメント欄、トップページや営業情報ページの告知の文、全体の営業表示） | 本文を `comment` として読む |
 | courseUrl | コースごとの当日オープン/クローズ一覧 | 値を読む |
 | liftUrl | リフト・ゴンドラごとの当日運行一覧 | 値を読む |
-| newsUrl | お知らせ・ニュースの一覧ページ | **読まない**。`SkiResortLinks` の `newsUrls` に登録するだけ |
+| newsUrl | 告知が項目（題名とリンク）で並ぶ場所。お知らせ一覧のページ、または一覧のURLが無くてもトップページなどにある告知の枠 | 項目の題名・URL・日付を `news` として読む（記事は開かない） |
 
-- commentUrl とお知らせ一覧を混同しない。日付付き記事が並ぶ一覧は newsUrl、その日の営業に関する定型のコメント欄が commentUrl。個別状態が非掲載でも「本日は全面営業」のような全体営業表示があれば commentUrl 候補（扱いは実装ガイドの「全体営業表示だけのページ」）。
+- コメントとお知らせの条件・登録しないもの・境目の例は [place-rules.md](../../update-ski-crawler-comment-news/references/place-rules.md) が正。必ず読み、そこの「無いと判断する前に見るページ」を全部開く。
+- commentUrl とお知らせを混同しない。題名とリンクが並ぶ枠・一覧は newsUrl、その場に書いてある文が commentUrl。たまたま並んでいる1項目の飛び先のページを、読む場所として登録しない。個別状態が非掲載でも「本日は全面営業」のような全体営業表示があれば commentUrl 候補（扱いは実装ガイドの「全体営業表示だけのページ」）。
 - 静的なコース紹介・コースマップ・リフト紹介は courseUrl / liftUrl にしない。当日の状態が載るページだけ。
 - 同じページに複数カテゴリが載るなら、同じURLを各カテゴリに重複して挙げてよい。迷ったら両方に入れ、実装時に実際に値を読んだかで出典を確定する。
 
@@ -58,7 +59,7 @@ URLの指定がない、または不足カテゴリの調査も頼まれたと�
   "resortId": "<resort-id>",
   "checkedAt": "YYYY-MM-DD",
   "officialBasis": "公式サイトと判断した根拠（運営者表記・リンク元）",
-  "decision": "implement | no_crawler",
+  "decision": "implement | notices_only | no_crawler",
   "categories": {
     "weather": { "result": "found", "urls": ["https://..."], "evidence": "山頂・山麓の気温と積雪の表（#snow）を確認", "archive": null },
     "comment": { "result": "winter_only", "urls": ["https://..."], "evidence": "…", "archive": "20260217062106" },
@@ -66,6 +67,7 @@ URLの指定がない、または不足カテゴリの調査も頼まれたと�
     "lift": { "result": "found", "urls": ["https://...?tab=lift#menu03"], "evidence": "…", "archive": null },
     "news": { "result": "found", "urls": ["https://.../news/"], "evidence": "日付付きお知らせ一覧" }
   },
+  "commentNews": "src/private/data/comment-news/<resort-id>.json（コメントとお知らせの場所・囲む要素・根拠はこちらに書く）",
   "legend": [{ "url": "https://...", "text": "○:運行 ×:運休 △:準備中" }],
   "updateFormat": "例: 2026/02/17 07:30 更新（表示なしなら null）",
   "stations": ["山頂", "山麓"],
@@ -77,15 +79,17 @@ URLの指定がない、または不足カテゴリの調査も頼まれたと�
 
 ## 当日の営業情報が公式に載っていない場合
 
-weather・comment・course・lift のすべてが `not_listed`（または開けず確認不能）なら、**クローラーは実装しない**。`decision: "no_crawler"` として記録し、根拠を残す。
+weather・course・lift のすべてが `not_listed`（または開けず確認不能）でも、コメントの場所かお知らせの場所が1つでもあれば、コメントとお知らせだけを読むクローラーを作る（`decision: "notices_only"`。`shared/notices.ts` の `crawlNotices`）。
 
-- 空のクローラーや、全カテゴリ空で保存するだけのファイルを作らない。
-- それでもお知らせ一覧（newsUrl）や公式サイトが見つかったら、リンクとして登録する（下記）。
-- 4カテゴリのうち1つでも確認できたら `implement` とし、確認できたカテゴリだけ実装する。
+- コメントの場所もお知らせの場所も無いときだけ、**クローラーは実装しない**（`decision: "no_crawler"`）。見たページと根拠を残す。
+- 何も読まないクローラーや、全カテゴリ空で保存するだけのファイルを作らない。
+- weather・course・lift のうち1つでも確認できたら `implement` とし、確認できたカテゴリと、コメント・お知らせを実装する。
 
-## newsUrl の登録
+## リンク集への登録（newsUrls）
 
-お知らせ一覧は管理画面と同じ正本（DataDocument の `SkiResortLinks.json`）の `newsUrls` へ追加する。ローカルJSONの手編集では本番に入らない。
+クローラーが読む場所は、調査ファイル（`comment-news/<resort-id>.json`）とクローラーに書く。
+それとは別に、利用者向けのリンク集に出すお知らせ一覧のページ（`list`、そのスキー場専用の `external`）は、
+管理画面と同じ正本（DataDocument の `SkiResortLinks.json`）の `newsUrls` へ追加する。トップページの告知の枠（`block`）は登録しない。ローカルJSONの手編集では本番に入らない。
 
 ```bash
 # まず dry-run で既存値と追加予定を確認する

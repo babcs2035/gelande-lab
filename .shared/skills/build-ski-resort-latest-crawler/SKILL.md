@@ -1,6 +1,6 @@
 ---
 name: build-ski-resort-latest-crawler
-description: スキー場の公式サイトから当日の営業情報URL（天気・コメント・コース・リフト）とお知らせ一覧URLを調査し、Playwrightと冬季Waybackアーカイブで確かめて、src/private/scripts/crawl_latest/resortsの営業情報クローラーを実装・修正・監査する。URLの指定がなくてもスキー場名・IDから調査して実装まで行う。公式に営業情報がなければクローラーは作らず、お知らせ一覧だけSkiResortLinksへ登録する。既存クローラーの不具合調査、DOM変更に強い抽出設計にも使う。
+description: スキー場の公式サイトから当日の営業情報URL（天気・コメント・コース・リフト）とお知らせ一覧URLを調査し、Playwrightと冬季Waybackアーカイブで確かめて、src/private/scripts/crawl_latest/resortsの営業情報クローラーを実装・修正・監査する。URLの指定がなくてもスキー場名・IDから調査して実装まで行う。コメント（営業について文章で書いてある場所）とお知らせの項目（一覧ページ、または一覧のURLが無くてもトップページなどにある告知の枠）も同じ調査で決めてクローラーに読ませる。当日のコース・リフト・天気が公式に無いスキー場には、コメントとお知らせだけを読むクローラーを作る。既存クローラーの不具合調査、DOM変更に強い抽出設計にも使う。
 ---
 
 # Build Ski Resort Latest Crawler
@@ -56,7 +56,8 @@ description: スキー場の公式サイトから当日の営業情報URL（天�
 3. `src/private/scripts/crawl_latest/shared/utils.ts`
 4. `shared` を使う完成度の高い既存クローラー
 5. [implementation-guidelines.md](references/implementation-guidelines.md)
-6. 対象スキー場のcapability台帳（`resorts-temporary/latest_status_capability/<resort-id>.json`）。あれば冬季に何が取得できるかの基準になる
+6. コメントとお知らせの [条件](../update-ski-crawler-comment-news/references/place-rules.md) と [コードの形](../update-ski-crawler-comment-news/references/crawler-edits.md)、共通部品 `src/private/scripts/crawl_latest/shared/notices.ts`
+7. 対象スキー場のcapability台帳（`resorts-temporary/latest_status_capability/<resort-id>.json`）。あれば冬季に何が取得できるかの基準になる
 
 既存ファイルは参考例であり、URL・セレクター・保存処理が完成していることを確認してから使う。抽出ロジックを変更しない単純な整形・型修正では、ガイドの関連節だけ読めばよい。
 
@@ -74,12 +75,16 @@ description: スキー場の公式サイトから当日の営業情報URL（天�
 
 ### 0. 公式URLを調査する
 
-[url-discovery.md](references/url-discovery.md) を読み、weatherUrl / commentUrl / courseUrl / liftUrl と newsUrl（お知らせ一覧）を公式サイトと冬季アーカイブで調べる。
+[url-discovery.md](references/url-discovery.md) を読み、weatherUrl / courseUrl / liftUrl と、コメントの場所・お知らせの場所を公式サイトと冬季アーカイブで調べる。
 
-- commentUrl はスキー場が営業日ごとに書く当日の営業コメント欄。newsUrl はお知らせ・ニュース一覧で、クローラーでは読まず `SkiResortLinks` の `newsUrls` に登録するだけ（`src/private/scripts/addResortLinks.ts`）。
+- コメントとお知らせは、作るときも直すときも必ず調べる。条件は [コメントとお知らせの条件](../update-ski-crawler-comment-news/references/place-rules.md) が正で、ここに書き写さない。
+  - コメント: 公式が営業について、その場に文章で書いているもの（当日のコメント欄、トップページや営業情報ページの告知の文、全体の営業表示）。
+  - お知らせ: 告知が項目（題名とリンク）で並ぶ場所（お知らせ一覧のページ、または一覧のURLが無くてもトップページなどにある告知の枠）。クローラーが項目の題名・URL・日付を読んで `news` に入れる。
+  - 結果は `src/private/data/comment-news/<resort-id>.json` に、その形（[agent-brief.md](../update-ski-crawler-comment-news/references/agent-brief.md)）で記録する。
 - 夏に空でも冬に載ることが多いので、オフシーズンは必ず `scripts/find-winter-snapshots.mjs` で冬季アーカイブを確認する。
 - 結果は `src/private/data/resorts-temporary/latest_status_sources/<resort-id>.json` に記録する。
-- 4カテゴリすべてが公式に掲載なし（冬季アーカイブも含めて確認）なら、**クローラーは実装しない**。`decision: "no_crawler"` と根拠を記録し、見つかった newsUrl・公式サイトURLの登録だけ行って完了報告する。
+- 天気・コース・リフトが公式に掲載なし（冬季アーカイブも含めて確認）でも、コメントの場所かお知らせの場所が1つでもあれば、**コメントとお知らせだけを読むクローラー**を `crawlNotices` で作る（[crawler-edits.md](../update-ski-crawler-comment-news/references/crawler-edits.md)）。`decision: "notices_only"` と根拠を記録する。
+- 天気・コース・リフトも、コメントの場所も、お知らせの場所も無いときだけ、クローラーを実装しない。`decision: "no_crawler"` と、見たページ・根拠を記録して完了報告する。
 - 1カテゴリでも見つかれば、見つかったカテゴリだけを対象に次へ進む。
 
 ### 1. 公式DOMを調査する
@@ -130,8 +135,9 @@ node .shared/skills/build-ski-resort-latest-crawler/scripts/capture-rendered-pag
 - 必須ページと必須カテゴリの取得失敗時は不完全な結果を最新値として保存せず、警告と対応するDOMの保存完了を待ってから終了する。
 - 抽出中の例外はページを閉じる前に `console.error` へ渡し、`process.exitCode = 1` にしてから `finally` でbrowserを閉じる。これにより例外時のレンダリング済みDOMとremote API結果を確定してからプロセスを終える。
 - 個別項目を取得するカテゴリでは `courseNameMap` と `liftNameMap` は空でも残す。全コース・リフトを `checkCourse` / `checkLift` に渡し、`status: null` の警告も隠さない。個別情報が非掲載でカテゴリ自体を空にする場合は、不要なmap・件数検証を置かない。
-- `comment` は現在の営業・ゲレンデ情報にある専用コメント欄の本文、または個別状態が非掲載のカテゴリについて公式が表示する全体営業情報。`commentUrl` はその内容を読んだページで、内容が取れた回だけ付ける（空なら送信時に自動で外れる）。全体営業情報の整形は実装ガイドに従う。
-- お知らせ・ニュース一覧はクローラーでは扱わない。リンク集（`SkiResortLinks` の `newsUrls`）に登録し、詳細画面の「お知らせ」行に出る。「最新情報はこちら」のような案内文やリンクを `comment` や `note` に作らない。
+- `comment` は、公式が営業について、その場に文章で書いているもの。営業・ゲレンデ情報にある当日のコメント欄、トップページや営業情報ページにある営業の告知の文（オープン予定・延期・休止・終了など）、個別状態が非掲載のカテゴリについて公式が表示する全体営業情報。`commentUrl` はその内容を読んだページで、内容が取れた回だけ付ける（空なら送信時に自動で外れる）。全体営業情報の整形は実装ガイドに従う。
+- お知らせは、項目が並ぶ場所（一覧のページ・告知の枠）を `shared/notices.ts` の `readNews` で読み、結果の `news`（題名・URL・日付）と `newsUrl`（読んだ場所）に入れる。記事の個別ページは開かない。告知の文は `readNotice` で読み、当日のコメントと `joinComments` で1つにする。コードの形は [crawler-edits.md](../update-ski-crawler-comment-news/references/crawler-edits.md)。
+- お知らせ・コメントが読めなくても、コース・リフト・天気の保存を止めない（共通部品は警告だけを出す）。お知らせ一覧の先頭の記事を当日のコメントの代わりにしない。「最新情報はこちら」のような案内文やリンクを `comment` や `note` に作らない。
 - 各 `update` は、そのカテゴリについて公式が掲載する更新日時だけを使う。クロール時刻や別カテゴリの日時で補完しない。
 - `note`、名前の正規化、source URL、欠損値、保存処理は実装ガイドの出力規則に従う。
 - 保存は必ず `await Utils.saveLatestResult(...)` とする。個別クローラーから `fs.writeFile` で最新JSONを直接書かない。
@@ -148,7 +154,8 @@ node .shared/skills/build-ski-resort-latest-crawler/scripts/capture-rendered-pag
 1. 現行URLの検証は `mise run crawl:latest -- --remote-api --resort <resort-id>` で実行し、設定済みAPIへ保存する。共有モジュールを使う場合は、それを使う全スキー場IDごとに実行する。スキー場ID、名前、状態、件数、URL、`note`、`update`、警告をDOMと照合し、APIのrun・カテゴリ保存結果とadminが参照する現在値への反映まで確認する。検証目的という理由だけでAPI設定を空にしたり、ローカルJSON保存だけで完了したりしない。API設定不足・通信失敗は未完了として報告する。
 2. オフシーズンまたは状態の意味が現行DOMだけで確定しない場合は、`CRAWL_LATEST_ARCHIVE_TIMESTAMP=YYYYMMDD` を使うなどして、同じクローラー経路を冬季アーカイブでも検証する。
 3. 正常・無警告で診断DOMが増えないことと、未知状態・必須DOM消失・件数異常の各テストで警告、DOM、診断メタデータが同じ実行IDで残ることを確認する。
-4. 対象ファイルをBiomeで検査し、`mise run typecheck` を実行する。
+4. コメントとお知らせを検査する。`node --import tsx .claude/skills/update-ski-crawler-comment-news/scripts/comment-news.mjs check --ids <resort-id> --crawl` を実行し、調査ファイルの形・各場所の試し読み・クローラーとの一致・実行結果（コメントとお知らせの件数）の `!` を0件にする。既存クローラーの修正で、コメント・お知らせをまだ調べていない（調査ファイルが無い）スキー場は、ここで調べて足す。
+5. 対象ファイルをBiomeで検査し、`mise run typecheck` を実行する。
 
 冬季アーカイブの再生は `--remote-api` でAPIへ保存する。`CRAWL_LATEST_ARCHIVE_TIMESTAMP` があるrunは `sourceMode: WAYBACK_VALIDATION` として記録され、`eligibleForCurrent` が `LIVE` を要求するので現在値には入らない。冬に何が掲載されるかは再取得しづらい情報なので、ローカルファイルに留めずサーバーに残す。
 
@@ -165,14 +172,14 @@ node .shared/skills/build-ski-resort-latest-crawler/scripts/capture-rendered-pag
 ```
 weatherUrl:
 - https://...
-commentUrl:
-- https://...
 courseUrl:
 - https://...
 liftUrl:
 - https://...
-newsUrl:
-- https://...（newsUrls へ登録済み / 既存）
+コメントの場所:
+- https://...（daily / notice / overall と、囲む要素）
+お知らせの場所:
+- https://...（list / block / external と、項目の要素・filter。読めた項目の件数）
 ```
 
 続けて、状態凡例のURLと文言、更新日時の表記例、観測地点名の実際の表記、掲載なしカテゴリの根拠、冬のみ掲載のカテゴリとアーカイブ日時、確認できなかった点を箇条書きにする。クローラーを作らなかった場合はここで終える。
@@ -183,6 +190,7 @@ newsUrl:
 - コース／リフトの各状態について、根拠と実際に変換経路へ通した結果
 - 正常取得した空欄を `status: "×"` にした対象・件数とDOM取得成功の判定。空の営業項目一覧から固定在庫を補った場合は、その名称・件数の根拠
 - 天気、気温、積雪、降雪、雪質、風速、コメント、各 `update` の取得可否と根拠
+- コメントとお知らせ: 見たページ、場所ごとの根拠、`check --crawl` の結果（取れたコメントの冒頭、お知らせの件数と先頭の題名）、無い・画像だけと判断した根拠
 - 取得元（読んだ公式ページと、そこから読んだ埋め込み・部品）と出典URL・ラベルの対応、`commentUrl` を付けた根拠
 - capability台帳の作成・更新結果（コース／リフトの件数・名称・出現した状態記号、コンディション各項目の可否、出典アーカイブ日時）
 - 画像天気を使う場合は、調査した識別子と未知値警告のテスト結果

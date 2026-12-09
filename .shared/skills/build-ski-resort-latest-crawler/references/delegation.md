@@ -6,7 +6,7 @@
 
 | 作業 | 担当と設定 | 渡す入力・返す成果 |
 | --- | --- | --- |
-| 公式サイト内の候補URL探し・冬季アーカイブ確認（Stage 0） | Luna / medium | スキー場ID・名前・公式サイトURL、url-discovery.md → カテゴリ別の候補URL・確認内容・アーカイブ日時・掲載なしの根拠。newsUrls登録とno_crawlerの判断は親 |
+| 公式サイト内の候補URL探し・冬季アーカイブ確認（Stage 0） | Luna / medium | スキー場ID・名前・公式サイトURL、url-discovery.md → カテゴリ別の候補URL・確認内容・アーカイブ日時・掲載なしの根拠。コメントとお知らせの場所は place-rules.md の条件で候補を出す。newsUrls登録と notices_only / no_crawler の判断は親 |
 | 保存済みの現行DOMの棚卸し | Luna / medium | 指定HTML → カテゴリの掲載有無、セレクター、生値、件数、根拠位置 |
 | 保存済みの冬季DOMとの差分 | Luna / medium | 現行・冬季HTMLと台帳 → 名称・件数・状態記号・季節限定欄の差分 |
 | 検証結果の照合 | Luna / medium | DOM、結果JSON、ログ → 不一致、警告、欠けた検証。成功を推測しない |

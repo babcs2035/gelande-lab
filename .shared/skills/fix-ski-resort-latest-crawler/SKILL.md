@@ -1,6 +1,6 @@
 ---
 name: fix-ski-resort-latest-crawler
-description: 既存のスキー場営業情報クローラーで、遷移・selector・抽出・バッチ実行時間・remote保存の失敗を調査して修正する。保存は成功していても、公式に載っているのにコース・リフト・天気の項目や欄が欠けている、状態が不明（null）のまま、出典URLが空、地図の名前と合わない、というデータの欠けも同じく直す（例: ヒラフのリフト状態が画像で出ていて読めていない）。対象を絞った修正に使い、新規作成や広範な公式情報調査ではbuild-ski-resort-latest-crawlerを使う。
+description: 既存のスキー場営業情報クローラーで、遷移・selector・抽出・バッチ実行時間・remote保存の失敗を調査して修正する。保存は成功していても、公式に載っているのにコース・リフト・天気の項目や欄が欠けている、状態が不明（null）のまま、出典URLが空、地図の名前と合わない、というデータの欠けも同じく直す（例: ヒラフのリフト状態が画像で出ていて読めていない）。直すときは、そのスキー場のコメントとお知らせの項目が取れているかも必ず点検する。対象を絞った修正に使い、新規作成や広範な公式情報調査ではbuild-ski-resort-latest-crawlerを使う。
 ---
 
 # Ski Resort Latest Crawler の修正
@@ -42,11 +42,16 @@ description: 既存のスキー場営業情報クローラーで、遷移・sele
    全体の営業可否を個別コース・リフトへ展開していないか、`全体` 等の架空項目を作っていないかも確認する。個別状態が非掲載ならカテゴリと専用出典URLを空にし、公式の総括表示は出典付きコメントへ移す。詳細は[実装ガイドの「全体営業表示だけのページ」](../build-ski-resort-latest-crawler/references/implementation-guidelines.md#全体営業表示だけのページ)を参照する。同様の実装の一覧調査では、resortsとsharedの両方を検索し、全体可否からの推測、架空項目、公式が対象を明示する状態表を区別する。調査だけを依頼されたスキー場は変更しない。
 5. 根拠に沿って最小限のコード変更を行う。対象要素が存在するが遅れて読み込まれる実測がある場合だけtimeoutを延長する。DOMに存在しないselectorの待ち時間は延ばさない。季節限定情報が未確認なら冬季再調査TODOを残すか更新する。
    コース紹介カードの状態欄が消えた場合は、公式のコース図・SVGの `data-name` と状態class・凡例も照合する。ほうだいぎでは紹介カードの `.label` が無くても、図の各線に `is-active` / `is-ready` / `is-close` がある。取得しやすい紹介文 `.desc` を当日の備考へ入れない。分割線は同名コースごとに照合し、開閉混在・未知状態・図や名称の欠落を実際の抽出経路で回帰テストする。ニュース先頭記事を当日コメントへ代用しない。
-6. [build-ski-resort-latest-crawler](../build-ski-resort-latest-crawler/SKILL.md) の適用可能な検証要件に従い、ソース/DOM/状態、失敗経路、永続化を独立して検証する。まず現行公式DOMと抽出を確認し、次に想定失敗の診断を確認し、その後remote run・保存カテゴリ・admin/current値を確認する。ローカル結果やHTTP応答だけで永続化確認を代替しない。アーカイブや異常注入結果を現行値として扱わせない。各段階の結果と未確認事項を分けて報告する。
+6. コメントとお知らせを点検する。直す対象が別の箇所でも、そのスキー場の調査ファイル（`src/private/data/comment-news/<resort-id>.json`）と、クローラーの `comment` / `news` を必ず見る。
+   - 調査ファイルが無い、またはクローラーがお知らせの項目（`news`）を返していない: [update-ski-crawler-comment-news](../update-ski-crawler-comment-news/SKILL.md) の条件（`references/place-rules.md`）で調べ、コメントとお知らせを読むように足す。
+   - 調査ファイルがある: `node --import tsx .claude/skills/update-ski-crawler-comment-news/scripts/comment-news.mjs check --ids <resort-id> --crawl` を実行し、`!` を0件にする。警告 `News source returned no items` / `Notice element was not found` は、読む場所の作りが変わった合図なので場所を調べ直す。
+   - コメント・お知らせの読み取りは、コース・リフト・天気の保存を止めない作りのままにする（`shared/notices.ts` の共通部品を使い、保存の条件に入れない）。
+7. [build-ski-resort-latest-crawler](../build-ski-resort-latest-crawler/SKILL.md) の適用可能な検証要件に従い、ソース/DOM/状態、失敗経路、永続化を独立して検証する。まず現行公式DOMと抽出を確認し、次に想定失敗の診断を確認し、その後remote run・保存カテゴリ・admin/current値を確認する。ローカル結果やHTTP応答だけで永続化確認を代替しない。アーカイブや異常注入結果を現行値として扱わせない。各段階の結果と未確認事項を分けて報告する。
    欠けを直した場合は、直す前と後の件数（`status: null` の行数、空だったカテゴリ・欄）を並べて報告し、次の定時実行の後に `crawler-health.mjs check --ids <resort-id>` で同じ警告のコードが消えたことを確かめる。消えるのを待っている間は「本番で直った」と書かない。
 
 ## 適用範囲と運用上の制約
 
+- コメントとお知らせだけを直す依頼（取り損ね、項目が取れない、場所の変更）は [update-ski-crawler-comment-news](../update-ski-crawler-comment-news/SKILL.md) を使う。そのSkillはコース・リフト・天気に触らない。
 - DOM抽出、状態、出典URL、冬季アーカイブ検証、クローラー固有の検証要件は[build-ski-resort-latest-crawler](../build-ski-resort-latest-crawler/SKILL.md)を正とする。実装マニュアルを重複させず、関連箇所を読む。
 - 調査メモ・診断取得物・補助資料は`src/private/data/resorts-temporary/tmp/<resort-id>-audit/`、DOMは既存の`crawl_latest_dom/<resort-id>/`、実行ログは`logs/`に置く。再利用スクリプトは`src/private/scripts/`で管理する。
 - 範囲の狭い検索・抽出・定型JSON/コード編集は、`gpt-6-luna` lowのサブエージェントを優先し、複数資料の照合はmediumを使う。通常1体、独立作業がある場合のみ最大2体とし、子から再委譲しない。原因判断、差分保護、独立検証は親が担う。使えない場合や難しい場合は直接続行する。

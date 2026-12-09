@@ -1,4 +1,4 @@
 interface:
   display_name: "Ski Resort Latest Crawler"
   short_description: "公式URLの調査から最新営業情報クローラーの実装・検証まで"
-  default_prompt: "Use $build-ski-resort-latest-crawler to research the official latest-status URLs (weather, comment, course, lift, news list) for a ski resort, then implement and verify its crawler, including winter-season archive validation."
+  default_prompt: "Use $build-ski-resort-latest-crawler to research the official latest-status URLs (weather, course, lift, plus the comment and news places) for a ski resort, then implement and verify its crawler, including winter-season archive validation."

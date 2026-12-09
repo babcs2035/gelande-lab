@@ -295,11 +295,19 @@ const inspectOperations = (
   };
 };
 
-/** NEWS only records reference links; sourceUrls is the entire payload. */
+/**
+ * NEWS は一覧のURL（sourceUrls）が本体。項目を読むクローラーは data に項目も入れる。
+ * 件数は、項目があれば項目の数、無ければ一覧のURLの数。
+ */
+const newsItemCount = (category: CrawlLatestCategory): number =>
+  Array.isArray(category.data)
+    ? category.data.length
+    : category.sourceUrls.length;
+
 const inspectNews = (category: CrawlLatestCategory): ContentInspection => ({
   state: category.sourceUrls.length > 0 ? "SUCCESS" : "EMPTY",
-  itemCount: category.sourceUrls.length,
-  usableItemCount: category.sourceUrls.length,
+  itemCount: newsItemCount(category),
+  usableItemCount: newsItemCount(category),
   names: [],
   issues: [],
 });
@@ -318,8 +326,8 @@ const metricsWithoutPromotionValidation = (
 ): CategoryMetrics => {
   if (category.kind === "NEWS") {
     return {
-      itemCount: category.sourceUrls.length,
-      usableItemCount: category.sourceUrls.length,
+      itemCount: newsItemCount(category),
+      usableItemCount: newsItemCount(category),
       names: [],
     };
   }

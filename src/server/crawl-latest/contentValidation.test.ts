@@ -285,6 +285,25 @@ test("shows unreadable statuses as unknown without blocking the category", () =>
   assert.equal(category(validation, "COURSES").eligibleForCurrent, true);
 });
 
+test("a NEWS category with items counts the items, not the source URLs", () => {
+  const input = validInput();
+  const news = input.categories.find(candidate => candidate.kind === "NEWS");
+  assert.ok(news);
+  news.sourceUrls = ["https://example.com/news"];
+  news.data = [
+    { title: "オープン決定", url: "https://example.com/news/1", date: null },
+    { title: "営業時間", url: "https://example.com/news/2", date: null },
+    { title: "駐車場", url: "https://example.com/news/3", date: null },
+  ];
+
+  const result = category(buildCrawlLatestPersistenceValidation(input), "NEWS");
+
+  assert.equal(result.state, "SUCCESS");
+  assert.equal(result.eligibleForCurrent, true);
+  assert.equal(result.itemCount, 3);
+  assert.equal(result.usableItemCount, 3);
+});
+
 test("a successful NEWS category is driven entirely by sourceUrls, with no data", () => {
   const input = validInput();
   const news = input.categories.find(candidate => candidate.kind === "NEWS");

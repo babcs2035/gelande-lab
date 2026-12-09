@@ -49,6 +49,8 @@ const httpUrlSchema = z
   .url()
   .max(2_048)
   .refine(value => {
+    // 形式が壊れた値でも refine まで来るので、例外にせず不合格で返す
+    if (!URL.canParse(value)) return false;
     const url = new URL(value);
     return (
       (url.protocol === "http:" || url.protocol === "https:") &&
@@ -143,6 +145,23 @@ const weatherDataSchema = z
       });
     }
   });
+/**
+ * お知らせ一覧・トップの告知の枠から読んだ項目。項目を読まないクローラーは data を送らない。
+ * 題名とURLの組が前回と変わったかどうかは、保存時の contentHash で分かる。
+ */
+const newsDataSchema = z
+  .array(
+    z.strictObject({
+      title: z.string().trim().min(1).max(300),
+      url: httpUrlSchema,
+      date: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/u)
+        .nullable(),
+    }),
+  )
+  .max(50);
+
 const commentDataSchema = z.strictObject({
   value: nullableTextSchema(100_000).refine(
     value => value === null || value.trim() !== "",
@@ -230,7 +249,7 @@ const isEmptyCategoryData = (
   data: unknown,
 ) => {
   if (data === undefined || data === null) return true;
-  // NEWS only records reference links; sourceUrls carries them, data stays null.
+  // NEWS is carried by sourceUrls; the item list in data is optional.
   if (kind === "NEWS") return false;
   if (kind === "COMMENT") {
     const parsed = commentDataSchema.safeParse(data);
@@ -345,11 +364,11 @@ export const crawlLatestRunInputSchema = z
 
       if (category.kind === "NEWS") {
         if (category.data !== undefined && category.data !== null) {
-          context.addIssue({
-            code: "custom",
-            message: "news category must not carry data",
-            path: ["categories", index, "data"],
-          });
+          addNestedIssues(newsDataSchema.safeParse(category.data), context, [
+            "categories",
+            index,
+            "data",
+          ]);
         }
         if (category.state === "SUCCESS" && category.sourceUrls.length === 0) {
           context.addIssue({

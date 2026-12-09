@@ -190,22 +190,54 @@ test("rejects an empty SUCCESS operation category", () => {
   assert.equal(crawlLatestRunInputSchema.safeParse(payload).success, false);
 });
 
-test("rejects a NEWS category that carries data", () => {
+test("accepts a NEWS category that carries news items", () => {
   const payload = validPayload();
   payload.categories[1] = {
     kind: "NEWS",
     state: "SUCCESS",
-    data: { value: "something" },
+    data: [
+      {
+        title: "12月12日（土）オープン決定",
+        url: "https://example.com/news/open",
+        date: "2026-12-08",
+      },
+      { title: "営業時間のご案内", url: "https://example.com/", date: null },
+    ],
     sourceUrls: ["https://example.com/news"],
   };
 
-  const result = crawlLatestRunInputSchema.safeParse(payload);
-  assert.equal(result.success, false);
-  if (result.success) return;
-  assert.match(
-    result.error.issues.map(issue => issue.message).join("\n"),
-    /news category must not carry data/u,
-  );
+  assert.equal(crawlLatestRunInputSchema.safeParse(payload).success, true);
+});
+
+test("rejects a NEWS category whose data is not a list of news items", () => {
+  for (const data of [
+    { value: "something" },
+    [{ title: "", url: "https://example.com/news/open", date: null }],
+    [{ title: "お知らせ", url: "/news/open", date: null }],
+    [{ title: "お知らせ", url: "https://example.com/a", date: "12/8" }],
+    [
+      {
+        title: "お知らせ",
+        url: "https://example.com/a",
+        date: null,
+        body: "x",
+      },
+    ],
+  ]) {
+    const payload = validPayload();
+    payload.categories[1] = {
+      kind: "NEWS",
+      state: "SUCCESS",
+      data,
+      sourceUrls: ["https://example.com/news"],
+    };
+
+    assert.equal(
+      crawlLatestRunInputSchema.safeParse(payload).success,
+      false,
+      JSON.stringify(data),
+    );
+  }
 });
 
 test("accepts a successful NEWS category backed only by sourceUrls", () => {
