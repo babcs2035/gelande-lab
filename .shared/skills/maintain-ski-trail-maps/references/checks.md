@@ -7,7 +7,7 @@
 
 | 対象 | 取得のしかた | 記録するもの |
 | --- | --- | --- |
-| 登録中のマップ（`mapUrls`） | 本番の詳細画面と同じく `Referer: https://ktak.dev/rusutsu/` を付けて取得。失敗したらRefererなしで再取得 | HTTP状態、転送先、Content-Type、中身の種類（先頭バイト）、大きさ、SHA-256、ETag、Last-Modified、寸法（画像は sharp、PDFは pdfinfo） |
+| 登録中のマップ（`mapUrls`） | 本番の詳細画面と同じく `Referer: https://gelande-lab.com/` を付けて取得。失敗したらRefererなしで再取得 | HTTP状態、転送先、Content-Type、中身の種類（先頭バイト）、大きさ、SHA-256、ETag、Last-Modified、寸法（画像は sharp、PDFは pdfinfo） |
 | 掲載元（`mapPageUrls`） | Playwright で開く（画像は読まない） | HTTP状態、転送先、`img`・`srcset`・`picture`・`a`・背景画像のURLとラベル、HTML全文（照合用・保存しない） |
 | 掲載元のマップ候補 | ファイル名・alt・リンク文字・近くの見出しの語（ゲレンデ・コース・マップ・map・slope…）で点数付け。ロゴ・料金・アクセスなどは減点 | 点数、URLから推定した年度。古さ・崩れの疑いがある施設は上位3件の寸法も測る |
 

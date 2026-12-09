@@ -25,7 +25,7 @@ export const PATHS = {
   records: "src/private/data/resort-map-audit",
 };
 export const LINKS_KEY = "SkiResortLinks.json";
-export const SITE_BASE = "https://ktak.dev/rusutsu";
+export const SITE_BASE = "https://gelande-lab.com";
 /**
  * 詳細画面でマップが入る枠（2026-11-11 に本番で実測）。
  * PC: 1440x900 のサイドパネル、SP: 375x812 の「ゲレンデマップ」タブ。
