@@ -21,7 +21,9 @@ const prisma = new PrismaClient({ adapter });
 async function main() {
   console.log("🌱 Seed script executed.");
   console.log("📝 This seed only ensures the schema is in place.");
-  console.log("📦 Canonical documents are imported by the separate import task.");
+  console.log(
+    "📦 Canonical documents are imported by the separate import task.",
+  );
 
   // DB 接続確認のみ
   const count = await prisma.skiResort.count();
