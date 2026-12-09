@@ -7,7 +7,7 @@ import {
   useOpenCommunityMapPosts,
 } from "@/features/community/mapPostStore";
 import { PanelCloseButton } from "@/shared/components/PanelCloseButton";
-import { cameraGlyph, glyphRotation } from "./cameraHeading";
+import { drawCameraGlyph } from "./cameraHeading";
 import { markLiveCameraFailed } from "./failedCameras";
 import { LiveCameraLinkChip } from "./LiveCameraLinkChip";
 import { LiveCameraPlayer } from "./LiveCameraPlayer";
@@ -17,14 +17,22 @@ import { useResortLiveCameras } from "./useResortLiveCameras";
 const MIN_ZOOM = 10;
 // 投稿の印（5）より下、コースの名前より上
 const MARKER_Z_INDEX = "4";
+const GLYPH_SIZE = 18;
 
+const MARKER_CLASSES =
+  "flex size-8 cursor-pointer items-center justify-center rounded-full border-2 shadow-md".split(
+    " ",
+  );
+const OPENED_CLASSES = "border-white bg-sky-600 text-white".split(" ");
+const CLOSED_CLASSES = "border-sky-600 bg-white text-sky-700".split(" ");
+
+/**
+ * 開閉の色だけを付け替える。className を丸ごと書き換えると、MapLibre が付けた
+ * maplibregl-marker（position: absolute）まで消え、印が地図からずれる
+ */
 const setMarkerOpen = (element: HTMLElement, opened: boolean) => {
-  element.className = [
-    "flex size-8 cursor-pointer items-center justify-center rounded-full border-2 shadow-md",
-    opened
-      ? "border-white bg-sky-600 text-white"
-      : "border-sky-600 bg-white text-sky-700",
-  ].join(" ");
+  element.classList.remove(...(opened ? CLOSED_CLASSES : OPENED_CLASSES));
+  element.classList.add(...(opened ? OPENED_CLASSES : CLOSED_CLASSES));
 };
 
 /**
@@ -43,6 +51,9 @@ export function LiveCameraMapOverlay({
   const [openId, setOpenId] = useState<string | null>(null);
   const [small, setSmall] = useState(false);
   const elementsRef = useRef(new Map<string, HTMLElement>());
+  // 印を作り直したときも、開いているカメラの色を保つ
+  const openIdRef = useRef(openId);
+  openIdRef.current = openId;
   const { open: communityOpen } = useOpenCommunityMapPosts(resortId);
 
   useEffect(() => {
@@ -58,9 +69,11 @@ export function LiveCameraMapOverlay({
       button.setAttribute("aria-label", `ライブカメラ ${camera.name}`);
       button.title = camera.name;
       button.style.zIndex = MARKER_Z_INDEX;
-      // 向きの分かるカメラは、絵のレンズを向きの方へ回す
-      button.innerHTML = cameraGlyph(18);
-      setMarkerOpen(button, false);
+      // 向きの分かるカメラはビデオカメラの絵のレンズを向きの方へ回し、
+      // 向きの無いカメラは正面のカメラの絵にする
+      drawCameraGlyph(button, GLYPH_SIZE, camera.heading, map.getBearing());
+      button.classList.add(...MARKER_CLASSES);
+      setMarkerOpen(button, camera.id === openIdRef.current);
       button.addEventListener("click", event => {
         event.stopPropagation();
         // 同じ場所に出す投稿のプレビューは閉じる
@@ -74,9 +87,14 @@ export function LiveCameraMapOverlay({
     });
     const rotateGlyphs = () => {
       for (const camera of placed) {
-        const glyph = elements.get(camera.id)?.querySelector("svg");
-        if (glyph)
-          glyph.style.transform = `rotate(${glyphRotation(camera.heading, map.getBearing())}deg)`;
+        const element = elements.get(camera.id);
+        if (element)
+          drawCameraGlyph(
+            element,
+            GLYPH_SIZE,
+            camera.heading,
+            map.getBearing(),
+          );
       }
     };
     const updateVisibility = () => {

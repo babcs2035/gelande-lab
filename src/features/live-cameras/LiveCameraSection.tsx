@@ -10,7 +10,7 @@ import type { ResortLiveCameraView } from "./model";
 import { useResortLiveCameras } from "./useResortLiveCameras";
 
 /**
- * 一覧の1枚。静止画はその時点の画像、YouTube は再生の印だけ（開くまでプレーヤーを読まない）。
+ * 一覧の1枚。静止画はその時点の画像、YouTube・配信プレーヤーは再生の印だけ（開くまでプレーヤーを読まない）。
  * 画像を取れなかったカメラは、一覧から外れてリンクの行へ移る。
  */
 function CameraCard({

@@ -246,7 +246,9 @@ async function checkImage(camera, problems, notes) {
     const type = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
     const bytes = (await res.arrayBuffer()).byteLength;
     if (res.status !== 200) blockers.push(`HTTP ${res.status}`);
-    else if (!IMAGE_TYPE.test(type)) blockers.push(`画像ではありません（${type || "種類なし"}）`);
+    // 標準外の image/jpg は、ブラウザーが直接読む https なら表示できる（http の中継は通さない）
+    else if (!IMAGE_TYPE.test(type) && !(type === "image/jpg" && url.protocol === "https:"))
+      blockers.push(`画像ではありません（${type || "種類なし"}）`);
     else if (bytes > MAX_IMAGE_BYTES) blockers.push(`大きすぎます（${Math.round(bytes / 1024 / 1024)}MB）`);
     else {
       const modified = res.headers.get("last-modified");

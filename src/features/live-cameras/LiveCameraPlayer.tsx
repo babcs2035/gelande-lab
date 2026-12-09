@@ -203,7 +203,34 @@ function LiveCameraYoutube({
   );
 }
 
-/** 開いたカメラの映像（YouTube のプレーヤーか、取り直し続ける静止画） */
+/**
+ * 配信サービスのプレーヤー（SKIDAY・Panomax など）。URLのまま枠に入れる。
+ * 中が映っているかは外から分からないので、映らないときのリンクへの切り替えはしない。
+ * 枠の中からこの画面を別のページへ移させない。
+ */
+function LiveCameraFrame({
+  camera,
+  src,
+  className,
+}: {
+  camera: ResortLiveCameraView;
+  src: string;
+  className?: string;
+}) {
+  return (
+    <iframe
+      src={src}
+      title={`${camera.name}のライブカメラ`}
+      referrerPolicy="strict-origin-when-cross-origin"
+      sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation"
+      allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+      allowFullScreen
+      className={cn("aspect-video w-full border-0 bg-slate-900", className)}
+    />
+  );
+}
+
+/** 開いたカメラの映像（YouTube・配信サービスのプレーヤーか、取り直し続ける静止画） */
 export function LiveCameraPlayer({
   camera,
   className,
@@ -221,6 +248,14 @@ export function LiveCameraPlayer({
         src={camera.embed.src}
         className={className}
         onFailed={onFailed}
+      />
+    );
+  if (camera.embed?.type === "iframe")
+    return (
+      <LiveCameraFrame
+        camera={camera}
+        src={camera.embed.src}
+        className={className}
       />
     );
   return (

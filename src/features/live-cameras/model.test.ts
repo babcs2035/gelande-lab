@@ -64,7 +64,7 @@ test("YouTube の動画URLとチャンネルのライブを、埋め込みプレ
   assert.equal(liveCameraYoutubeEmbedUrl("https://example.com/a.jpg"), null);
 });
 
-test("埋め込むのは、禁止の明記がない YouTube と静止画だけ", () => {
+test("埋め込むのは、禁止の明記がない YouTube・静止画・配信プレーヤーだけ", () => {
   assert.equal(toLiveCameraView(camera)?.embed?.type, "youtube");
   assert.deepEqual(
     toLiveCameraView({
@@ -92,7 +92,24 @@ test("埋め込むのは、禁止の明記がない YouTube と静止画だけ",
     // リンクは、カメラの載っている公式ページへ
     assert.equal(view?.linkUrl, "https://example.com/live/");
   }
-  for (const kind of ["iframe", "video", "page"] as const)
+  // 配信プレーヤーはURLのまま枠に入れる。http の枠は https のページに入れられない
+  assert.deepEqual(
+    toLiveCameraView({
+      ...camera,
+      kind: "iframe",
+      url: "https://skiday.app/a/1/embed",
+    })?.embed,
+    { type: "iframe", src: "https://skiday.app/a/1/embed" },
+  );
+  assert.equal(
+    toLiveCameraView({
+      ...camera,
+      kind: "iframe",
+      url: "http://example.com/player",
+    })?.embed,
+    null,
+  );
+  for (const kind of ["video", "page"] as const)
     assert.equal(
       toLiveCameraView({ ...camera, kind, url: "https://example.com/p" })
         ?.embed,

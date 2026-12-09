@@ -36,11 +36,11 @@ description: スキー場の公式サイトと公式YouTubeから、ゲレンデ
 | --- | --- | --- |
 | `youtube` | 配信の動画URL（`watch?v=` / `live/`）。配信のたびにIDが変わるチャンネルは `https://www.youtube.com/channel/UC…/live` | プレーヤーを埋め込む |
 | `image` | 一定間隔で上書きされる静止画ファイルのURL（毎回変わる時刻のパラメータは外す） | https なら配信元から直接表示する。http だけならこのアプリの中継を通して出す（どちらも1分ごとに取り直す） |
-| `iframe` | 配信サービスのプレーヤーのURL（skiday.app、ipcamlive など） | いまはリンクで開く |
+| `iframe` | 配信サービスのプレーヤーのURL（skiday.app、ipcamlive など） | https ならプレーヤーをそのまま埋め込む（http はリンク） |
 | `video` | HLS（`.m3u8`）・MP4 など映像ファイルのURL | いまはリンクで開く |
 | `page` | 映像のURLを取り出せないとき、カメラのページのURL | リンクで開く |
 
-`iframe` / `video` も、後でプレーヤーに対応したときに使えるよう、映像そのもののURLを書く。
+`iframe` は枠に入れるプレーヤーのURL（`<iframe src>`）を書く。`video` も、後でプレーヤーに対応したときに使えるよう、映像そのもののURLを書く。
 
 ## 埋め込みの可否（このSkillの要点）
 

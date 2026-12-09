@@ -13,7 +13,7 @@ export type ResortLiveCameraView = {
   resortId: string;
   name: string;
   /** 埋め込んで見せる中身。null はリンクで開くだけ */
-  embed: { type: "youtube" | "image"; src: string } | null;
+  embed: { type: "youtube" | "image" | "iframe"; src: string } | null;
   /** 配信元で開くURL（カメラの載っている公式ページ。無ければ映像のURL） */
   linkUrl: string;
   lat: number | null;
@@ -93,6 +93,10 @@ export function toLiveCameraView(
     if (camera.kind === "youtube") {
       const src = liveCameraYoutubeEmbedUrl(camera.url);
       if (src) embed = { type: "youtube", src };
+    } else if (camera.kind === "iframe") {
+      // 配信サービスのプレーヤーをそのまま埋め込む。https のページに http の枠は入れられない
+      if (protocolOf(camera.url) === "https:")
+        embed = { type: "iframe", src: camera.url };
     } else {
       const src = liveCameraImageSrc(camera);
       if (src) embed = { type: "image", src };

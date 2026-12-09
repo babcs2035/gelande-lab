@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { LoadingSpinner } from "@/shared/components/LoadingSpinner";
 import { getResortMapDataForCompare } from "@/shared/queries/resorts";
 import type { MapSkiResort } from "@/types/skiResorts";
-import { bearingBetween, cameraGlyph, glyphRotation } from "./cameraHeading";
+import { bearingBetween, drawCameraGlyph } from "./cameraHeading";
 
 const DynamicMap = dynamic(
   () =>
@@ -34,6 +34,7 @@ const roundCoordinate = (value: number) => Math.round(value * 1e6) / 1e6;
 /** 向きのつまみを置く、印の中心からの距離（px） */
 const HANDLE_DISTANCE = 44;
 const MARKER_RADIUS = 16;
+const GLYPH_SIZE = 17;
 
 /** 公開の地図と同じカメラの絵の印に、一覧の番号を添える */
 const markerElement = (camera: AdminMapCamera, active: boolean) => {
@@ -42,7 +43,7 @@ const markerElement = (camera: AdminMapCamera, active: boolean) => {
     "relative flex size-8 cursor-grab items-center justify-center rounded-full border-2 border-white text-white shadow-md active:cursor-grabbing",
     active ? "bg-amber-500" : "bg-sky-600",
   );
-  element.innerHTML = cameraGlyph(17);
+  drawCameraGlyph(element, GLYPH_SIZE, camera.heading, 0);
   const badge = document.createElement("span");
   badge.className =
     "absolute -top-1.5 -right-1.5 flex size-4 items-center justify-center rounded-full bg-slate-900 text-[10px] leading-none font-bold text-white ring-1 ring-white";
@@ -109,7 +110,6 @@ export function LiveCameraAdminMap({
       if (camera.lat === null || camera.lng === null) continue;
       const active = camera.key === activeKey || camera.key === placingKey;
       const element = markerElement(camera, active);
-      const glyph = element.querySelector("svg");
       let heading = camera.heading;
       element.addEventListener("click", event => {
         event.stopPropagation();
@@ -132,8 +132,7 @@ export function LiveCameraAdminMap({
       const handleElement = active ? document.createElement("div") : null;
       const drawGlyph = () => {
         const bearing = map.getBearing();
-        if (glyph)
-          glyph.style.transform = `rotate(${glyphRotation(heading, bearing)}deg)`;
+        drawCameraGlyph(element, GLYPH_SIZE, heading, bearing);
         if (line) {
           line.style.transform = `rotate(${(heading ?? 90) - bearing}deg)`;
           line.style.opacity = heading === null ? "0.5" : "1";
