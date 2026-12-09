@@ -13,7 +13,7 @@ export const LIVE_CAMERA_KINDS = [
   "youtube",
   // 一定間隔で更新される静止画。https なら配信元から直接表示する（http はリンク）
   "image",
-  // 配信サービスのプレーヤーページ（iframe 用のURL）。いまはリンクで開く
+  // 配信サービスのプレーヤーページ（iframe 用のURL）。https ならそのまま埋め込む
   "iframe",
   // HLS・MP4 など映像ファイルのURL。いまはリンクで開く
   "video",
@@ -39,6 +39,7 @@ export const LIVE_CAMERA_EDITOR_KINDS = ["skill", "admin"] as const;
 export const LIVE_CAMERA_EMBEDDABLE_KINDS: readonly LiveCameraKind[] = [
   "youtube",
   "image",
+  "iframe",
 ];
 
 export const LIVE_CAMERA_MAX_PER_RESORT = 60;

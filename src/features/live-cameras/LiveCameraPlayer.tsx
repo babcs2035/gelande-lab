@@ -217,6 +217,9 @@ function LiveCameraFrame({
   src: string;
   className?: string;
 }) {
+  // SKIDAY は 4:3 の画像の上に日時、下に再生バーが付く。16:9 では下が切れるので正方形の枠にする
+  // （幅が広いときは中の画像が 510px で止まるので、高さも止める）
+  const tall = new URL(src).hostname === "skiday.app";
   return (
     <iframe
       src={src}
@@ -225,7 +228,13 @@ function LiveCameraFrame({
       sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation"
       allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
       allowFullScreen
-      className={cn("aspect-video w-full border-0 bg-slate-900", className)}
+      className={cn(
+        "w-full border-0",
+        tall
+          ? "aspect-square max-h-[30rem] bg-white"
+          : "aspect-video bg-slate-900",
+        className,
+      )}
     />
   );
 }

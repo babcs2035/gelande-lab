@@ -19,7 +19,8 @@ const CSP = [
   "img-src 'self' data: blob: https:",
   "font-src 'self' https://fonts.gstatic.com",
   "connect-src 'self' https://tile.openstreetmap.org https://tile.googleapis.com https://cyberjapandata.gsi.go.jp https://cyberjapandata2.gsi.go.jp https://www.google-analytics.com https://*.google-analytics.com",
-  "frame-src 'self' blob: https://www.youtube-nocookie.com https://ja.snow-forecast.com",
+  // ライブカメラの配信プレーヤー（SKIDAY・Panomax など）はスキー場ごとに配信元が違う
+  "frame-src 'self' blob: https:",
   "worker-src 'self' blob:",
   "child-src 'self' blob:",
   "base-uri 'self'",
