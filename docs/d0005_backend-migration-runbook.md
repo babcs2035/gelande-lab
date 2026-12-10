@@ -42,6 +42,8 @@ Settings → Secrets and variables → Actions で設定する．
 `API_BASE_URL` を配備時の公開 URL として使い，`AUTH_URL` はそのオリジンに揃える．
 未設定・無効な URL・HTTP は拒否する．
 
+Google Search Console には公開サイトの `sitemap.xml`（現在の本番では `https://gelande-lab.com/sitemap.xml`）を登録する．サイトマップは公開中のスキー場の正規 URL をリクエスト時に取得し，`robots.txt` にサイトマップの URL を載せる．
+
 ### 任意のログイン設定 Secrets
 
 `AUTH_SECRET`，`GOOGLE_CLIENT_ID`，`GOOGLE_CLIENT_SECRET`，`ADMIN_EMAILS` は，空・未登録なら既存 app 値を維持する．
