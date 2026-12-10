@@ -57,8 +57,10 @@ import {
 } from "./mapOverlay";
 import {
   ALL_COMMUNITY_KINDS,
+  type CommunityMapFocus,
   highlightCommunityMapEntry,
   openCommunityMapPosts,
+  useCommunityMapFocus,
   useOpenCommunityMapPosts,
 } from "./mapPostStore";
 
@@ -497,11 +499,26 @@ function isOpenGroup(
   openKey: string | null,
   openEntryIds: Set<string>,
   highlightOpen: boolean,
+  focus: CommunityMapFocus | null,
 ) {
+  // 写真の帯で同じまとまりの別の1枚へ移ったら、囲む印もそちらへ移す
+  if (focus) return group.posts.some(post => post.entry.id === focus.entryId);
   return (
     group.key === openKey ||
     (highlightOpen && group.posts.some(post => openEntryIds.has(post.entry.id)))
   );
+}
+
+/** 開いている投稿のまとまりに入らない印は薄くする */
+function setMarkerDimmed(
+  button: HTMLElement,
+  group: MapEntryGroup,
+  focus: CommunityMapFocus | null,
+) {
+  button.style.opacity =
+    focus && !group.posts.some(post => focus.postIds.has(post.entry.postId))
+      ? "0.35"
+      : "";
 }
 
 const CATEGORY_LABELS: Record<MarkerCategory, string> = {
@@ -558,6 +575,8 @@ export function CommunityMapOverlay({
   highlightOpen?: boolean;
 }) {
   const { open, hosted } = useOpenCommunityMapPosts(resortId);
+  const focus = useCommunityMapFocus(resortId);
+  const focusRef = useRef(focus);
   const markersRef = useRef(
     new Map<string, { marker: Marker; group: MapEntryGroup }>(),
   );
@@ -653,8 +672,10 @@ export function CommunityMapOverlay({
             openKeyRef.current,
             openEntryIds.current,
             highlightOpen,
+            focusRef.current,
           ),
         );
+        setMarkerDimmed(element, group, focusRef.current);
         markers.set(group.key, {
           group,
           marker: new Marker({ element, anchor: "center", offset })
@@ -679,7 +700,8 @@ export function CommunityMapOverlay({
   useEffect(() => {
     openKeyRef.current = open?.key ?? null;
     openEntryIds.current = new Set(open?.posts.map(post => post.id));
-    for (const { marker, group } of markersRef.current.values())
+    focusRef.current = focus;
+    for (const { marker, group } of markersRef.current.values()) {
       setMarkerHighlight(
         marker.getElement(),
         isOpenGroup(
@@ -687,9 +709,12 @@ export function CommunityMapOverlay({
           openKeyRef.current,
           openEntryIds.current,
           highlightOpen,
+          focus,
         ),
       );
-  }, [open, highlightOpen]);
+      setMarkerDimmed(marker.getElement(), group, focus);
+    }
+  }, [open, highlightOpen, focus]);
   // スキー場詳細が出ていれば、そちらがコース詳細と同じ場所に出す
   if (!enabled || !open || hosted) return null;
   return (
@@ -703,6 +728,7 @@ export function CommunityMapOverlay({
       <CommunityMapPreview
         key={open.key}
         posts={open.posts}
+        dayPosts={open.day}
         onSelect={entry => highlightCommunityMapEntry(resortId, entry)}
         onClose={close}
         className="w-[min(320px,calc(100vw-1.5rem))] max-w-full rounded-lg border shadow-xl"

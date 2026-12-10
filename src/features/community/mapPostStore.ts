@@ -8,6 +8,7 @@ import {
   type CommunityMapSummary,
   ENTRY_KINDS,
   type PublicMapEntry,
+  type PublicPost,
 } from "./contract";
 import {
   type CommunityPeriod,
@@ -252,8 +253,64 @@ export type OpenCommunityPosts = {
   posts: PublicMapEntry[];
   /** 同じ場所に複数あるとき、一覧ではなくこの1件を開いた状態で出す */
   selectedId?: string;
+  /**
+   * 開く投稿と同じまとまり（同じ人・同じ滑走日・同じスキー場）の投稿。一覧のカードから
+   * 開いたときは手元にあるので渡す。無ければ、開いた側が取りに行く
+   */
+  day?: PublicPost[];
 };
 const openPosts = new Map<string, OpenCommunityPosts>();
+
+/** 投稿1件を地図の印に使う形にする。投稿1件は1項目なので、その項目の場所と写真を使う。 */
+export function postMapEntry(post: PublicPost): PublicMapEntry | null {
+  const entry = post.entries[0];
+  if (!entry) return null;
+  return {
+    id: entry.id,
+    postId: post.id,
+    kind: entry.kind,
+    observedOn: post.observedOn,
+    observedTime: post.observedTime,
+    authorName: post.author.publicName,
+    latitude: entry.latitude,
+    longitude: entry.longitude,
+    courseId: entry.courseId,
+    liftId: entry.liftId,
+    targetName: entry.targetName,
+    photo: entry.photos[0] ?? null,
+    photoCount: entry.photos.length,
+    status: entry.status,
+  };
+}
+
+/**
+ * 開いている投稿のまとまり。地図は、このまとまりに入らない投稿の印を薄くし、
+ * いま出している1件の印を囲む。
+ */
+export type CommunityMapFocus = {
+  postIds: ReadonlySet<string>;
+  /** まとまりの中で、いま出している投稿の項目 */
+  entryId: string;
+};
+const focuses = new Map<string, CommunityMapFocus>();
+
+export function setCommunityMapFocus(
+  resortId: string,
+  focus: CommunityMapFocus | null,
+) {
+  if (!focus && !focuses.has(resortId)) return;
+  if (focus) focuses.set(resortId, focus);
+  else focuses.delete(resortId);
+  for (const listener of listeners) listener();
+}
+
+export function useCommunityMapFocus(resortId: string | null | undefined) {
+  return useSyncExternalStore(
+    subscribe,
+    () => (resortId ? (focuses.get(resortId) ?? null) : null),
+    () => null,
+  );
+}
 const postHosts = new Map<string, number>();
 
 export function openCommunityMapPosts(
@@ -264,6 +321,7 @@ export function openCommunityMapPosts(
   if (open) openPosts.set(resortId, open);
   else {
     openPosts.delete(resortId);
+    focuses.delete(resortId);
     highlightCommunityPost(resortId, null);
   }
   for (const listener of listeners) listener();

@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { DetailButton } from "@/shared/components/DetailButton";
 import { LoadingSpinner } from "@/shared/components/LoadingSpinner";
 import { PanelCloseButton } from "@/shared/components/PanelCloseButton";
+import { getDayReports } from "@/shared/queries/community";
 import { BASE_PATH } from "@/shared/utils/basePath";
 import { EntryListMark } from "./CommunityKindIcon";
 import {
@@ -15,10 +16,18 @@ import {
   type PublicMapEntry,
   type PublicPost,
 } from "./contract";
+import { DayPhotoStrip } from "./DayPhotoStrip";
+import { dayGroupKey, groupPostsByDay } from "./dayGroups";
+import { postMapEntry, setCommunityMapFocus } from "./mapPostStore";
 import { PostBody, PostTargetTitle, postTargetTitle } from "./PostView";
 import { useProfileModal } from "./profileModalContext";
+import { reportTimeText } from "./reportTime";
 
 type PreviewDetail = { post: PublicPost };
+/** 開いた投稿と同じまとまり（同じ人・同じ滑走日・同じスキー場）の投稿 */
+type DayPosts = { key: string; posts: PublicPost[] };
+const pickDay = (posts: readonly PublicPost[], key: string) =>
+  groupPostsByDay(posts).find(group => group.key === key)?.posts ?? [];
 
 export function CommunityMapPreview({
   posts,
@@ -26,10 +35,13 @@ export function CommunityMapPreview({
   onClose,
   targetDetail,
   initialSelectedId,
+  dayPosts,
   className,
   style,
 }: {
   posts: PublicMapEntry[];
+  /** 開く投稿と同じまとまりの投稿が手元にあるとき。無ければ取りに行く */
+  dayPosts?: PublicPost[];
   /** 同じ場所に複数あるとき、一覧ではなくこの1件を開いた状態で出す */
   initialSelectedId?: string;
   onSelect: (entry: PublicMapEntry) => void;
@@ -51,6 +63,12 @@ export function CommunityMapPreview({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
+  const [day, setDay] = useState<DayPosts | null>(null);
+  // 写真の帯で選んだ、同じまとまりの別の投稿
+  const [siblingId, setSiblingId] = useState<string | null>(null);
+  const [reactions, setReactions] = useState<
+    Record<string, PublicPost["reactions"]>
+  >({});
   const effectiveSelected = selected ?? (posts.length === 1 ? posts[0] : null);
   const selectedEntryId = effectiveSelected?.id;
   const fetchKey = effectiveSelected
@@ -67,6 +85,7 @@ export function CommunityMapPreview({
     }
     let active = true;
     setDetail(null);
+    setSiblingId(null);
     setError(null);
     setLoading(true);
     void fetch(
@@ -102,6 +121,56 @@ export function CommunityMapPreview({
     };
   }, [fetchKey, selectedEntryId]);
 
+  // 開いた投稿と同じ人・同じ滑走日・同じスキー場の投稿を、写真の帯に並べる
+  const loadedPost = detail?.post;
+  const dayKey = loadedPost ? dayGroupKey(loadedPost) : null;
+  const dayReady = day !== null && day.key === dayKey;
+  const loadedPostId = loadedPost?.id;
+  const loadedAuthorId = loadedPost?.author.id;
+  const loadedObservedOn = loadedPost?.observedOn;
+  useEffect(() => {
+    if (!dayKey || !loadedPostId || !loadedAuthorId || !loadedObservedOn)
+      return;
+    if (dayReady) return;
+    const known = pickDay(dayPosts ?? [], dayKey);
+    if (known.some(post => post.id === loadedPostId)) {
+      setDay({ key: dayKey, posts: known });
+      return;
+    }
+    let active = true;
+    void getDayReports(loadedAuthorId, loadedObservedOn)
+      .then(result => {
+        if (active)
+          setDay({
+            key: dayKey,
+            posts: result.ok ? pickDay(result.data.posts, dayKey) : [],
+          });
+      })
+      .catch(() => {
+        // まとまりを取れなくても、開いた1件はそのまま読める
+        if (active) setDay({ key: dayKey, posts: [] });
+      });
+    return () => {
+      active = false;
+    };
+  }, [
+    dayKey,
+    dayReady,
+    dayPosts,
+    loadedPostId,
+    loadedAuthorId,
+    loadedObservedOn,
+  ]);
+  const siblings =
+    dayReady &&
+    day.posts.length > 1 &&
+    day.posts.some(post => post.id === loadedPostId)
+      ? day.posts
+      : null;
+  const sibling = siblingId
+    ? siblings?.find(post => post.id === siblingId)
+    : undefined;
+
   const choose = (entry: PublicMapEntry) => {
     setSelected(entry);
     onSelect(entry);
@@ -111,16 +180,46 @@ export function CommunityMapPreview({
     setDetail(null);
     setError(null);
   };
-  const activePost = detail?.post;
-  const matchingEntry = activePost?.entries.find(
+  const chooseSibling = (post: PublicPost) => {
+    const entry = postMapEntry(post);
+    if (!entry) return;
+    setSiblingId(post.id === loadedPostId ? null : post.id);
+    onSelect(entry);
+  };
+  const matchingEntry = loadedPost?.entries.find(
     entry => entry.id === effectiveSelected?.id,
   );
-  const title = effectiveSelected
-    ? postTargetTitle(effectiveSelected, matchingEntry?.itemType)
+  // 出している投稿。帯で別の1枚を選んだら、その投稿に替わる
+  const shownSource = sibling ?? loadedPost;
+  const activePost = shownSource && {
+    ...shownSource,
+    reactions: reactions[shownSource.id] ?? shownSource.reactions,
+  };
+  const shownEntries = sibling
+    ? sibling.entries
+    : matchingEntry
+      ? [matchingEntry]
+      : [];
+  const shownMapEntry = sibling ? postMapEntry(sibling) : effectiveSelected;
+  const title = shownMapEntry
+    ? postTargetTitle(shownMapEntry, shownEntries[0]?.itemType)
     : null;
-  const openTarget = effectiveSelected
-    ? (targetDetail?.(effectiveSelected) ?? null)
+  const openTarget = shownMapEntry
+    ? (targetDetail?.(shownMapEntry) ?? null)
     : null;
+  // 地図は、同じまとまり以外の印を薄くし、いま出している1件の印を囲む
+  const focusResortId = loadedPost?.resortId;
+  const focusEntryId = shownMapEntry?.id;
+  const focusPostIds = siblings?.map(post => post.id).join("\u0000");
+  useEffect(() => {
+    if (!focusResortId || !focusEntryId || !focusPostIds) return;
+    setCommunityMapFocus(focusResortId, {
+      postIds: new Set(focusPostIds.split("\u0000")),
+      entryId: focusEntryId,
+    });
+    return () => setCommunityMapFocus(focusResortId, null);
+  }, [focusResortId, focusEntryId, focusPostIds]);
+  const bodyReady = Boolean(activePost) && !loading && !error && dayReady;
   return (
     <section
       role="dialog"
@@ -200,8 +299,12 @@ export function CommunityMapPreview({
                     : ""}
                   {entry.photoCount > 1 && ` · 写真${entry.photoCount}枚`}
                 </span>
-                <span className="block text-xs text-slate-500 md:text-sm">
-                  {entry.observedOn}
+                <span className="block truncate text-xs text-slate-500 tabular-nums md:text-sm">
+                  {entry.observedTime
+                    ? reportTimeText(entry.observedOn, entry.observedTime, "")
+                        .observed
+                    : entry.observedOn}
+                  {entry.authorName && ` · ${entry.authorName}`}
                 </span>
               </span>
               <span className="shrink-0 text-slate-400" aria-hidden="true">
@@ -211,34 +314,48 @@ export function CommunityMapPreview({
           ))}
         </div>
       ) : (
-        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto p-3 md:p-4">
-          {effectiveSelected && loading && (
-            <LoadingSpinner
-              text="読み込み中…"
-              className="min-h-24 bg-white [&_svg]:size-8 [&_p]:text-xs"
+        <>
+          {bodyReady && activePost && siblings && (
+            <DayPhotoStrip
+              posts={siblings}
+              selectedId={activePost.id}
+              onSelect={chooseSibling}
             />
           )}
-          {effectiveSelected && error && !loading && (
-            <div className="flex min-h-24 flex-col items-center justify-center gap-2 text-center">
-              <p className="text-xs text-slate-600">{error}</p>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setRetryKey(value => value + 1)}
-              >
-                再試行
-              </Button>
-            </div>
-          )}
-          {effectiveSelected && activePost && !loading && !error && (
-            <PostBody
-              post={activePost}
-              entries={matchingEntry ? [matchingEntry] : []}
-              onAuthorClick={openProfile}
-            />
-          )}
-        </div>
+          <div className="min-h-0 min-w-0 flex-1 overflow-y-auto p-3 md:p-4">
+            {effectiveSelected &&
+              (loading || (loadedPost && !error && !dayReady)) && (
+                <LoadingSpinner
+                  text="読み込み中…"
+                  className="min-h-24 bg-white [&_svg]:size-8 [&_p]:text-xs"
+                />
+              )}
+            {effectiveSelected && error && !loading && (
+              <div className="flex min-h-24 flex-col items-center justify-center gap-2 text-center">
+                <p className="text-xs text-slate-600">{error}</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setRetryKey(value => value + 1)}
+                >
+                  再試行
+                </Button>
+              </div>
+            )}
+            {effectiveSelected && bodyReady && activePost && (
+              <PostBody
+                key={activePost.id}
+                post={activePost}
+                entries={shownEntries}
+                onAuthorClick={openProfile}
+                onReactionsChange={next =>
+                  setReactions(all => ({ ...all, [activePost.id]: next }))
+                }
+              />
+            )}
+          </div>
+        </>
       )}
     </section>
   );

@@ -21,6 +21,7 @@ test("late-loaded maps recover compose mode and restored location, and closing c
       active: true,
       mode: "POINT",
       point: [140, 43],
+      photos: [],
     });
     assert.equal(getCommunityMapState("other-map").active, false);
     setCommunityComposeActive("late-map", false);
@@ -28,6 +29,7 @@ test("late-loaded maps recover compose mode and restored location, and closing c
       active: false,
       mode: null,
       point: null,
+      photos: [],
     });
   } finally {
     if (previousWindow)

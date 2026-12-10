@@ -12,11 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type {
-  FeedInput,
-  PublicMapEntry,
-  PublicPost,
-} from "@/features/community/contract";
+import type { FeedInput, PublicPost } from "@/features/community/contract";
 import {
   correctionUrl,
   requestCorrection,
@@ -27,6 +23,8 @@ import {
   communityComposerUrl,
   requestCommunityComposer,
 } from "./composerEvents";
+import { DayPostCard } from "./DayPostCard";
+import { groupPostsByDay } from "./dayGroups";
 import { useFeedModal } from "./feedModalContext";
 import {
   type CommunityPeriod,
@@ -36,6 +34,7 @@ import {
 import {
   highlightCommunityMapEntry,
   openCommunityMapPosts,
+  postMapEntry,
 } from "./mapPostStore";
 import { PostBody, PostTargetTitle, postTargetTitle } from "./PostView";
 import { usePhotosModal } from "./photosModalContext";
@@ -97,26 +96,6 @@ function ToolbarSelect<T extends string>({
       </SelectContent>
     </Select>
   );
-}
-
-/** 地図の印に使う形。投稿1件は1項目なので、その項目の場所と写真を使う。 */
-function toMapEntry(post: PublicPost): PublicMapEntry | null {
-  const entry = post.entries[0];
-  if (!entry) return null;
-  return {
-    id: entry.id,
-    postId: post.id,
-    kind: entry.kind,
-    observedOn: post.observedOn,
-    latitude: entry.latitude,
-    longitude: entry.longitude,
-    courseId: entry.courseId,
-    liftId: entry.liftId,
-    targetName: entry.targetName,
-    photo: entry.photos[0] ?? null,
-    photoCount: entry.photos.length,
-    status: entry.status,
-  };
 }
 
 /**
@@ -209,9 +188,15 @@ export function CommunityFeed({
     from: from || undefined,
     to: to || undefined,
     sort,
+    // 同じ人・同じ滑走日・同じスキー場のまとまりを、ページの途中で割らずに受け取る
+    group: true,
   };
   const queryKey = JSON.stringify(query);
-  const serverQueryKey = JSON.stringify({ resortId, sort: "observed" });
+  const serverQueryKey = JSON.stringify({
+    resortId,
+    sort: "observed",
+    group: true,
+  });
   const changedConditions = useRef(false);
   const pageRequest = useRef({ pending: false });
   // 戻ってきた一覧と同じ条件のあいだは取り直さない。条件を変えたら取り直す
@@ -260,8 +245,8 @@ export function CommunityFeed({
   }, [initialFeed, queryKey, saved, serverQueryKey]);
   // 地図の印を押したときと同じ画面で投稿を開く。閉じたらこの一覧に戻れるよう、
   // いまの一覧を覚えておく
-  const openPost = (post: PublicPost) => {
-    const entry = toMapEntry(post);
+  const openPost = (post: PublicPost, day?: PublicPost[]) => {
+    const entry = postMapEntry(post);
     if (!entry) return;
     savedFeeds.set(savedKey, {
       savedAt: Date.now(),
@@ -276,6 +261,7 @@ export function CommunityFeed({
     openCommunityMapPosts(resortId, {
       key: `feed:${post.id}`,
       posts: [entry],
+      day,
     });
     highlightCommunityMapEntry(resortId, entry);
   };
@@ -437,15 +423,19 @@ export function CommunityFeed({
         <p className="text-sm text-gray-500">まだ投稿はありません。</p>
       ) : (
         <div className="space-y-2">
-          {posts.slice(0, compact ? 2 : undefined).map(post => (
-            <PostCard
-              key={post.id}
-              post={post}
-              showResort={Boolean(resortIds?.length)}
-              onAuthorClick={openProfile}
-              onSelect={openOnMap ? () => openPost(post) : undefined}
-            />
-          ))}
+          {groupPostsByDay(posts)
+            .slice(0, compact ? 2 : undefined)
+            .map(group => (
+              <PostGroupCard
+                key={group.key}
+                posts={group.posts}
+                showResort={Boolean(resortIds?.length)}
+                onAuthorClick={openProfile}
+                onSelect={
+                  openOnMap ? post => openPost(post, group.posts) : undefined
+                }
+              />
+            ))}
         </div>
       )}
       {!compact && nextCursor && (
@@ -459,6 +449,43 @@ export function CommunityFeed({
         </Button>
       )}
     </section>
+  );
+}
+
+/**
+ * まとまり1つ分のカード。1件だけなら投稿そのもの、2件以上なら写真を並べた
+ * まとめのカードを出す。
+ */
+export function PostGroupCard({
+  posts,
+  showResort = true,
+  onSelect,
+  onAuthorClick,
+}: {
+  /** 同じ人・同じ滑走日・同じスキー場の投稿 */
+  posts: PublicPost[];
+  showResort?: boolean;
+  onSelect?: (post: PublicPost) => void;
+  onAuthorClick?: (authorId: string) => void;
+}) {
+  const [only] = posts;
+  if (!only) return null;
+  if (posts.length > 1)
+    return (
+      <DayPostCard
+        posts={posts}
+        showResort={showResort}
+        onSelect={onSelect}
+        onAuthorClick={onAuthorClick}
+      />
+    );
+  return (
+    <PostCard
+      post={only}
+      showResort={showResort}
+      onSelect={onSelect && (() => onSelect(only))}
+      onAuthorClick={onAuthorClick}
+    />
   );
 }
 

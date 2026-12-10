@@ -48,6 +48,7 @@ export const feedInputSchema = z.strictObject({
   to: observedOnSchema.optional(),
   sort: z.enum(["created", "observed"]).optional(),
   authorId: idSchema.optional(),
+  group: z.boolean().optional(),
   cursor: idSchema.optional(),
 });
 const publishInputSchema = z.strictObject({
@@ -221,6 +222,9 @@ const mapEntrySchema: z.ZodType<PublicMapEntry, unknown> = z.strictObject({
   postId: z.string(),
   kind: z.enum(["COURSE", "LIFT", "MOGUL", "ITEM"]),
   observedOn: z.string(),
+  // 接続先が時刻と投稿者名を返す前の版でも地図を読めるよう、無ければ空にする。
+  observedTime: z.string().nullable().default(null),
+  authorName: z.string().nullable().default(null),
   latitude: z.number().nullable(),
   longitude: z.number().nullable(),
   courseId: z.string().nullable(),

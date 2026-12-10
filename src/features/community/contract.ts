@@ -84,7 +84,7 @@ export const observedOnSchema = z
       value <= new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)
     );
   }, "日付を確認してください。");
-// 1回の投稿は1項目。項目ごとに使う欄だけを受け付け、ほかの種類の欄は空にさせる。
+// 1件の投稿は1項目（写真は1枚まで）。項目ごとに使う欄だけを受け付け、ほかの種類の欄は空にさせる。
 export const reportEntrySchema = z
   .strictObject({
     clientKey: z.string().uuid(),
@@ -135,8 +135,8 @@ export const reportEntrySchema = z
         : entry.kind === "LIFT"
           ? LIFT_STATUSES
           : [];
-    if (statuses.length && !entry.status)
-      fail("状況を選択してください。", "status");
+    // コース・リフトの状況は、写真を付けた投稿では省ける。写真が無いときに
+    // 必須にする判定は、写真を受け取る側（投稿画面とサーバーの保存）で行う。
     if (entry.status && !statuses.includes(entry.status))
       fail("状況の選択を確認してください。", "status");
     if (entry.kind === "ITEM" && !entry.itemType)
@@ -244,6 +244,9 @@ export type PublicMapEntry = {
   postId: string;
   kind: keyof typeof ENTRY_KINDS;
   observedOn: string;
+  /** 滑走した時刻と投稿者名。同じ場所に重なった投稿の一覧で、どれかを見分けるのに使う */
+  observedTime: string | null;
+  authorName: string | null;
   latitude: number | null;
   longitude: number | null;
   courseId: string | null;
@@ -277,8 +280,17 @@ export type FeedInput = {
   to?: string;
   sort?: "created" | "observed";
   authorId?: string;
+  /**
+   * まとまり（同じ人・同じ滑走日・同じスキー場）の単位でページを区切る。
+   * 1ページはまとまり FEED_GROUPS_PER_PAGE 個で、その中の投稿をすべて返す。
+   * 投稿の単位で区切ると、ページの境目で同じ人の同じ日が2つに割れるため。
+   */
+  group?: boolean;
+  /** 続きの位置。group では何個目のまとまりからか（数字）、それ以外は投稿の ID */
   cursor?: string;
 };
+/** まとまり単位の一覧で、1ページに入れるまとまりの数 */
+export const FEED_GROUPS_PER_PAGE = 10;
 export type CommunityAccount = {
   id: string;
   publicName: string | null;

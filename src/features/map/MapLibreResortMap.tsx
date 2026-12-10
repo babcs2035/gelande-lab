@@ -37,14 +37,18 @@ import {
   CommunityMapOverlay,
   communityMarkElement,
 } from "@/features/community/CommunityMapOverlay";
+import { composePhotoMarkerElement } from "@/features/community/composePhotoMarker";
 import {
   COMPOSE_STATE_EVENT,
   type CommunityMapHighlight,
+  type ComposeMapPhoto,
   getCommunityMapState,
+  MAP_COMPOSE_PHOTOS_EVENT,
   MAP_FOCUS_POINT_EVENT,
   MAP_HIGHLIGHT_EVENT,
   MAP_PICK_MODE_EVENT,
   MAP_POINT_EVENT,
+  selectCommunityComposePhoto,
   selectCommunityMapTarget,
 } from "@/features/community/composerEvents";
 import { nearestCourseId } from "@/features/community/location";
@@ -242,6 +246,8 @@ function MapLibreResortMapContent({
   const [pickedCommunityPoint, setPickedCommunityPoint] = useState<
     [number, number] | null
   >(null);
+  // 投稿の入力中の写真（場所の決まったもの）。丸い写真の印で並べる
+  const [composePhotos, setComposePhotos] = useState<ComposeMapPhoto[]>([]);
   // seq: 投稿を押すたびに増やし、同じコース・リフトの投稿でも寄せ直す
   const [communityHighlight, setCommunityHighlight] = useState<
     (CommunityMapHighlight & { seq: number }) | null
@@ -249,12 +255,15 @@ function MapLibreResortMapContent({
   // 投稿の入力中に自動で入った場所（写真の位置情報）。地図の真ん中に出す
   const [communityFocus, setCommunityFocus] = useState<{
     point: [number, number];
+    /** 何枚かの写真の場所。2か所以上なら、全部が入る範囲を出す */
+    points?: [number, number][];
     at: number;
   } | null>(null);
   useEffect(() => {
     const state = getCommunityMapState(selectedResortId);
     setCommunityPointMode(state.mode === "POINT");
     setPickedCommunityPoint(state.point);
+    setComposePhotos(state.photos);
     setCommunityHighlight(null);
     const handle = (event: Event) => {
       const detail = (
@@ -277,6 +286,14 @@ function MapLibreResortMapContent({
         setPickedCommunityPoint(detail.point);
     };
     window.addEventListener(MAP_POINT_EVENT, point);
+    const photos = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ resortId: string; photos: ComposeMapPhoto[] }>
+      ).detail;
+      if (detail?.resortId === selectedResortId)
+        setComposePhotos(detail.photos);
+    };
+    window.addEventListener(MAP_COMPOSE_PHOTOS_EVENT, photos);
     const highlight = (event: Event) => {
       const detail = (
         event as CustomEvent<{
@@ -294,15 +311,24 @@ function MapLibreResortMapContent({
     window.addEventListener(MAP_HIGHLIGHT_EVENT, highlight);
     const focusPoint = (event: Event) => {
       const detail = (
-        event as CustomEvent<{ resortId: string; point: [number, number] }>
+        event as CustomEvent<{
+          resortId: string;
+          point: [number, number];
+          points?: [number, number][];
+        }>
       ).detail;
       if (detail?.resortId === selectedResortId)
-        setCommunityFocus({ point: detail.point, at: performance.now() });
+        setCommunityFocus({
+          point: detail.point,
+          points: detail.points,
+          at: performance.now(),
+        });
     };
     window.addEventListener(MAP_FOCUS_POINT_EVENT, focusPoint);
     return () => {
       window.removeEventListener(MAP_PICK_MODE_EVENT, handle);
       window.removeEventListener(MAP_POINT_EVENT, point);
+      window.removeEventListener(MAP_COMPOSE_PHOTOS_EVENT, photos);
       window.removeEventListener(MAP_HIGHLIGHT_EVENT, highlight);
       window.removeEventListener(MAP_FOCUS_POINT_EVENT, focusPoint);
     };
@@ -317,6 +343,7 @@ function MapLibreResortMapContent({
       setCommunityComposeActive(detail.active);
       if (!detail.active) {
         setPickedCommunityPoint(null);
+        setComposePhotos([]);
         suppressCommunityClick.current = false;
         if (suppressCommunityClickTimer.current) {
           clearTimeout(suppressCommunityClickTimer.current);
@@ -617,14 +644,40 @@ function MapLibreResortMapContent({
       cancelAnimationFrame(frame);
     };
   }, [map, communityComposeActive]);
+  // 入力している写真に場所があれば、その写真の印が場所を示すのでピンは重ねない
+  const composePhotoSelected = composePhotos.some(photo => photo.selected);
   useEffect(() => {
-    const point = communityPoint ?? pickedCommunityPoint;
+    const point =
+      communityPoint ?? (composePhotoSelected ? null : pickedCommunityPoint);
     if (!map || !isReady || !point) return;
     const marker = new Marker({ color: "#0284c7" }).setLngLat(point).addTo(map);
     return () => {
       marker.remove();
     };
-  }, [communityPoint, pickedCommunityPoint, map, isReady]);
+  }, [
+    communityPoint,
+    composePhotoSelected,
+    pickedCommunityPoint,
+    map,
+    isReady,
+  ]);
+  useEffect(() => {
+    if (!map || !isReady || !composePhotos.length) return;
+    const markers = composePhotos.map(photo => {
+      const marker = new Marker({
+        element: composePhotoMarkerElement(photo, selectCommunityComposePhoto),
+        anchor: "bottom",
+      })
+        .setLngLat(photo.point)
+        .addTo(map);
+      // 入力している1枚を、重なったほかの写真より上に出す
+      if (photo.selected) marker.getElement().style.zIndex = "2";
+      return marker;
+    });
+    return () => {
+      for (const marker of markers) marker.remove();
+    };
+  }, [composePhotos, map, isReady]);
   // 開いた投稿の地点。投稿を地図に出しているときはその点がすでにあるので重ねない。
   const communityHighlightDot =
     showCommunityPosts && !embedded && interactionMode !== "compare"
@@ -1505,6 +1558,31 @@ function MapLibreResortMapContent({
   useEffect(() => {
     if (!map || !isReady || !communityFocus) return;
     if (performance.now() - communityFocus.at > COMMUNITY_FOCUS_HOLD_MS) return;
+    const points = communityFocus.points ?? [];
+    const west = Math.min(...points.map(point => point[0]));
+    const east = Math.max(...points.map(point => point[0]));
+    const south = Math.min(...points.map(point => point[1]));
+    const north = Math.max(...points.map(point => point[1]));
+    if (points.length > 1 && (west !== east || south !== north)) {
+      // 選んだ写真が全部見える範囲。写真の印は地点の上に立つので、上を広めに空ける
+      map.fitBounds(
+        [
+          [west, south],
+          [east, north],
+        ],
+        {
+          padding: {
+            top: 80,
+            bottom: getSheetInset() + 32,
+            left: 40,
+            right: getDetailPanelOverlapRightWidth(map) + 40,
+          },
+          maxZoom: 16,
+          duration: viewportMotion ? 500 : 0,
+        },
+      );
+      return;
+    }
     map.easeTo({
       center: communityFocus.point,
       zoom: Math.max(map.getZoom(), 15),

@@ -11,7 +11,11 @@ export default async function CommunityPage({
   params: Promise<{ resortId: string }>;
 }) {
   const { resortId } = await params;
-  const initialFeed = await getCommunityFeed({ resortId, sort: "observed" });
+  const initialFeed = await getCommunityFeed({
+    resortId,
+    sort: "observed",
+    group: true,
+  });
   return (
     <main className="mx-auto max-w-3xl space-y-4 p-4">
       <div className="flex items-center justify-between">

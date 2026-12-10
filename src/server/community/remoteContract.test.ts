@@ -103,7 +103,7 @@ test("report carries one item and rejects old multi-item fields", () => {
     { entries: [course, mogul] },
     { entries: [] },
     { entries: [{ ...mogul, latitude: null }] },
-    { entries: [{ ...course, status: null }] },
+    { entries: [{ ...course, courseId: null }] },
     { observedTime: null },
     { body: "全体の感想" },
     { rating: 4 },

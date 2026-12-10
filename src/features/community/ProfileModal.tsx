@@ -7,7 +7,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { LoadingSpinner } from "@/shared/components/LoadingSpinner";
 import { getPublicProfile } from "@/shared/queries/community";
-import { PostCard } from "./CommunityFeed";
+import { PostGroupCard } from "./CommunityFeed";
+import { groupPostsByDay } from "./dayGroups";
 import { ProfileModalContext } from "./profileModalContext";
 
 type ProfileResult = Awaited<ReturnType<typeof getPublicProfile>>;
@@ -68,10 +69,10 @@ export function ProfileModalProvider({
               <LoadingSpinner text="読み込み中…" />
             ) : result.ok ? (
               result.data.posts.length > 0 ? (
-                result.data.posts.map(post => (
-                  <PostCard
-                    key={post.id}
-                    post={post}
+                groupPostsByDay(result.data.posts).map(group => (
+                  <PostGroupCard
+                    key={group.key}
+                    posts={group.posts}
                     onAuthorClick={id => openProfile(id)}
                   />
                 ))

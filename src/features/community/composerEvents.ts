@@ -8,11 +8,24 @@ export const MAP_TARGET_EVENT = "rusutsu:community-map-target";
 export const MAP_POINT_EVENT = "rusutsu:community-map-point";
 export const MAP_HIGHLIGHT_EVENT = "rusutsu:community-map-highlight";
 export const MAP_FOCUS_POINT_EVENT = "rusutsu:community-map-focus-point";
+export const MAP_COMPOSE_PHOTOS_EVENT = "rusutsu:community-map-compose-photos";
+export const MAP_COMPOSE_PHOTO_SELECT_EVENT =
+  "rusutsu:community-map-compose-photo-select";
+/** 投稿の入力中に、場所の決まった写真を地図へ並べるための1枚ぶん */
+export type ComposeMapPhoto = {
+  key: string;
+  point: [number, number];
+  url: string;
+  /** いま入力している写真 */
+  selected: boolean;
+};
 type ComposeMapState = {
   active: boolean;
   mode: "POINT" | null;
   point: [number, number] | null;
+  photos: ComposeMapPhoto[];
 };
+const NO_PHOTOS: ComposeMapPhoto[] = [];
 const mapStates = new Map<string, ComposeMapState>();
 export function getCommunityMapState(
   resortId?: string | null,
@@ -22,6 +35,7 @@ export function getCommunityMapState(
       active: false,
       mode: null,
       point: null,
+      photos: NO_PHOTOS,
     }
   );
 }
@@ -122,6 +136,23 @@ export function setCommunityMapPoint(
   );
 }
 
+/** 投稿の入力中の写真を、地図に丸い写真の印で並べる（場所の決まったものだけ） */
+export function setCommunityMapComposePhotos(
+  resortId: string,
+  photos: ComposeMapPhoto[],
+) {
+  mapStates.set(resortId, { ...getCommunityMapState(resortId), photos });
+  window.dispatchEvent(
+    new CustomEvent(MAP_COMPOSE_PHOTOS_EVENT, { detail: { resortId, photos } }),
+  );
+}
+/** 地図の写真の印を押したとき、投稿画面でその写真の入力へ切り替える */
+export function selectCommunityComposePhoto(key: string) {
+  window.dispatchEvent(
+    new CustomEvent(MAP_COMPOSE_PHOTO_SELECT_EVENT, { detail: { key } }),
+  );
+}
+
 /**
  * 投稿の入力中に、自動で入った場所（写真の位置情報）を地図の真ん中に出す。
  * スマホで全開のシートは中段へ下げ、地図は見えている範囲の真ん中へその場所を寄せる。
@@ -129,9 +160,15 @@ export function setCommunityMapPoint(
 export function focusCommunityMapPoint(
   resortId: string,
   point: [number, number],
+  /** false なら地図を寄せるだけで、スマホのシートは動かさない（帯で写真を選び直したとき） */
+  reveal = true,
+  /** 写真を何枚か選んだ直後は、場所の決まった写真が全部入る範囲を渡す */
+  points?: [number, number][],
 ) {
   window.dispatchEvent(
-    new CustomEvent(MAP_FOCUS_POINT_EVENT, { detail: { resortId, point } }),
+    new CustomEvent(MAP_FOCUS_POINT_EVENT, {
+      detail: { resortId, point, reveal, points },
+    }),
   );
 }
 

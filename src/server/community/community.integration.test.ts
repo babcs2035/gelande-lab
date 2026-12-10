@@ -402,6 +402,18 @@ test("community reports: atomic daily report lifecycle and privacy", {
       await db.communityEntry.count({ where: { postId: created.id } }),
       1,
     );
+    // コース・リフトの状況は、写真のない投稿では必須（写真を付けたときだけ省ける）
+    const noStatusKey = randomUUID();
+    assertFailure(
+      await publish(
+        a,
+        draft({ ...course(noStatusKey, "test-course-a"), status: null }),
+      ),
+    );
+    assert.equal(
+      await db.communityPost.count({ where: { authorId: owner } }),
+      1,
+    );
     // 項目に紐づかない写真や、ほかの項目宛ての写真は受け付けない
     const loosePhoto = new FormData();
     loosePhoto.append(
@@ -991,6 +1003,17 @@ test("community reports: atomic daily report lifecycle and privacy", {
       ![early.id, late.id, secret.id].some(id => otherDay.includes(id)),
     );
 
+    // まとまり（同じ人・同じ滑走日・同じスキー場）単位の一覧は、新しい滑走日の
+    // まとまりから、その中を滑走した時刻の順に返す。非表示の投稿は入らない
+    const groupedIds = assertSuccess(
+      await run(g, () =>
+        api.getCommunityFeed({ resortId, sort: "observed", group: true }),
+      ),
+    ).posts.map(post => post.id);
+    assert.deepEqual(groupedIds.slice(0, 2), [early.id, late.id]);
+    assert.ok(!groupedIds.includes(secret.id));
+    assert.ok(groupedIds.includes(created.id));
+
     // 他の人の投稿へ付けたリアクションは、アカウント削除で消える
     const otherPost = assertSuccess(
       await publish(b, draft(course(randomUUID(), "test-course-a"))),
@@ -1030,6 +1053,55 @@ test("community reports: atomic daily report lifecycle and privacy", {
       1,
     );
     assert.equal(await db.editRequest.count({ where: { resortId } }), 0);
+
+    // まとまり単位の一覧は、まとまり10個で1ページ。1つのまとまりをページの
+    // 途中で割らない
+    const days = Array.from(
+      { length: 11 },
+      (_, index) => `2026-02-${String(index + 1).padStart(2, "0")}`,
+    );
+    const byDay = new Map<string, string[]>();
+    for (const observedOn of days) {
+      const times =
+        observedOn === "2026-02-11" ? ["13:00", "09:00"] : ["10:00"];
+      for (const observedTime of times) {
+        const post = assertSuccess(
+          await publish(b, {
+            ...draft(mogul(randomUUID())),
+            observedOn,
+            observedTime,
+          }),
+        );
+        byDay.set(observedOn, [post.id, ...(byDay.get(observedOn) ?? [])]);
+      }
+    }
+    const groupedFeed = (cursor?: string) =>
+      run(g, async () =>
+        assertSuccess(
+          await api.getCommunityFeed({
+            resortId,
+            sort: "observed",
+            group: true,
+            cursor,
+          }),
+        ),
+      );
+    const firstPage = await groupedFeed();
+    assert.deepEqual(
+      firstPage.posts.map(post => post.id),
+      [...days]
+        .reverse()
+        .slice(0, 10)
+        .flatMap(day => byDay.get(day) ?? []),
+    );
+    assert.equal(firstPage.posts.length, 11);
+    assert.ok(firstPage.nextCursor);
+    const secondPage = await groupedFeed(firstPage.nextCursor ?? undefined);
+    assert.deepEqual(
+      secondPage.posts.map(post => post.id),
+      [...(byDay.get("2026-02-01") ?? []), otherPost.id],
+    );
+    assert.equal(secondPage.nextCursor, null);
   } finally {
     const postIds = (
       await db.communityPost.findMany({

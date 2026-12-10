@@ -1,6 +1,7 @@
 // 公開プロフィールと公開投稿だけを初期表示へ渡す．
 import Link from "next/link";
-import { PostCard } from "@/features/community/CommunityFeed";
+import { PostGroupCard } from "@/features/community/CommunityFeed";
+import { groupPostsByDay } from "@/features/community/dayGroups";
 import { getPublicProfile } from "@/server/community/queries";
 
 export const dynamic = "force-dynamic";
@@ -24,8 +25,8 @@ export default async function CommunityProfile({
         {author?.publicName ?? "プロフィール"}
       </h1>
       <h2 className="font-semibold">投稿履歴</h2>
-      {posts.map(post => (
-        <PostCard key={post.id} post={post} />
+      {groupPostsByDay(posts).map(group => (
+        <PostGroupCard key={group.key} posts={group.posts} />
       ))}
       {author && posts.length === 0 && (
         <p className="text-sm text-gray-500">投稿はありません。</p>

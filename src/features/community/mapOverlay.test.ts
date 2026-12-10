@@ -22,6 +22,8 @@ const entry = (
   postId: `post-${id}`,
   kind: "MOGUL",
   observedOn: "2026-10-20",
+  observedTime: "10:00",
+  authorName: "匿名",
   latitude: 43,
   longitude: 142,
   courseId: null,

@@ -16,12 +16,14 @@ import { CommunityFeed } from "@/features/community/CommunityFeed";
 import { CommunityMapPreview } from "@/features/community/CommunityMapPreview";
 import {
   COMPOSE_EVENT,
+  type ComposeMapPhoto,
   type ComposeRequest,
   focusCommunityMapPoint,
   MAP_TARGET_EVENT,
   peekPendingCompose,
   returnFromComposer,
   setCommunityComposeActive,
+  setCommunityMapComposePhotos,
   setCommunityMapPickMode,
   setCommunityMapPoint,
   takePendingCompose,
@@ -304,8 +306,20 @@ export const SkiResortDetailView = ({
     [composeResortId],
   );
   const handleMapPointFocus = useCallback(
-    (point: [number, number]) => {
-      if (composeResortId) focusCommunityMapPoint(composeResortId, point);
+    (
+      point: [number, number],
+      reveal?: boolean,
+      points?: [number, number][],
+    ) => {
+      if (composeResortId)
+        focusCommunityMapPoint(composeResortId, point, reveal, points);
+    },
+    [composeResortId],
+  );
+  const handleMapPhotos = useCallback(
+    (photos: ComposeMapPhoto[]) => {
+      if (composeResortId)
+        setCommunityMapComposePhotos(composeResortId, photos);
     },
     [composeResortId],
   );
@@ -932,6 +946,7 @@ export const SkiResortDetailView = ({
             selectedMapTarget={composeTarget}
             onMapPickModeChange={handlePickMode}
             onMapPointChange={handleMapPoint}
+            onMapPhotosChange={handleMapPhotos}
             onMapPointFocus={handleMapPointFocus}
             onTargetChange={handleComposeTargetChange}
             allowPreview={process.env.NODE_ENV === "development"}
@@ -986,6 +1001,7 @@ export const SkiResortDetailView = ({
       key={openPosts.key}
       posts={openPosts.posts}
       initialSelectedId={openPosts.selectedId}
+      dayPosts={openPosts.day}
       onSelect={entry => highlightCommunityMapEntry(resort.id, entry)}
       onClose={() => {
         const feature = featureReturn.current;

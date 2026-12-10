@@ -238,9 +238,13 @@ export async function readPhotoGps(file: File): Promise<PhotoGps | null> {
 /** Read EXIF GPS and capture date from one local file read, before upload. */
 export async function readPhotoMetadata(file: File): Promise<PhotoMetadata> {
   const empty = { gps: null, observedOn: null, observedTime: null };
-  if (file.size > MAX_PHOTO_BYTES) return empty;
   try {
-    const buffer = await file.arrayBuffer();
+    // 撮影情報はファイルの先頭にある。送る前に端末で縮める大きな写真
+    // （8MB超）は、先頭の8MBだけを読んで位置情報と撮影日時を取る。
+    const buffer = await (file.size > MAX_PHOTO_BYTES
+      ? file.slice(0, MAX_PHOTO_BYTES)
+      : file
+    ).arrayBuffer();
     const bytes = new Uint8Array(buffer);
     const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8;
     if (isJpeg) {

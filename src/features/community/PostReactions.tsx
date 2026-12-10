@@ -40,8 +40,11 @@ export function PostReactions({
   post,
   showPostedAt = true,
   trailing,
+  onChange,
 }: {
   post: PublicPost;
+  /** 押した結果が保存されたときに、新しい件数を知らせる */
+  onChange?: (reactions: PublicPost["reactions"]) => void;
   /** 投稿日時を右端に出す。地図の投稿など、幅の狭い場所では出さない */
   showPostedAt?: boolean;
   /** 同じ行の右端に置く操作（通報など） */
@@ -70,8 +73,10 @@ export function PostReactions({
       const result = await withAnonymousCheck(proof =>
         setPostReaction(post.id, kind, active, proof),
       );
-      if (result.ok) setReactions(result.data.reactions);
-      else {
+      if (result.ok) {
+        setReactions(result.data.reactions);
+        onChange?.(result.data.reactions);
+      } else {
         setReactions(reactions);
         setError(result.error);
       }

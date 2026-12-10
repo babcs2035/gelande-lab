@@ -59,3 +59,26 @@ export function reportTimeText(
         : `${dayLabel(posted.day, today)} ${posted.time}`,
   };
 }
+
+/**
+ * まとまり（同じ人の同じ滑走日）の時刻の書き方。「12/6(日) 9:12〜11:40 滑走 / 12:05 投稿」。
+ * 滑走は最初と最後の時刻の幅、投稿はいちばん新しく送った時刻を出す。
+ */
+export function reportRangeText(
+  observedOn: string,
+  observedTimes: readonly string[],
+  createdAts: readonly string[],
+  now = new Date(),
+) {
+  const times = [...observedTimes].sort();
+  const first = times[0] ?? "";
+  const last = times.at(-1) ?? first;
+  const latest = [...createdAts].sort().at(-1) ?? "";
+  const single = reportTimeText(observedOn, first, latest, now);
+  return first === last
+    ? single
+    : {
+        observed: `${single.observed}〜${last.replace(/^0(\d)/, "$1")}`,
+        posted: single.posted,
+      };
+}

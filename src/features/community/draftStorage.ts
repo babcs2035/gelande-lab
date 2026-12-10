@@ -3,6 +3,8 @@ const DATABASE_NAME = "rusutsu-community-drafts";
 const DATABASE_VERSION = 1;
 const FILE_STORE = "files";
 const TTL_MS = 24 * 60 * 60 * 1000;
+/** 1回の投稿で選べる写真の上限と同じ */
+const MAX_DRAFT_FILES = 9;
 
 export type DraftScope = {
   userId: string;
@@ -13,6 +15,8 @@ export type DraftScope = {
 export type LoadedDraft = {
   data: unknown;
   files: File[];
+  /** files の各要素が、保存したときの何番目の写真だったか（読めなかった写真は抜ける） */
+  fileIndexes: number[];
   photosMissing: boolean;
 };
 
@@ -110,7 +114,7 @@ function parseRecord(raw: string | null): DraftRecord | null {
     const record = value as Partial<DraftRecord>;
     const validFiles =
       Array.isArray(record.files) &&
-      record.files.length <= 6 &&
+      record.files.length <= MAX_DRAFT_FILES &&
       record.files.every(item => {
         if (typeof item !== "object" || item === null || Array.isArray(item))
           return false;
@@ -477,12 +481,13 @@ export function createCommunityDraftStorage(
         return null;
       }
       const loadedFiles: File[] = [];
+      const fileIndexes: number[] = [];
       // This marker can still be true if pagehide interrupted the queued
       // metadata patch after the bytes were committed. Trust the manifest
       // readback: warn only when a referenced photo cannot be recovered.
       let photosMissing = false;
       if (record.files.length && environment.blobs.available()) {
-        for (const item of record.files) {
+        for (const [index, item] of record.files.entries()) {
           try {
             const stored = await environment.blobs.get(`${key}:${item.id}`);
             if (!stored) {
@@ -503,6 +508,7 @@ export function createCommunityDraftStorage(
               fingerprint: `${file.name}\u0000${file.type}\u0000${file.size}\u0000${file.lastModified}`,
             });
             loadedFiles.push(file);
+            fileIndexes.push(index);
           } catch {
             photosMissing = true;
           }
@@ -510,7 +516,12 @@ export function createCommunityDraftStorage(
       } else if (record.files.length) {
         photosMissing = true;
       }
-      return { data: record.data, files: loadedFiles, photosMissing };
+      return {
+        data: record.data,
+        files: loadedFiles,
+        fileIndexes,
+        photosMissing,
+      };
     },
 
     deleteDraft: removeDraft,

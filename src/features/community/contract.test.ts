@@ -56,15 +56,17 @@ test("report entries enforce target and kind-specific fields", () => {
       itemType: "キッカー",
       size: "5m",
     }),
+    // 状況は写真を付けた投稿では省ける（写真なしで必須にするのは保存する側）
+    entry("COURSE", { courseId: "course-a" }),
+    entry("LIFT", { liftId: "lift-a" }),
   ];
   for (const item of valid)
     assert.ok(reportEntrySchema.safeParse(item).success);
 
   const invalid = [
-    // 対象・状況・場所・アイテムの必須
+    // 対象・場所・アイテムの必須
     entry("COURSE", { status: "オープン" }),
-    entry("COURSE", { courseId: "course-a" }),
-    entry("LIFT", { liftId: "lift-a" }),
+    entry("LIFT", { status: "オープン" }),
     entry("MOGUL"),
     entry("ITEM", { latitude: 43, longitude: 140 }),
     // 種類に合わない欄・値

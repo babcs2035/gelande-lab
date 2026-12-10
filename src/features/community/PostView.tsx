@@ -43,18 +43,16 @@ export function PostTargetTitle({
 }
 
 /** 投稿者のアイコン・名前と、その下の「12/6(日) 11:40 滑走 / 11:44 投稿」 */
-function PostAuthorLine({
+export function PostAuthorLine({
   post,
+  times = reportTimeText(post.observedOn, post.observedTime, post.createdAt),
   onAuthorClick,
 }: {
   post: PublicPost;
+  /** まとまりのカードでは、滑走した時刻の幅といちばん新しい投稿の時刻を渡す */
+  times?: { observed: string; posted: string | null };
   onAuthorClick?: (authorId: string) => void;
 }) {
-  const times = reportTimeText(
-    post.observedOn,
-    post.observedTime,
-    post.createdAt,
-  );
   const content = (
     <>
       <AuthorAvatar author={post.author} />
@@ -103,11 +101,14 @@ export function PostBody({
   entries = post.entries,
   onAuthorClick,
   trailing,
+  onReactionsChange,
 }: {
   post: PublicPost;
   /** 出す項目。既定は投稿の全項目 */
   entries?: PublicReportEntry[];
   onAuthorClick?: (authorId: string) => void;
+  /** 押したリアクションが保存されたときに、新しい件数を知らせる */
+  onReactionsChange?: (reactions: PublicPost["reactions"]) => void;
   /** リアクションの行の右端。既定は通報 */
   trailing?: ReactNode;
 }) {
@@ -124,6 +125,7 @@ export function PostBody({
       <PostReactions
         post={post}
         showPostedAt={false}
+        onChange={onReactionsChange}
         trailing={trailing ?? <PostReportButton postId={post.id} />}
       />
     </div>

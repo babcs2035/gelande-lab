@@ -128,6 +128,7 @@ test("drafts are isolated by user, resort, and edit target", async () => {
   assert.deepEqual(await storage.loadDraft(scope), {
     data: { body: "new" },
     files: [],
+    fileIndexes: [],
     photosMissing: false,
   });
   assert.deepEqual(

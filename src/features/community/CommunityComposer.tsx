@@ -2,9 +2,11 @@
 
 import {
   Check,
+  ChevronRight,
   Clock3,
   Images,
   LocateFixed,
+  MessageCircle,
   Minus,
   TriangleAlert,
   X,
@@ -74,7 +76,25 @@ import {
   currentTokyoDateTime,
   geolocationMessage,
 } from "./composerDraft";
-import { prepareComposerPhoto } from "./composerPhoto";
+import {
+  type ComposeMapPhoto,
+  MAP_COMPOSE_PHOTO_SELECT_EVENT,
+} from "./composerEvents";
+import {
+  blankItem,
+  type ComposerItem,
+  isPointKind,
+  itemMissing,
+  MAX_COMPOSER_PHOTOS,
+  missingPlace,
+  sortItemsByTime,
+  withPhotoMeta,
+} from "./composerItems";
+import {
+  MAX_SOURCE_PHOTO_BYTES,
+  MAX_UPLOAD_PHOTO_BYTES,
+  prepareComposerPhoto,
+} from "./composerPhoto";
 import { DayShareActions } from "./DayShareActions";
 import {
   type DraftScope,
@@ -84,20 +104,13 @@ import {
 } from "./draftStorage";
 import { onLoginWindowDone, openLoginWindow } from "./LoginWindow";
 import { rideTimeFromSpeed, speedFromRideTime } from "./liftRideTime";
-import { nearestCourseId, reportLocationError } from "./location";
-import { reportResortId, resortReportMap } from "./mapData";
+import { nearestCourseId } from "./location";
+import { reportResortId } from "./mapData";
 import { type LightboxPhoto, PhotoLightbox } from "./PhotoLightbox";
-import { submitReport } from "./submitReport";
+import { sendReportsInOrder, submitReport } from "./submitReport";
 import { useComposerPhotoPreviews } from "./useComposerPhotoPreviews";
 
 type Kind = ReportEntryDraft["kind"];
-// 入力途中の状態。種類を選ぶ前は項目がなく、時刻も空のことがある。
-// 送信時に reportDraftSchema（日時必須・1項目）で確かめる。
-type ComposerDraft = {
-  observedOn: string;
-  observedTime: string | null;
-  entries: ReportEntryDraft[];
-};
 type FeatureTarget = { kind: "COURSE" | "LIFT"; id: string };
 
 type Props = {
@@ -112,8 +125,18 @@ type Props = {
   /** PCの背後の地図で、クリックを地点の指定に使うかどうか */
   onMapPickModeChange?: (mode: "POINT" | null) => void;
   onMapPointChange?: (point: [number, number] | null) => void;
-  /** 写真の位置情報から場所が入ったとき。地図でその場所を真ん中に見せる */
-  onMapPointFocus?: (point: [number, number]) => void;
+  /** 場所の決まった写真を、背後の地図に丸い写真の印で並べる */
+  onMapPhotosChange?: (photos: ComposeMapPhoto[]) => void;
+  /**
+   * 写真の位置情報から場所が入ったとき・帯で写真を選んだとき。地図でその場所を
+   * 真ん中に見せる。reveal が false なら、スマホのシートは動かさない
+   */
+  onMapPointFocus?: (
+    point: [number, number],
+    reveal?: boolean,
+    /** 写真を何枚か選んだ直後に渡す、場所の決まった写真すべての場所 */
+    points?: [number, number][],
+  ) => void;
   /** 選んだコース・リフトを背後の地図でも選択状態にする */
   onTargetChange?: (target: FeatureTarget | null) => void;
   initialTarget?: FeatureTarget;
@@ -149,37 +172,15 @@ const STATUS_STYLES: Record<
     selected: "border-red-600 bg-red-50 text-red-800",
   },
 };
-const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
-const MAX_PHOTOS = 1;
 
 const today = () =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(
     new Date(),
   );
-const blankEntry = (kind: Kind): ReportEntryDraft => ({
-  clientKey: crypto.randomUUID(),
-  kind,
-  courseId: null,
-  liftId: null,
-  body: "",
-  snowQualities: [],
-  status: null,
-  crowding: null,
-  latitude: null,
-  longitude: null,
-  itemType: null,
-  size: null,
-  waitMinutes: null,
-  liftSpeed: null,
-  liftSpeedLevel: null,
-  depth: null,
-});
-const blankReport = (): ComposerDraft => ({
-  observedOn: today(),
-  observedTime: null,
-  entries: [],
-});
-const isPointKind = (kind: Kind) => kind === "MOGUL" || kind === "ITEM";
+const itemKey = (item: ComposerItem) => item.entry.clientKey;
+// 帯で選んだ写真が端に隠れていたら、見える所まで帯を送る
+const scrollSelectedIntoView = (element: HTMLElement | null) =>
+  element?.scrollIntoView({ block: "nearest", inline: "nearest" });
 const photoUrl = (id: string) =>
   `${BASE_PATH}/api/community/photos/${encodeURIComponent(id)}?size=thumb`;
 
@@ -200,6 +201,7 @@ export function CommunityComposer({
   onStartNew,
   onMapPickModeChange,
   onMapPointChange,
+  onMapPhotosChange,
   onMapPointFocus,
   onTargetChange,
   initialTarget,
@@ -214,22 +216,37 @@ export function CommunityComposer({
     "ANONYMOUS",
   );
   const [nickname, setNickname] = useState("");
-  // 1回の投稿は1項目。入力中の項目は entries[0] に持つ。
-  const [report, setReport] = useState<ComposerDraft>(blankReport);
+  // 写真1枚（または写真なしの1件）ごとの入力。1件ずつ順に送る。
+  // 新規の投稿は写真の数だけ並び、編集は1件だけ。
+  const [items, setItems] = useState<ComposerItem[]>([]);
+  // 入力している項目
+  const [activeKey, setActiveKey] = useState<string | null>(null);
+  // 送信中の進み具合と、この画面で送り終えた件数
+  const [sending, setSending] = useState<{
+    done: number;
+    total: number;
+  } | null>(null);
+  const [sentKeys, setSentKeys] = useState<string[]>([]);
+  const [sentTotal, setSentTotal] = useState(0);
+  const [confirmBack, setConfirmBack] = useState(false);
   const [editingPostId, setEditingPostId] = useState(postId ?? null);
   // 保存できた投稿。完了画面で、その日の投稿を見る・共有する入口に使う
   const [savedPostId, setSavedPostId] = useState<string | null>(null);
   const [version, setVersion] = useState<number | null>(null);
   const [savedPhotos, setSavedPhotos] = useState<PublicPhoto[]>([]);
   const [removedPhotoIds, setRemovedPhotoIds] = useState<string[]>([]);
-  const { newPhotos, readNewPhotoFiles, replaceNewPhotos, removeNewPhoto } =
-    useComposerPhotoPreviews();
+  const {
+    newPhotos,
+    readNewPhotos,
+    replaceNewPhotos,
+    setNewPhoto,
+    removeNewPhotos,
+  } = useComposerPhotoPreviews();
   const [photoPreview, setPhotoPreview] = useState<{
     photo: LightboxPhoto;
     anchor: HTMLElement;
   } | null>(null);
   const [processingPhotos, setProcessingPhotos] = useState(false);
-  const [pinOnly, setPinOnly] = useState(false);
   // 「2.」のような入力途中の文字を残すため、数値とは別に持つ。
   const [liftSpeedText, setLiftSpeedText] = useState("");
   const [kmhText, setKmhText] = useState("");
@@ -243,12 +260,10 @@ export function CommunityComposer({
   const [draftNotice, setDraftNotice] = useState("");
   const [restoredNotice, setRestoredNotice] = useState("");
   const [activeIdentity, setActiveIdentity] = useState<string | null>(null);
-  const [busy, startTransition] = useTransition();
-  const idempotencyKey = useRef(crypto.randomUUID());
-  const timeEdited = useRef(false);
-  const locationEdited = useRef(false);
-  const targetEdited = useRef(false);
+  const [pending, startTransition] = useTransition();
+  const busy = pending || sending != null;
   const geoRequest = useRef(0);
+  const keepErrors = useRef(false);
   const draftScope = useRef<DraftScope | null>(null);
   const draftEnabled = useRef(false);
   const photosMissing = useRef(false);
@@ -269,52 +284,60 @@ export function CommunityComposer({
   lockedTargetRef.current = lockedTarget;
   const mapDataRef = useRef(mapData);
   mapDataRef.current = mapData;
-  const reportRef = useRef(report);
-  reportRef.current = report;
-  const callbacks = useRef({ onMapPickModeChange, onMapPointChange });
-  callbacks.current = { onMapPickModeChange, onMapPointChange };
+  const callbacks = useRef({
+    onMapPickModeChange,
+    onMapPointChange,
+    onMapPhotosChange,
+  });
+  callbacks.current = {
+    onMapPickModeChange,
+    onMapPointChange,
+    onMapPhotosChange,
+  };
 
-  const entry = report.entries[0] ?? null;
-  const missing: Record<string, string> = {};
-  if (entry) {
-    if (!report.observedOn || !report.observedTime)
-      missing.日時 = "日付と時刻を入力してください。";
-    if (
-      isPointKind(entry.kind) &&
-      (entry.latitude == null || entry.longitude == null)
-    )
-      missing.場所 = "地図で場所を指定してください。";
-    if (
-      entry.kind === "COURSE" &&
-      !mapData.courses.some(course => course.id === entry.courseId)
-    )
-      missing.コース = "コースを選択してください。";
-    if (
-      entry.kind === "LIFT" &&
-      !mapData.lifts.some(lift => lift.id === entry.liftId)
-    )
-      missing.リフト = "リフトを選択してください。";
-    if ((entry.kind === "COURSE" || entry.kind === "LIFT") && !entry.status)
-      missing.状況 = "状況を選択してください。";
-    if (entry.kind === "ITEM" && !entry.itemType)
-      missing.アイテム = "アイテムを選択してください。";
-    if (entry.longitude != null && entry.latitude != null) {
-      const locationError = reportLocationError(
-        [entry.longitude, entry.latitude],
-        resortReportMap(
-          mapData,
-          editingPostId ? resortId : reportResortId(mapData, entry, resortId),
-        ),
-      );
-      if (locationError) missing.場所 = locationError;
-    }
-  }
-  const fieldError = (label: string) =>
-    showErrors ? missing[label] : undefined;
+  const active =
+    items.find(item => itemKey(item) === activeKey) ?? items[0] ?? null;
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const entry = active?.entry ?? null;
+  const pinOnly = active?.pinOnly ?? false;
+  const report = {
+    observedOn: active?.observedOn ?? today(),
+    observedTime: active?.observedTime ?? null,
+  };
   const visibleSavedPhotos = savedPhotos.filter(
     photo => !removedPhotoIds.includes(photo.id),
   );
-  const photoCount = visibleSavedPhotos.length + newPhotos.length;
+  // 項目ごとの写真。編集では、保存済みの写真もその1件の写真として数える
+  const photoOf = (item: ComposerItem) => {
+    const fresh = newPhotos.find(photo => photo.key === itemKey(item));
+    if (fresh) return { src: fresh.url, savedId: null };
+    const saved = editingPostId ? visibleSavedPhotos[0] : undefined;
+    return saved ? { src: photoUrl(saved.id), savedId: saved.id } : null;
+  };
+  const missingOf = (item: ComposerItem) =>
+    itemMissing(
+      item,
+      photoOf(item) != null,
+      mapData,
+      resortId,
+      Boolean(editingPostId),
+    );
+  const missing: Record<string, string> = active ? missingOf(active) : {};
+  const fieldError = (label: string) =>
+    showErrors ? missing[label] : undefined;
+  const photoItems = items.flatMap(item => {
+    const photo = photoOf(item);
+    return photo ? [{ item, ...photo }] : [];
+  });
+  const photoCount = photoItems.length;
+  // 写真を2枚以上選んでいる間は、1枚ずつ入力を切り替える画面になる
+  const multiple = items.length > 1;
+  const incompleteItems = items.filter(
+    item => Object.keys(missingOf(item)).length > 0,
+  );
 
   useEffect(() => {
     mounted.current = true;
@@ -323,6 +346,7 @@ export function CommunityComposer({
       geoRequest.current++;
       callbacks.current.onMapPickModeChange?.(null);
       callbacks.current.onMapPointChange?.(null);
+      callbacks.current.onMapPhotosChange?.([]);
     };
   }, []);
 
@@ -358,10 +382,9 @@ export function CommunityComposer({
     setRemovedPhotoIds([]);
     setVersion(null);
     setEditingPostId(postId ?? null);
-    timeEdited.current = false;
-    locationEdited.current = false;
-    targetEdited.current = false;
-    setPinOnly(false);
+    setSending(null);
+    setSentKeys([]);
+    setSentTotal(0);
     photosMissing.current = false;
     void (async () => {
       try {
@@ -406,7 +429,7 @@ export function CommunityComposer({
           setNickname(account.publicName ?? "");
         }
         setPreviewOnly(canPreview && !account?.publicName);
-        const initial = blankReport();
+        let initialItems: ComposerItem[] = [];
         const target = initialTargetRef.current;
         let locked: FeatureTarget | null = null;
         if (
@@ -417,10 +440,8 @@ export function CommunityComposer({
         ) {
           if (!postId) locked = target;
           // コースは種類（コース・コブ・パーク）を選んでから入力を始める
-          if (target.kind === "LIFT") {
-            targetEdited.current = true;
-            initial.entries = [{ ...blankEntry("LIFT"), liftId: target.id }];
-          }
+          if (target.kind === "LIFT")
+            initialItems = [blankItem("LIFT", today(), { liftId: target.id })];
         }
         let currentVersion: number | null = null;
         let currentPhotos: PublicPhoto[] = [];
@@ -442,14 +463,20 @@ export function CommunityComposer({
             setLoadingError("この投稿は編集できません。");
             return;
           }
-          initial.observedOn = post.observedOn;
-          initial.observedTime = post.observedTime;
-          initial.entries = post.entries.map(
-            ({ id: _id, targetName: _name, photos: _photos, ...item }) => item,
-          );
-          timeEdited.current = true;
-          locationEdited.current = true;
-          targetEdited.current = true;
+          initialItems = post.entries
+            .slice(0, 1)
+            .map(
+              ({ id: _id, targetName: _name, photos: _photos, ...item }) => ({
+                entry: item,
+                observedOn: post.observedOn,
+                observedTime: post.observedTime,
+                timeEdited: true,
+                locationEdited: true,
+                targetEdited: true,
+                pinOnly: false,
+                idempotencyKey: crypto.randomUUID(),
+              }),
+            );
           currentVersion = post.version;
           currentPhotos = post.entries[0]?.photos ?? [];
           setSavedPhotos(post.entries[0]?.photos ?? []);
@@ -460,7 +487,8 @@ export function CommunityComposer({
           resortId,
           postId,
         };
-        let restoredReport = initial;
+        let restoredItems = initialItems;
+        let restoredActiveKey: string | null = null;
         try {
           const stored = await loadDraft(scope);
           if (!alive) return;
@@ -468,27 +496,38 @@ export function CommunityComposer({
             const parsed = composerDraftSchema.safeParse(stored.data);
             if (parsed.success && parsed.data.version === currentVersion) {
               const saved = parsed.data;
-              restoredReport = saved.report;
-              timeEdited.current = saved.timeEdited;
-              locationEdited.current = saved.locationEdited;
-              targetEdited.current = saved.targetEdited;
-              setPinOnly(saved.pinOnly);
-              idempotencyKey.current = saved.idempotencyKey;
+              restoredItems = saved.items;
+              restoredActiveKey = saved.activeKey;
               setRemovedPhotoIds(
                 saved.removedPhotoIds.filter(id =>
                   currentPhotos.some(photo => photo.id === id),
                 ),
               );
-              // Preserve legacy drafts visibly; require removing extra photos
-              // before submission rather than silently discarding their data.
-              const validFiles = stored.files.filter(
-                file => file.size > 0 && file.size <= MAX_PHOTO_BYTES,
-              );
-              replaceNewPhotos(validFiles);
+              // 保存した順番から、写真をそれぞれの項目へ戻す
+              const restoredPhotos = stored.files.flatMap((file, index) => {
+                const key = saved.photoKeys[stored.fileIndexes[index]];
+                return key &&
+                  file.size > 0 &&
+                  file.size <= MAX_UPLOAD_PHOTO_BYTES &&
+                  saved.items.some(item => itemKey(item) === key)
+                  ? [{ key, file }]
+                  : [];
+              });
               photosMissing.current =
                 stored.photosMissing ||
                 saved.photosMissing ||
-                validFiles.length !== stored.files.length;
+                restoredPhotos.length !== saved.photoKeys.length;
+              // 写真を戻せなかった項目は、ほかに項目があれば外す
+              // （写真ごとの入力なので、写真なしでは送れない）
+              if (restoredItems.length > 1) {
+                const withPhoto = restoredItems.filter(item =>
+                  restoredPhotos.some(photo => photo.key === itemKey(item)),
+                );
+                restoredItems = withPhoto.length
+                  ? withPhoto
+                  : restoredItems.slice(0, 1);
+              }
+              replaceNewPhotos(restoredPhotos);
               if (photosMissing.current)
                 setDraftNotice(
                   "下書きの写真を復元できませんでした。写真を再選択してください。",
@@ -500,7 +539,7 @@ export function CommunityComposer({
                 rideSecondsText: saved.rideSecondsText,
               };
               // 種類を選ぶ前に閉じただけなら、復元するものが無い
-              if (saved.report.entries.length)
+              if (saved.items.length)
                 setRestoredNotice("下書きを復元しました。");
             } else {
               setRestoredNotice(
@@ -518,10 +557,10 @@ export function CommunityComposer({
         }
         if (!alive) return;
         // 種類を選ぶ前に閉じた下書き（項目なし）では、リフトの入力から始め直す
-        if (!restoredReport.entries.length && initial.entries.length)
-          restoredReport = { ...restoredReport, entries: initial.entries };
+        if (!restoredItems.length && initialItems.length)
+          restoredItems = initialItems;
         // 別の対象の下書きが残っていたら、下書きを優先して対象を固定しない
-        const restoredEntry = restoredReport.entries[0];
+        const restoredEntry = restoredItems[0]?.entry;
         if (
           locked &&
           restoredEntry &&
@@ -535,12 +574,19 @@ export function CommunityComposer({
         setLockedTarget(locked);
         draftScope.current = scope;
         draftEnabled.current = true;
-        setReport(restoredReport);
+        setItems(restoredItems);
+        setActiveKey(
+          restoredItems.some(item => itemKey(item) === restoredActiveKey)
+            ? restoredActiveKey
+            : restoredItems[0]
+              ? itemKey(restoredItems[0])
+              : null,
+        );
         setActiveIdentity(sessionIdentity);
         setStep(
           !account?.publicName && !canPreview
             ? "profile"
-            : restoredReport.entries.length
+            : restoredItems.length
               ? "edit"
               : "choose",
         );
@@ -566,41 +612,86 @@ export function CommunityComposer({
     replaceNewPhotos,
   ]);
 
-  const patchEntry = useCallback(
-    (patch: Partial<ReportEntryDraft>) =>
-      setReport(current => ({
-        ...current,
-        entries: current.entries.map((item, index) =>
-          index === 0 ? { ...item, ...patch } : item,
+  // 入力している項目を書き換える。項目そのものの欄（日時・手で直した印）と、
+  // 保存する中身（entry）を分けて渡す
+  const patchActive = useCallback(
+    (
+      patch: Partial<Omit<ComposerItem, "entry">>,
+      entryPatch?: Partial<ReportEntryDraft>,
+    ) => {
+      const key = activeRef.current && itemKey(activeRef.current);
+      if (!key) return;
+      setItems(current =>
+        current.map(item =>
+          itemKey(item) === key
+            ? {
+                ...item,
+                ...patch,
+                entry: entryPatch
+                  ? { ...item.entry, ...entryPatch }
+                  : item.entry,
+              }
+            : item,
         ),
-      })),
-    [],
-  );
-  const startEntry = useCallback(
-    (kind: Kind, patch: Partial<ReportEntryDraft> = {}) => {
-      locationEdited.current = false;
-      targetEdited.current = Boolean(patch.courseId || patch.liftId);
-      setPinOnly(false);
-      geoRequest.current++;
-      setLocating(false);
-      setReport(current => ({
-        ...current,
-        entries: [{ ...blankEntry(kind), ...patch }],
-      }));
-      setStep("edit");
+      );
     },
     [],
   );
+  const patchEntry = useCallback(
+    (patch: Partial<ReportEntryDraft>) => patchActive({}, patch),
+    [patchActive],
+  );
+  const startEntry = useCallback(
+    (kind: Kind, patch: Partial<ReportEntryDraft> = {}) => {
+      geoRequest.current++;
+      setLocating(false);
+      replaceNewPhotos([]);
+      const item = blankItem(kind, today(), patch);
+      setItems([item]);
+      setActiveKey(itemKey(item));
+      setStep("edit");
+    },
+    [replaceNewPhotos],
+  );
+  // 帯・地図で写真を選んだとき、その1枚の入力へ切り替える
+  const selectItem = useCallback(
+    (key: string, focusMap: boolean) => {
+      const item = itemsRef.current.find(
+        candidate => itemKey(candidate) === key,
+      );
+      if (!item || (activeRef.current && itemKey(activeRef.current) === key))
+        return;
+      geoRequest.current++;
+      setLocating(false);
+      setLocationAccuracy(null);
+      setActiveKey(key);
+      if (
+        focusMap &&
+        item.entry.longitude != null &&
+        item.entry.latitude != null
+      )
+        onMapPointFocus?.([item.entry.longitude, item.entry.latitude], false);
+    },
+    [onMapPointFocus],
+  );
+  useEffect(() => {
+    const select = (event: Event) => {
+      const key = (event as CustomEvent<{ key: string }>).detail?.key;
+      if (key) selectItem(key, false);
+    };
+    window.addEventListener(MAP_COMPOSE_PHOTO_SELECT_EVENT, select);
+    return () =>
+      window.removeEventListener(MAP_COMPOSE_PHOTO_SELECT_EVENT, select);
+  }, [selectItem]);
 
   // 地点から近い対象を補完する。手動で選んだ対象は保ち、
   // 自動補完した対象は地点の変更に合わせて更新する。
   const applyPoint = useCallback(
     (point: [number, number], courseId?: string | null, manual = true) => {
-      const current = reportRef.current.entries[0];
-      if (!current) return;
+      const item = activeRef.current;
+      if (!item) return;
+      const current = item.entry;
       if (manual) {
-        locationEdited.current = true;
-        setPinOnly(true);
         onTargetChange?.(null);
         geoRequest.current++;
         setLocating(false);
@@ -611,18 +702,18 @@ export function CommunityComposer({
         longitude: point[0],
         latitude: point[1],
       };
-      if (current.kind !== "LIFT" && !targetEdited.current)
+      if (current.kind !== "LIFT" && !item.targetEdited)
         patch.courseId = courseId ?? nearestCourseId(point, mapData.courses);
-      else if (current.kind === "LIFT" && !targetEdited.current)
+      else if (current.kind === "LIFT" && !item.targetEdited)
         patch.liftId = nearestCourseId(point, mapData.lifts);
-      patchEntry(patch);
+      patchActive(manual ? { locationEdited: true, pinOnly: true } : {}, patch);
     },
-    [mapData, patchEntry, onTargetChange],
+    [mapData, patchActive, onTargetChange],
   );
 
   const applyMapTarget = useCallback(
     (target: ReportMapTarget) => {
-      const current = reportRef.current.entries[0];
+      const current = activeRef.current?.entry;
       if (target.kind === "POINT") {
         if (!current) return;
         // Keep the map in pin mode while filling the nearby target in the form.
@@ -638,7 +729,6 @@ export function CommunityComposer({
         return;
       }
       if (!current) {
-        targetEdited.current = true;
         startEntry(
           target.kind,
           target.kind === "COURSE"
@@ -648,16 +738,15 @@ export function CommunityComposer({
         return;
       }
       if (current.kind === target.kind) {
-        setPinOnly(false);
-        targetEdited.current = true;
-        patchEntry(
+        patchActive(
+          { pinOnly: false, targetEdited: true },
           target.kind === "COURSE"
             ? { courseId: target.id }
             : { liftId: target.id },
         );
       }
     },
-    [applyPoint, onTargetChange, patchEntry, startEntry],
+    [applyPoint, onTargetChange, patchActive, startEntry],
   );
 
   useEffect(() => {
@@ -674,10 +763,8 @@ export function CommunityComposer({
   const entryKey = entry?.clientKey;
   const entryLiftId = entry?.liftId;
   useEffect(() => {
-    const current = reportRef.current.entries.find(
-      item => item.clientKey === entryKey,
-    );
-    const speed = current?.liftSpeed;
+    const current = itemsRef.current.find(item => itemKey(item) === entryKey);
+    const speed = current?.entry.liftSpeed;
     setLiftSpeedText(
       restoredSpeed.current?.liftSpeedText ?? speed?.toString() ?? "",
     );
@@ -703,12 +790,14 @@ export function CommunityComposer({
       hasRestoredTime && restoredTime ? restoredTime.rideSecondsText : seconds,
     );
     restoredSpeed.current = null;
-    setShowErrors(false);
+    // 入力の足りない写真へ移したときは、足りない欄の警告を出したままにする
+    if (keepErrors.current) keepErrors.current = false;
+    else setShowErrors(false);
   }, [entryKey, entryLiftId]);
 
   const draftState = useRef({
-    pinOnly,
-    report,
+    items,
+    activeKey: active ? itemKey(active) : null,
     version,
     removedPhotoIds,
     liftSpeedText,
@@ -717,8 +806,8 @@ export function CommunityComposer({
     rideSecondsText,
   });
   draftState.current = {
-    pinOnly,
-    report,
+    items,
+    activeKey: active ? itemKey(active) : null,
     version,
     removedPhotoIds,
     liftSpeedText,
@@ -729,16 +818,21 @@ export function CommunityComposer({
   const persistDraft = useCallback(async () => {
     const scope = draftScope.current;
     if (!scope || !draftEnabled.current) return true;
+    // 写真は項目のあるものだけを、保存する順番と合わせて持つ
+    const photos = readNewPhotos().filter(photo =>
+      draftState.current.items.some(item => itemKey(item) === photo.key),
+    );
     const data = {
       ...draftState.current,
-      idempotencyKey: idempotencyKey.current,
-      timeEdited: timeEdited.current,
-      locationEdited: locationEdited.current,
-      targetEdited: targetEdited.current,
+      photoKeys: photos.map(photo => photo.key),
       photosMissing: photosMissing.current,
     };
     try {
-      const result = await saveDraft(scope, data, readNewPhotoFiles());
+      const result = await saveDraft(
+        scope,
+        data,
+        photos.map(photo => photo.file),
+      );
       if (
         mounted.current &&
         draftScope.current === scope &&
@@ -763,7 +857,7 @@ export function CommunityComposer({
         );
       return false;
     }
-  }, [readNewPhotoFiles]);
+  }, [readNewPhotos]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: Persist each input change through refs, including raw numeric text and photo selection.
   useEffect(() => {
     if (
@@ -772,8 +866,8 @@ export function CommunityComposer({
     )
       void persistDraft();
   }, [
-    report,
-    pinOnly,
+    items,
+    activeKey,
     version,
     removedPhotoIds,
     newPhotos,
@@ -808,7 +902,7 @@ export function CommunityComposer({
       return;
     }
     const request = ++geoRequest.current;
-    const key = reportRef.current.entries[0]?.clientKey;
+    const key = activeRef.current?.entry.clientKey;
     setLocating(true);
     setError("");
     try {
@@ -817,7 +911,7 @@ export function CommunityComposer({
           if (
             !mounted.current ||
             request !== geoRequest.current ||
-            reportRef.current.entries[0]?.clientKey !== key
+            activeRef.current?.entry.clientKey !== key
           )
             return;
           const { longitude, latitude, accuracy } = position.coords;
@@ -857,6 +951,30 @@ export function CommunityComposer({
         : null,
     );
   }, [entry?.latitude, entry?.longitude, onMapPointChange, step]);
+  // 場所の決まった写真を地図に並べる。中身が同じ間は送り直さない
+  const mapPhotos: ComposeMapPhoto[] =
+    step === "edit"
+      ? photoItems.flatMap(({ item, src }) =>
+          item.entry.longitude != null && item.entry.latitude != null
+            ? [
+                {
+                  key: itemKey(item),
+                  point: [item.entry.longitude, item.entry.latitude] as [
+                    number,
+                    number,
+                  ],
+                  url: src,
+                  selected: item === active,
+                },
+              ]
+            : [],
+        )
+      : [];
+  const mapPhotosKey = JSON.stringify(mapPhotos);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: mapPhotosKey が中身の変化を表す
+  useEffect(() => {
+    onMapPhotosChange?.(mapPhotos);
+  }, [mapPhotosKey, onMapPhotosChange]);
   // コブ・アイテムのコースは地点から決まるので、地図の選択は動かさない。
   const featureTarget =
     step !== "edit" || pinOnly
@@ -896,13 +1014,12 @@ export function CommunityComposer({
     setRemovedPhotoIds([]);
     setEditingPostId(null);
     setVersion(null);
-    setReport(blankReport());
+    setItems([]);
+    setActiveKey(null);
+    setSentKeys([]);
+    setSentTotal(0);
+    setSavedPostId(null);
     setError("");
-    timeEdited.current = false;
-    idempotencyKey.current = crypto.randomUUID();
-    locationEdited.current = false;
-    targetEdited.current = false;
-    setPinOnly(false);
     photosMissing.current = false;
     draftEnabled.current = true;
     setDraftNotice("");
@@ -913,76 +1030,189 @@ export function CommunityComposer({
   };
 
   const addPhotos = async (files: FileList | null) => {
-    if (!files?.length || processingPhotos) return;
+    const current = activeRef.current;
+    if (!files?.length || processingPhotos || sending || !current) return;
     const selected = [...files];
-    if (selected.length !== MAX_PHOTOS) {
-      setError("写真は1枚だけ選択してください。");
+    const editing = Boolean(editingPostId);
+    const room = editing ? 1 : MAX_COMPOSER_PHOTOS - photoCount;
+    if (selected.length > room) {
+      setError(
+        editing
+          ? "写真は1枚だけ選択してください。"
+          : photoCount
+            ? `写真は${MAX_COMPOSER_PHOTOS}枚までです。あと${room}枚選べます。`
+            : `写真は${MAX_COMPOSER_PHOTOS}枚までです。`,
+      );
       return;
     }
-    if (selected.some(file => file.size > MAX_PHOTO_BYTES)) {
-      setError("写真は1枚8MB以下にしてください。");
+    if (selected.some(file => file.size > MAX_SOURCE_PHOTO_BYTES)) {
+      setError("写真は1枚40MB以下にしてください。");
       return;
     }
-    const entryKey = reportRef.current.entries[0]?.clientKey;
+    const kind = current.entry.kind;
     const scope = draftScope.current;
     setProcessingPhotos(true);
     setError("");
     try {
-      const { file, takenAt, gps } = await prepareComposerPhoto(selected[0]);
+      // 1枚ずつ、撮影情報を読んでから端末で縮める
+      const prepared: Awaited<ReturnType<typeof prepareComposerPhoto>>[] = [];
+      let failure = "";
+      for (const file of selected) {
+        try {
+          prepared.push(await prepareComposerPhoto(file));
+        } catch (cause) {
+          failure =
+            cause instanceof Error
+              ? cause.message
+              : "写真を準備できませんでした。";
+        }
+      }
       // 準備中に種類を選び直したら、別の項目には付けない。
+      const base = itemsRef.current;
       if (
         !mounted.current ||
         draftScope.current !== scope ||
-        reportRef.current.entries[0]?.clientKey !== entryKey
-      ) {
+        base[0]?.entry.kind !== kind
+      )
         return;
+      if (failure)
+        setError(
+          selected.length > 1
+            ? `${selected.length - prepared.length}枚の写真を準備できませんでした。${failure}`
+            : failure,
+        );
+      if (!prepared.length) return;
+      const hasNewPhoto = (item: ComposerItem) =>
+        readNewPhotos().some(photo => photo.key === itemKey(item));
+      // 写真のない入力中の項目があれば、1枚目をそこへ付ける（入力を保つ）。
+      // 2枚目からは、同じ種類の項目を写真ごとに足す
+      let open = editing ? base[0] : base.find(item => !hasNewPhoto(item));
+      const locked = lockedTargetRef.current;
+      // 撮影日時のない写真には、1つ前の写真の日時を入れておく（あとで直せる）
+      let previous: { observedOn: string; observedTime: string | null } | null =
+        null;
+      const next = [...base];
+      const added: ComposerItem[] = [];
+      for (const photo of prepared) {
+        const blank: ComposerItem =
+          open ??
+          blankItem(
+            kind,
+            today(),
+            locked?.kind === "COURSE" && kind !== "LIFT"
+              ? { courseId: locked.id }
+              : locked?.kind === "LIFT" && kind === "LIFT"
+                ? { liftId: locked.id }
+                : {},
+          );
+        let item = withPhotoMeta(blank, photo.takenAt, photo.gps, mapData);
+        if (!photo.takenAt && !item.timeEdited && previous)
+          item = { ...item, ...previous };
+        if (item.observedTime)
+          previous = {
+            observedOn: item.observedOn,
+            observedTime: item.observedTime,
+          };
+        const index = next.findIndex(
+          candidate => itemKey(candidate) === itemKey(blank),
+        );
+        if (index >= 0) next[index] = item;
+        else next.push(item);
+        added.push(item);
+        setNewPhoto(itemKey(item), photo.file);
+        open = undefined;
       }
-      replaceNewPhotos([file]);
-      setRemovedPhotoIds(savedPhotos.map(photo => photo.id));
+      if (editing) setRemovedPhotoIds(savedPhotos.map(photo => photo.id));
       photosMissing.current = false;
-      if (takenAt && !timeEdited.current) {
-        timeEdited.current = true;
-        const { observedOn, observedTime } = takenAt;
-        setReport(current => ({ ...current, observedOn, observedTime }));
-      }
-      const current = reportRef.current.entries[0];
-      if (
-        gps &&
-        current &&
-        !locationEdited.current &&
-        current.latitude == null
-      ) {
-        applyPoint(gps, undefined, false);
-        // 入った場所が合っているか、その場で地図で確かめられるようにする
-        onMapPointFocus?.(gps);
-      }
-    } catch (cause) {
-      if (!mounted.current || draftScope.current !== scope) return;
-      setError(
-        cause instanceof Error ? cause.message : "写真を準備できませんでした。",
-      );
+      const sorted = editing ? next : sortItemsByTime(next);
+      setItems(sorted);
+      // 場所の決まっていない写真があればそこから、なければ足した1枚目から入力する
+      const first =
+        sorted.find(
+          item =>
+            added.includes(item) &&
+            missingPlace(itemMissing(item, true, mapData, resortId, editing)),
+        ) ??
+        sorted.find(item => added.includes(item)) ??
+        sorted[0];
+      setActiveKey(itemKey(first));
+      // 入った場所が合っているか、その場で地図で確かめられるようにする
+      const placed =
+        first.entry.longitude != null && first.entry.latitude != null
+          ? first
+          : sorted.find(
+              item =>
+                added.includes(item) &&
+                item.entry.longitude != null &&
+                item.entry.latitude != null,
+            );
+      if (placed?.entry.longitude != null && placed.entry.latitude != null)
+        onMapPointFocus?.(
+          [placed.entry.longitude, placed.entry.latitude],
+          true,
+          // 選んだ写真が地図に並んだところを、まとめて見せる
+          sorted.flatMap(item =>
+            item.entry.longitude != null &&
+            item.entry.latitude != null &&
+            readNewPhotos().some(photo => photo.key === itemKey(item))
+              ? [
+                  [item.entry.longitude, item.entry.latitude] as [
+                    number,
+                    number,
+                  ],
+                ]
+              : [],
+          ),
+        );
     } finally {
       if (mounted.current && draftScope.current === scope)
         setProcessingPhotos(false);
     }
   };
 
-  const save = () => {
-    if (processingPhotos || locating || !entry) return;
-    if (photoCount > MAX_PHOTOS) {
-      setError(
-        "写真は1件の投稿で1枚までです。不要な写真を削除するか、選び直してください。",
-      );
+  // 写真を外す。写真ごとの項目が並んでいるときは、その項目ごと外す
+  const removePhoto = (item: ComposerItem, savedId: string | null) => {
+    if (savedId) {
+      setRemovedPhotoIds(current => [...current, savedId]);
       return;
     }
-    if (Object.keys(missing).length) {
-      setShowErrors(true);
-      setError("未入力の必須項目があります。");
+    const key = itemKey(item);
+    removeNewPhotos([key]);
+    if (itemsRef.current.length <= 1) return;
+    const index = itemsRef.current.findIndex(
+      candidate => itemKey(candidate) === key,
+    );
+    const rest = itemsRef.current.filter(
+      candidate => itemKey(candidate) !== key,
+    );
+    setItems(rest);
+    setActiveKey(itemKey(rest[Math.min(index, rest.length - 1)]));
+  };
+
+  const showFirstIncomplete = () => {
+    const incomplete = itemsRef.current.find(
+      item => Object.keys(missingOf(item)).length > 0,
+    );
+    if (!incomplete) return false;
+    keepErrors.current =
+      activeRef.current != null &&
+      itemKey(activeRef.current) !== itemKey(incomplete);
+    setActiveKey(itemKey(incomplete));
+    setShowErrors(true);
+    requestAnimationFrame(() =>
       requestAnimationFrame(() =>
         document
           .querySelector("[data-field-error]")
           ?.scrollIntoView({ behavior: "smooth", block: "center" }),
-      );
+      ),
+    );
+    return true;
+  };
+
+  const save = async () => {
+    if (processingPhotos || locating || busy || !entry) return;
+    if (showFirstIncomplete()) {
+      setError("未入力の必須項目があります。");
       return;
     }
     setShowErrors(false);
@@ -990,86 +1220,117 @@ export function CommunityComposer({
       setError("プレビューでは送信できません。");
       return;
     }
-    const draft = {
-      observedOn: report.observedOn,
-      observedTime: report.observedTime,
-      entries: [{ ...entry, body: entry.body.trim() }],
-    };
-    const parsed = reportDraftSchema.safeParse(draft);
-    if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "入力を確認してください。");
-      return;
+    // 送る前に全件の形を確かめ、途中で止まる原因を先に出す
+    const jobs = [];
+    for (const item of itemsRef.current) {
+      const parsed = reportDraftSchema.safeParse({
+        observedOn: item.observedOn,
+        observedTime: item.observedTime,
+        entries: [{ ...item.entry, body: item.entry.body.trim() }],
+      });
+      if (!parsed.success) {
+        setActiveKey(itemKey(item));
+        setError(parsed.error.issues[0]?.message ?? "入力を確認してください。");
+        return;
+      }
+      jobs.push({ item, report: parsed.data });
     }
-    const form = new FormData();
-    for (const { file } of newPhotos)
-      form.append(`photos:${entry.clientKey}`, file);
-    startTransition(async () => {
-      const submittingScope = draftScope.current;
-      try {
-        const destinationResortId = editingPostId
-          ? resortId
-          : reportResortId(mapData, entry, resortId);
-        const result = await submitReport(
+    const submittingScope = draftScope.current;
+    const stale = () =>
+      !mounted.current || draftScope.current !== submittingScope;
+    setError("");
+    setSentKeys([]);
+    setSending({ done: 0, total: jobs.length });
+    const outcome = await sendReportsInOrder(
+      jobs,
+      ({ item, report: draft }) => {
+        const key = itemKey(item);
+        const form = new FormData();
+        const photo = readNewPhotos().find(candidate => candidate.key === key);
+        if (photo) form.append(`photos:${key}`, photo.file);
+        return submitReport(
           editingPostId && version != null
             ? {
                 operation: "update",
                 input: {
                   postId: editingPostId,
                   version,
-                  report: parsed.data,
+                  report: draft,
                   removePhotoIds: removedPhotoIds,
                 },
               }
             : {
                 operation: "publish",
                 input: {
-                  resortId: destinationResortId,
-                  report: parsed.data,
-                  idempotencyKey: idempotencyKey.current,
+                  resortId: reportResortId(mapData, item.entry, resortId),
+                  report: draft,
+                  idempotencyKey: item.idempotencyKey,
                 },
               },
           form,
         );
-        if (!result.ok) {
-          if (!mounted.current || draftScope.current !== submittingScope)
-            return;
-          setError(result.error);
-          return;
-        }
-        if (!mounted.current || draftScope.current !== submittingScope) return;
-        geoRequest.current++;
-        setLocating(false);
-        draftEnabled.current = false;
-        setError("");
-        setRestoredNotice("");
-        setSavedPostId(result.data.id);
-        setStep("done");
-        onMapPickModeChange?.(null);
-        rememberCommunityPost(resortId);
-        if (destinationResortId !== resortId)
-          rememberCommunityPost(destinationResortId);
-        if (submittingScope) {
-          // IndexedDB cleanup must not delay the saved confirmation screen.
-          void deleteDraft(submittingScope).catch(() => {
-            if (mounted.current && draftScope.current === submittingScope)
-              setDraftNotice(
-                "投稿は完了しましたが、端末の下書きを削除できませんでした。",
-              );
-          });
-        }
-      } catch {
+      },
+      {
+        cancelled: stale,
+        onSent: ({ item }, _id, count) => {
+          setSentKeys(current => [...current, itemKey(item)]);
+          setSending({ done: count, total: jobs.length });
+          rememberCommunityPost(resortId);
+          const destination = editingPostId
+            ? resortId
+            : reportResortId(mapData, item.entry, resortId);
+          if (destination !== resortId) rememberCommunityPost(destination);
+        },
+      },
+    );
+    if (outcome.cancelled || stale()) return;
+    setSending(null);
+    const sent = outcome.sent.map(({ job }) => itemKey(job.item));
+    const sentIds = outcome.sent.map(({ id }) => id);
+    const { failure } = outcome;
+    if (!sent.length) {
+      setError(failure);
+      return;
+    }
+    setSavedPostId(current => current ?? sentIds[0]);
+    setSentTotal(current => current + sent.length);
+    if (failure) {
+      // 送れた分は外し、残った写真だけをこの画面に残す（続きから送れる）
+      const rest = itemsRef.current.filter(
+        item => !sent.includes(itemKey(item)),
+      );
+      removeNewPhotos(sent);
+      setItems(rest);
+      setActiveKey(rest[0] ? itemKey(rest[0]) : null);
+      setSentKeys([]);
+      setError(
+        `${sent.length}件を投稿しました。残り${rest.length}件を送れませんでした。${failure}`,
+      );
+      return;
+    }
+    geoRequest.current++;
+    setLocating(false);
+    draftEnabled.current = false;
+    setError("");
+    setRestoredNotice("");
+    setStep("done");
+    onMapPickModeChange?.(null);
+    if (submittingScope) {
+      // IndexedDB cleanup must not delay the saved confirmation screen.
+      void deleteDraft(submittingScope).catch(() => {
         if (mounted.current && draftScope.current === submittingScope)
-          setError(
-            "送信結果を確認できませんでした。入力内容は残っています。投稿一覧を確認してから、もう一度お試しください。",
+          setDraftNotice(
+            "投稿は完了しましたが、端末の下書きを削除できませんでした。",
           );
-      }
-    });
+      });
+    }
   };
 
   const close = () => {
     geoRequest.current++;
     onMapPickModeChange?.(null);
     onMapPointChange?.(null);
+    onMapPhotosChange?.([]);
     onClose?.();
   };
   const requestClose = async () => {
@@ -1088,14 +1349,22 @@ export function CommunityComposer({
   useEffect(() => {
     if (!embedded) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || confirmClose || photoPreview) return;
+      if (event.key !== "Escape" || confirmClose || confirmBack || photoPreview)
+        return;
       event.stopPropagation();
       event.preventDefault();
       void requestCloseRef.current();
     };
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, [embedded, confirmClose, photoPreview]);
+  }, [embedded, confirmClose, confirmBack, photoPreview]);
+  const backToChoose = () => {
+    replaceNewPhotos([]);
+    setError("");
+    setItems([]);
+    setActiveKey(null);
+    setStep("choose");
+  };
   const header = (title: string, onBack?: () => void) => (
     <PanelHeader
       title={title}
@@ -1119,12 +1388,14 @@ export function CommunityComposer({
     >
       {header(
         title,
-        step === "edit" && !editingPostId && lockedTarget?.kind !== "LIFT"
+        step === "edit" &&
+          !editingPostId &&
+          !sending &&
+          lockedTarget?.kind !== "LIFT"
           ? () => {
-              replaceNewPhotos([]);
-              setError("");
-              setReport(current => ({ ...current, entries: [] }));
-              setStep("choose");
+              // 写真を何枚も選んだあとは、消す前に確かめる
+              if (itemsRef.current.length > 1) setConfirmBack(true);
+              else backToChoose();
             }
           : undefined,
       )}
@@ -1152,6 +1423,27 @@ export function CommunityComposer({
           onClose={() => setPhotoPreview(null)}
         />
       )}
+      <AlertDialog open={confirmBack} onOpenChange={setConfirmBack}>
+        <AlertDialogContent overlayClassName="z-[900]" className="z-[901]">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              選んだ写真と入力を消して、種類を選び直しますか？
+            </AlertDialogTitle>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>入力に戻る</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                setConfirmBack(false);
+                backToChoose();
+              }}
+            >
+              消して選び直す
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog open={confirmClose} onOpenChange={setConfirmClose}>
         <AlertDialogContent overlayClassName="z-[900]" className="z-[901]">
           <AlertDialogHeader>
@@ -1182,7 +1474,8 @@ export function CommunityComposer({
                 if (!mounted.current || draftScope.current !== scope) return;
                 setConfirmClose(false);
                 replaceNewPhotos([]);
-                setReport(blankReport());
+                setItems([]);
+                setActiveKey(null);
                 setDraftNotice("");
                 setRestoredNotice("");
                 if (!onClose) setStep("choose");
@@ -1288,7 +1581,7 @@ export function CommunityComposer({
                 return;
               }
               setError("");
-              setStep(reportRef.current.entries.length ? "edit" : "choose");
+              setStep(itemsRef.current.length ? "edit" : "choose");
             })
           }
         >
@@ -1302,7 +1595,11 @@ export function CommunityComposer({
       "現地レポート",
       <div className="space-y-3 p-3 md:p-4">
         <p className="text-base font-semibold text-gray-900 md:text-lg">
-          {version != null ? "更新しました" : "投稿ありがとうございます"}
+          {version != null
+            ? "更新しました"
+            : sentTotal > 1
+              ? `${sentTotal}件を投稿しました`
+              : "投稿ありがとうございます"}
         </p>
         <Button variant="outline" className="w-full" onClick={resetForNext}>
           続けて投稿する
@@ -1359,6 +1656,10 @@ export function CommunityComposer({
   }
 
   const hasLocation = entry.latitude != null && entry.longitude != null;
+  const activePhoto = active ? photoOf(active) : null;
+  // 送信中に、いま送っている1枚へ読み込み中の印を出すための順番
+  const sendOrder = (key: string) =>
+    items.findIndex(item => itemKey(item) === key);
 
   const targetSelect = (lift: boolean, optional: boolean) => {
     const options = lift ? mapData.lifts : mapData.courses;
@@ -1386,13 +1687,12 @@ export function CommunityComposer({
               label: optionName(item),
             })),
           ]}
-          onValueChange={next => {
-            setPinOnly(false);
-            targetEdited.current = true;
-            patchEntry(
+          onValueChange={next =>
+            patchActive(
+              { pinOnly: false, targetEdited: true },
               lift ? { liftId: next || null } : { courseId: next || null },
-            );
-          }}
+            )
+          }
         >
           <SelectTrigger
             aria-label={lift ? "リフト" : "コース"}
@@ -1413,7 +1713,7 @@ export function CommunityComposer({
     );
   };
   const statusField = (values: readonly (keyof typeof STATUS_STYLES)[]) => (
-    <Field label="状況" required error={fieldError("状況")}>
+    <Field label="状況" required={!activePhoto} error={fieldError("状況")}>
       <fieldset className="flex flex-wrap gap-1">
         <legend className="sr-only">状況</legend>
         {values.map(status => {
@@ -1471,92 +1771,147 @@ export function CommunityComposer({
       </Field>
     );
 
-  const allPhotos = [
-    ...visibleSavedPhotos.map(photo => ({
-      key: photo.id,
-      src: photoUrl(photo.id),
-      remove: () => setRemovedPhotoIds(current => [...current, photo.id]),
-    })),
-    ...newPhotos.map(photo => ({
-      key: photo.url,
-      src: photo.url,
-      remove: () => removeNewPhoto(photo.url),
-    })),
-  ];
+  const editing = Boolean(editingPostId);
+  const canAddPhoto =
+    !sending && (editing ? true : photoCount < MAX_COMPOSER_PHOTOS);
 
   const form = (
     <div className="w-full min-w-0 space-y-3 p-3 md:p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          className="h-16 w-16 flex-col gap-0 px-0 text-xs text-gray-600"
-          disabled={processingPhotos}
-          onClick={() => document.getElementById("community-photo")?.click()}
-        >
-          {processingPhotos ? (
-            <Spinner className="size-5" />
-          ) : (
-            <Images className="size-5" />
-          )}
-          {photoCount > 0 ? "写真を変更" : "写真を選択"}
-          <span className="text-xs leading-3 text-gray-400">任意</span>
-        </Button>
+      {/* 選んだ写真の帯。撮った時刻の順に並べ、押した1枚の入力に切り替える */}
+      <div className="-mx-3 flex scroll-px-3 gap-1.5 overflow-x-auto overscroll-x-contain px-3 pt-1.5 md:-mx-4 md:scroll-px-4 md:px-4">
+        {photoItems.map(({ item, src, savedId }) => {
+          const key = itemKey(item);
+          const selected = item === active;
+          const lacks = missingOf(item);
+          const incomplete = Object.keys(lacks).length > 0;
+          const sent = sentKeys.includes(key);
+          const sendingNow =
+            sending != null && !sent && sentKeys.length === sendOrder(key);
+          return (
+            <div key={key} className="relative shrink-0">
+              <button
+                type="button"
+                ref={selected ? scrollSelectedIntoView : undefined}
+                aria-label={selected ? "写真を拡大" : "この写真を入力する"}
+                aria-pressed={multiple ? selected : undefined}
+                className="block rounded-lg focus-visible:outline-2 focus-visible:outline-blue-600"
+                onClick={event => {
+                  if (!selected) {
+                    selectItem(key, true);
+                    return;
+                  }
+                  const image = event.currentTarget.querySelector("img");
+                  setPhotoPreview({
+                    photo: {
+                      id: key,
+                      src,
+                      width: image?.naturalWidth || 64,
+                      height: image?.naturalHeight || 64,
+                    },
+                    anchor: event.currentTarget,
+                  });
+                }}
+              >
+                <Image
+                  src={src}
+                  alt="追加した写真"
+                  width={64}
+                  height={64}
+                  unoptimized
+                  className={cn(
+                    "size-16 rounded-lg border object-cover",
+                    multiple && selected
+                      ? "border-sky-600 ring-2 ring-sky-600"
+                      : "border-gray-200",
+                  )}
+                />
+                {multiple && (
+                  <span
+                    className={cn(
+                      "mt-0.5 block text-center text-xs leading-4 tabular-nums",
+                      missingPlace(lacks)
+                        ? "font-semibold text-amber-700"
+                        : "text-gray-600",
+                    )}
+                  >
+                    {missingPlace(lacks)
+                      ? "場所なし"
+                      : (item.observedTime ?? "--:--")}
+                  </span>
+                )}
+              </button>
+              {(sent || sendingNow) && (
+                <span className="pointer-events-none absolute inset-x-0 top-0 flex size-16 items-center justify-center rounded-lg bg-black/40 text-white">
+                  {sent ? (
+                    <Check className="size-6" strokeWidth={3} />
+                  ) : (
+                    <Spinner className="size-5" />
+                  )}
+                </span>
+              )}
+              {multiple &&
+                !sending &&
+                (incomplete || item.entry.body.trim()) && (
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "pointer-events-none absolute top-0.5 left-0.5 flex size-5 items-center justify-center rounded-full border border-white text-xs leading-none font-bold",
+                      incomplete
+                        ? "bg-amber-400 text-gray-900"
+                        : "bg-gray-900 text-white",
+                    )}
+                  >
+                    {incomplete ? "!" : <MessageCircle className="size-3" />}
+                  </span>
+                )}
+              {(!multiple || selected) && !sending && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  aria-label="写真を削除"
+                  className="absolute -top-1.5 -right-1.5 size-5 min-w-5 rounded-full border border-gray-200 bg-white p-0 text-gray-600 shadow-sm hover:bg-gray-50"
+                  onClick={() => removePhoto(item, savedId)}
+                >
+                  <X size={12} strokeWidth={2.5} />
+                </Button>
+              )}
+            </div>
+          );
+        })}
+        {canAddPhoto && (
+          <Button
+            type="button"
+            variant="outline"
+            className={cn(
+              "h-16 w-16 shrink-0 flex-col gap-0 px-0 text-xs text-gray-600",
+              photoCount > 0 && !editing && "border-dashed",
+            )}
+            disabled={processingPhotos}
+            onClick={() => document.getElementById("community-photo")?.click()}
+          >
+            {processingPhotos ? (
+              <Spinner className="size-5" />
+            ) : (
+              <Images className="size-5" />
+            )}
+            {photoCount === 0 ? "写真を選択" : editing ? "写真を変更" : "追加"}
+            {photoCount === 0 && (
+              <span className="text-xs leading-3 text-gray-400">任意</span>
+            )}
+          </Button>
+        )}
         <input
           id="community-photo"
           type="file"
           accept="image/*,image/heic,image/heif,.heic,.heif"
+          multiple={!editing}
           className="hidden"
           onChange={event => {
             void addPhotos(event.currentTarget.files);
             event.currentTarget.value = "";
           }}
         />
-        {allPhotos.map(photo => (
-          <div key={photo.key} className="relative">
-            <button
-              type="button"
-              aria-label="写真を拡大"
-              className="block rounded-lg focus-visible:outline-2 focus-visible:outline-blue-600"
-              onClick={event => {
-                const image = event.currentTarget.querySelector("img");
-                setPhotoPreview({
-                  photo: {
-                    id: photo.key,
-                    src: photo.src,
-                    width: image?.naturalWidth || 64,
-                    height: image?.naturalHeight || 64,
-                  },
-                  anchor: event.currentTarget,
-                });
-              }}
-            >
-              <Image
-                src={photo.src}
-                alt="追加した写真"
-                width={64}
-                height={64}
-                unoptimized
-                className="size-16 rounded-lg border border-gray-200 object-cover"
-              />
-            </button>
-            <Button
-              type="button"
-              variant="ghost"
-              aria-label="写真を削除"
-              className="absolute -top-1.5 -right-1.5 size-5 min-w-5 rounded-full border border-gray-200 bg-white p-0 text-gray-600 shadow-sm hover:bg-gray-50"
-              onClick={photo.remove}
-            >
-              <X size={12} strokeWidth={2.5} />
-            </Button>
-          </div>
-        ))}
       </div>
-      {photoCount > MAX_PHOTOS && (
-        <p role="alert" className="text-xs text-red-600">
-          写真は1枚までです。不要な写真を削除するか、選び直してください。
-        </p>
-      )}
       <Field label="日時" required error={fieldError("日時")}>
         <div className="grid min-w-0 grid-cols-1 gap-1 @min-[21rem]/composer:grid-cols-[minmax(0,1fr)_6.5rem]">
           <div className="min-w-0 max-w-full overflow-hidden">
@@ -1566,13 +1921,12 @@ export function CommunityComposer({
               className={cn("h-8 min-w-0", styles.nativeDateTime)}
               max={today()}
               value={report.observedOn}
-              onChange={event => {
-                timeEdited.current = true;
-                setReport(current => ({
-                  ...current,
+              onChange={event =>
+                patchActive({
+                  timeEdited: true,
                   observedOn: event.target.value,
-                }));
-              }}
+                })
+              }
             />
           </div>
           <div className="min-w-0 max-w-full overflow-hidden">
@@ -1581,13 +1935,12 @@ export function CommunityComposer({
               aria-label="時刻"
               className={cn("h-8 min-w-0", styles.nativeDateTime)}
               value={report.observedTime ?? ""}
-              onChange={event => {
-                timeEdited.current = true;
-                setReport(current => ({
-                  ...current,
+              onChange={event =>
+                patchActive({
+                  timeEdited: true,
                   observedTime: event.target.value || null,
-                }));
-              }}
+                })
+              }
             />
           </div>
         </div>
@@ -1597,10 +1950,9 @@ export function CommunityComposer({
             variant="outline"
             aria-label="現在時刻を取得"
             className="h-8 shrink-0 px-2 text-xs whitespace-nowrap md:text-sm"
-            onClick={() => {
-              timeEdited.current = true;
-              setReport(current => ({ ...current, ...currentTokyoDateTime() }));
-            }}
+            onClick={() =>
+              patchActive({ timeEdited: true, ...currentTokyoDateTime() })
+            }
           >
             <Clock3 size={14} />
             現在時刻を取得
@@ -1636,11 +1988,13 @@ export function CommunityComposer({
                 aria-label="場所を消す"
                 className="size-5 min-w-5 shrink-0 rounded-full p-0 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
                 onClick={() => {
-                  locationEdited.current = true;
                   geoRequest.current++;
                   setLocating(false);
                   setLocationAccuracy(null);
-                  patchEntry({ latitude: null, longitude: null });
+                  patchActive(
+                    { locationEdited: true },
+                    { latitude: null, longitude: null },
+                  );
                 }}
               >
                 <X size={14} />
@@ -1938,6 +2292,8 @@ export function CommunityComposer({
     </div>
   );
 
+  // 写真ごとの入力が残っている間は送れない。残っている写真へ移る1行を出す
+  const blocked = multiple && incompleteItems.length > 0;
   const footer = (
     <div className="shrink-0 space-y-1.5 border-t border-gray-200 p-3 md:px-4">
       {error && (
@@ -1950,15 +2306,45 @@ export function CommunityComposer({
           プレビュー中（送信できません）
         </p>
       )}
+      {blocked && !sending && (
+        <Button
+          type="button"
+          variant="outline"
+          className="h-8 w-full justify-between border-amber-300 bg-amber-50 px-2.5 text-sm font-semibold whitespace-nowrap text-amber-900 hover:bg-amber-100 hover:text-amber-900"
+          onClick={showFirstIncomplete}
+        >
+          {incompleteItems.every(item => missingPlace(missingOf(item)))
+            ? "場所を決めていない写真"
+            : "入力が残っている写真"}{" "}
+          {incompleteItems.length}枚
+          <ChevronRight className="size-4" />
+        </Button>
+      )}
       <Button
         className="h-9 w-full"
-        disabled={busy || processingPhotos || locating}
-        onClick={save}
+        disabled={busy || processingPhotos || locating || blocked}
+        onClick={() => void save()}
       >
-        {busy ? "送信中…" : editingPostId ? "更新する" : "投稿する"}
+        {sending
+          ? sending.total > 1
+            ? `送信中… ${Math.min(sending.done + 1, sending.total)}/${sending.total}`
+            : "送信中…"
+          : editingPostId
+            ? "更新する"
+            : sentTotal > 0
+              ? `残り${items.length}枚を送る`
+              : multiple
+                ? `${items.length}枚を投稿`
+                : "投稿する"}
       </Button>
     </div>
   );
 
-  return shell(ENTRY_KINDS[entry.kind], form, footer);
+  return shell(
+    multiple
+      ? `${ENTRY_KINDS[entry.kind]}・写真 ${items.length}枚`
+      : ENTRY_KINDS[entry.kind],
+    form,
+    footer,
+  );
 }

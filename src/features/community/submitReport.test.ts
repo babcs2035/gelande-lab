@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ReportSubmission } from "./submitReport";
-import { submitReport } from "./submitReport";
+import { sendReportsInOrder, submitReport } from "./submitReport";
 
 const command: ReportSubmission = {
   operation: "publish",
@@ -115,4 +115,56 @@ test("preserves business errors and returns a confirmed success id", async () =>
     error: "同時編集されています。",
   });
   assert.deepEqual(success, { ok: true, data: { id: "post-a" } });
+});
+
+test("reports go out one by one and stop at the first failure", async () => {
+  const calls: string[] = [];
+  const progress: number[] = [];
+  const outcome = await sendReportsInOrder(
+    ["a", "b", "c", "d"],
+    async job => {
+      calls.push(job);
+      return job === "c"
+        ? { ok: false, error: "投稿が集中しています。" }
+        : { ok: true, data: { id: `post-${job}` } };
+    },
+    { onSent: (_job, _id, count) => progress.push(count) },
+  );
+  // 3件目で止まり、4件目は送らない。送れた2件はそのまま返す
+  assert.deepEqual(calls, ["a", "b", "c"]);
+  assert.deepEqual(progress, [1, 2]);
+  assert.deepEqual(outcome, {
+    sent: [
+      { job: "a", id: "post-a" },
+      { job: "b", id: "post-b" },
+    ],
+    failure: "投稿が集中しています。",
+    cancelled: false,
+  });
+});
+
+test("a thrown send keeps the rest unsent, and closing the screen stops the queue", async () => {
+  const thrown = await sendReportsInOrder(["a", "b"], async () => {
+    throw new Error("offline");
+  });
+  assert.equal(thrown.sent.length, 0);
+  assert.match(thrown.failure, /送信結果を確認できませんでした/);
+
+  let closed = false;
+  const calls: string[] = [];
+  const cancelled = await sendReportsInOrder(
+    ["a", "b", "c"],
+    async job => {
+      calls.push(job);
+      closed = job === "b";
+      return { ok: true, data: { id: job } };
+    },
+    { cancelled: () => closed },
+  );
+  assert.deepEqual(calls, ["a", "b"]);
+  assert.deepEqual(cancelled, {
+    sent: [{ job: "a", id: "a" }],
+    failure: "",
+    cancelled: true,
+  });
 });

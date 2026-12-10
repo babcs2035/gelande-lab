@@ -86,3 +86,38 @@ export async function submitReport(
     clearTimeout(timer);
   }
 }
+
+const UNCONFIRMED_SEND =
+  "送信結果を確認できませんでした。入力内容は残っています。投稿一覧を確認してから、もう一度お試しください。";
+
+/**
+ * 写真1枚＝1件として、1件ずつ順に送る。途中で失敗したらそこで止め、残りは送らない
+ * （送れた分と、止まった理由を返す。残りは同じ鍵でそのまま送り直せる）。
+ */
+export async function sendReportsInOrder<Job>(
+  jobs: readonly Job[],
+  send: (job: Job) => Promise<ActionResult<{ id: string }>>,
+  options: {
+    /** 1件送れるたびに呼ぶ（進み具合の表示用） */
+    onSent?: (job: Job, id: string, sentCount: number) => void;
+    /** 画面を閉じたなど、続きを送らないとき true */
+    cancelled?: () => boolean;
+  } = {},
+): Promise<{
+  sent: { job: Job; id: string }[];
+  failure: string;
+  cancelled: boolean;
+}> {
+  const sent: { job: Job; id: string }[] = [];
+  for (const job of jobs) {
+    const result = await send(job).catch(() => ({
+      ok: false as const,
+      error: UNCONFIRMED_SEND,
+    }));
+    if (options.cancelled?.()) return { sent, failure: "", cancelled: true };
+    if (!result.ok) return { sent, failure: result.error, cancelled: false };
+    sent.push({ job, id: result.data.id });
+    options.onSent?.(job, result.data.id, sent.length);
+  }
+  return { sent, failure: "", cancelled: false };
+}

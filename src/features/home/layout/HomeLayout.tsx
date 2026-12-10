@@ -379,7 +379,10 @@ export const HomeLayout = ({
       if (detail?.mode) revealMapBehindDetail();
     };
     // 投稿の入力中に、写真の位置情報から場所が入ったとき
-    const handleFocusPoint = () => revealMapBehindDetail();
+    const handleFocusPoint = (event: Event) => {
+      const detail = (event as CustomEvent<{ reveal?: boolean }>).detail;
+      if (detail?.reveal !== false) revealMapBehindDetail();
+    };
     window.addEventListener(MAP_HIGHLIGHT_EVENT, handleHighlight);
     window.addEventListener(MAP_PICK_MODE_EVENT, handlePickMode);
     window.addEventListener(MAP_FOCUS_POINT_EVENT, handleFocusPoint);

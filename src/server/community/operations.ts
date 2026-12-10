@@ -108,6 +108,7 @@ export async function getCommunityFeed(input: FeedInput) {
           to: observedOnSchema.optional(),
           sort: z.enum(["created", "observed"]).optional(),
           authorId: idSchema.optional(),
+          group: z.boolean().optional(),
           cursor: idSchema.optional(),
         })
         .parse(input),
@@ -268,6 +269,19 @@ function prepareEntry(report: ReportDraft, options: CommunityMapData) {
   };
 }
 
+/** コース・リフトは、写真が無ければ状況を必須にする（写真だけの投稿は状況を省ける） */
+function requireStatusOrPhoto(
+  entry: { kind: string; status: string | null },
+  photoCount: number,
+) {
+  if (
+    (entry.kind === "COURSE" || entry.kind === "LIFT") &&
+    !entry.status &&
+    photoCount === 0
+  )
+    throw new Error("状況を選択するか、写真を付けてください。");
+}
+
 export async function publishReport(input: unknown, photos: FormData) {
   return result(async () => {
     const id = await requireUserId();
@@ -288,10 +302,12 @@ export async function publishReport(input: unknown, photos: FormData) {
       select: { id: true },
     });
     if (prior) return prior;
-    await consumeWriteLimit("post", id, 30);
+    // 写真9枚を1件ずつ送るので、まとめて数回送っても止まらない数にする
+    await consumeWriteLimit("post", id, 60);
     const options = await courseOptions(batch.resortId);
     const entry = prepareEntry(batch.report, options);
     const normalized = await readReportPhotos(photos, entry.clientKey);
+    requireStatusOrPhoto(entry, normalized.length);
     const saved = await prisma.$transaction(
       async tx => {
         await writableUser(tx, id);
@@ -381,6 +397,7 @@ export async function updateReport(
       });
       if (retained + uploaded.length > 1)
         throw new Error("写真は1件の投稿で1枚までです。");
+      requireStatusOrPhoto(entry, retained + uploaded.length);
       const updated = await tx.communityPost.updateMany({
         where: { id: postId, authorId: id, version, status: "VISIBLE" },
         data: {

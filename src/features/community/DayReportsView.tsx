@@ -37,6 +37,7 @@ import { resolveMapEntries } from "./mapOverlay";
 import {
   highlightCommunityMapEntry,
   openCommunityMapPosts,
+  postMapEntry,
   useCommunityMapPostHost,
   useOpenCommunityMapPosts,
 } from "./mapPostStore";
@@ -60,26 +61,6 @@ export type DayReportMap = {
   resort: MapSkiResort;
   mapData: FinalizedResortMapData | null;
 };
-
-/** 地図の印に使う形。投稿1件は1項目なので、その項目の場所と写真を使う。 */
-function toMapEntry(post: PublicPost): PublicMapEntry | null {
-  const entry = post.entries[0];
-  if (!entry) return null;
-  return {
-    id: entry.id,
-    postId: post.id,
-    kind: entry.kind,
-    observedOn: post.observedOn,
-    latitude: entry.latitude,
-    longitude: entry.longitude,
-    courseId: entry.courseId,
-    liftId: entry.liftId,
-    targetName: entry.targetName,
-    photo: entry.photos[0] ?? null,
-    photoCount: entry.photos.length,
-    status: entry.status,
-  };
-}
 
 /** 種類は別に書くので、ここは対象の名前だけ。コブは場所のコース、パークはアイテムとコース。 */
 function entryName(entry: PublicReportEntry) {
@@ -140,7 +121,7 @@ export function DayReportsView({
   const mapEntries = useMemo(
     () =>
       posts
-        .map(toMapEntry)
+        .map(postMapEntry)
         .filter((entry): entry is PublicMapEntry => entry !== null),
     [posts],
   );
@@ -154,7 +135,7 @@ export function DayReportsView({
     : undefined;
   const select = useCallback(
     (post: PublicPost | null) => {
-      const entry = post ? toMapEntry(post) : null;
+      const entry = post ? postMapEntry(post) : null;
       if (!post || !entry) {
         openCommunityMapPosts(resortId, null);
         return;

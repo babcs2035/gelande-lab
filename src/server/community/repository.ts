@@ -5,6 +5,7 @@ import {
   type CommunityAccount,
   type CommunityMapData,
   type CommunityMapSummary,
+  FEED_GROUPS_PER_PAGE,
   type FeedInput,
   type MapEntriesInput,
   type PostReaction,
@@ -212,35 +213,120 @@ export async function serializePosts(
   }));
 }
 
+function feedWhere(input: FeedInput) {
+  return {
+    resortId: input.resortIds?.length
+      ? { in: [...new Set([input.resortId, ...input.resortIds])] }
+      : input.resortId,
+    status: "VISIBLE",
+    ...(input.authorId ? { authorId: input.authorId } : {}),
+    ...(input.courseId || input.liftId || input.kind
+      ? {
+          entries: {
+            some: {
+              ...(input.courseId ? { courseId: input.courseId } : {}),
+              ...(input.liftId ? { liftId: input.liftId } : {}),
+              ...(input.kind ? { kind: input.kind } : {}),
+            },
+          },
+        }
+      : {}),
+    ...(input.from || input.to
+      ? {
+          observedOn: {
+            ...(input.from ? { gte: input.from } : {}),
+            ...(input.to ? { lte: input.to } : {}),
+          },
+        }
+      : {}),
+  } satisfies Prisma.CommunityPostWhereInput;
+}
+
+/** まとまり1つから返す投稿の上限。1人が1日に送れる数より十分多い */
+const FEED_GROUP_POST_LIMIT = 400;
+
+/**
+ * まとまり（同じ人・同じ滑走日・同じスキー場）の単位で区切った一覧。
+ * 滑走日順は「滑走日 → その日のいちばん遅い滑走時刻」、投稿日順は「いちばん新しく
+ * 送った時刻」でまとまりを並べ、まとまりの中は滑走した時刻の順に返す。
+ */
+async function readGroupedFeed(input: FeedInput) {
+  const actor = await reactionActor();
+  const where = feedWhere(input);
+  const offset = /^\d{1,6}$/.test(input.cursor ?? "")
+    ? Number(input.cursor)
+    : 0;
+  const groups = await prisma.communityPost.groupBy({
+    by: ["authorId", "observedOn", "resortId"],
+    where,
+    _max: { observedTime: true, createdAt: true },
+    orderBy:
+      input.sort === "observed"
+        ? [
+            { observedOn: "desc" },
+            { _max: { observedTime: "desc" } },
+            { _max: { createdAt: "desc" } },
+            { authorId: "asc" },
+            { resortId: "asc" },
+          ]
+        : [
+            { _max: { createdAt: "desc" } },
+            { observedOn: "desc" },
+            { authorId: "asc" },
+            { resortId: "asc" },
+          ],
+    skip: offset,
+    take: FEED_GROUPS_PER_PAGE + 1,
+  });
+  const page = groups.slice(0, FEED_GROUPS_PER_PAGE);
+  const rows = page.length
+    ? await prisma.communityPost.findMany({
+        where: {
+          AND: [
+            where,
+            {
+              OR: page.map(group => ({
+                authorId: group.authorId,
+                observedOn: group.observedOn,
+                resortId: group.resortId,
+              })),
+            },
+          ],
+        },
+        orderBy: [{ observedTime: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+        take: FEED_GROUP_POST_LIMIT,
+        include: publicPostInclude,
+      })
+    : [];
+  // まとまりの並び順に揃える（まとまりの中は滑走した時刻の順のまま）
+  const order = new Map(
+    page.map((group, index) => [
+      `${group.authorId}\u0000${group.observedOn}\u0000${group.resortId}`,
+      index,
+    ]),
+  );
+  const position = (row: (typeof rows)[number]) =>
+    order.get(`${row.authorId}\u0000${row.observedOn}\u0000${row.resortId}`) ??
+    0;
+  const sorted = rows
+    .map((row, index) => ({ row, index }))
+    .sort((a, b) => position(a.row) - position(b.row) || a.index - b.index)
+    .map(({ row }) => row);
+  return {
+    posts: await serializePosts(sorted, actor?.key ?? null),
+    viewerId: actor?.userId ?? null,
+    nextCursor:
+      groups.length > FEED_GROUPS_PER_PAGE
+        ? String(offset + FEED_GROUPS_PER_PAGE)
+        : null,
+  };
+}
+
 export async function readFeed(input: FeedInput) {
+  if (input.group) return readGroupedFeed(input);
   const actor = await reactionActor();
   const rows = await prisma.communityPost.findMany({
-    where: {
-      resortId: input.resortIds?.length
-        ? { in: [...new Set([input.resortId, ...input.resortIds])] }
-        : input.resortId,
-      status: "VISIBLE",
-      ...(input.authorId ? { authorId: input.authorId } : {}),
-      ...(input.courseId || input.liftId || input.kind
-        ? {
-            entries: {
-              some: {
-                ...(input.courseId ? { courseId: input.courseId } : {}),
-                ...(input.liftId ? { liftId: input.liftId } : {}),
-                ...(input.kind ? { kind: input.kind } : {}),
-              },
-            },
-          }
-        : {}),
-      ...(input.from || input.to
-        ? {
-            observedOn: {
-              ...(input.from ? { gte: input.from } : {}),
-              ...(input.to ? { lte: input.to } : {}),
-            },
-          }
-        : {}),
-    },
+    where: feedWhere(input),
     orderBy:
       input.sort === "observed"
         ? [{ observedOn: "desc" }, { createdAt: "desc" }, { id: "desc" }]
@@ -327,7 +413,11 @@ export async function readMapEntries(input: MapEntriesInput) {
       },
       _count: { select: { photos: true } },
       post: {
-        select: { observedOn: true },
+        select: {
+          observedOn: true,
+          observedTime: true,
+          author: { select: { publicName: true } },
+        },
       },
     },
   });
@@ -336,6 +426,8 @@ export async function readMapEntries(input: MapEntriesInput) {
     postId: row.postId,
     kind: row.kind as PublicMapEntry["kind"],
     observedOn: row.post.observedOn,
+    observedTime: row.post.observedTime,
+    authorName: row.post.author.publicName ?? "匿名",
     latitude: row.latitude,
     longitude: row.longitude,
     courseId: row.courseId,
