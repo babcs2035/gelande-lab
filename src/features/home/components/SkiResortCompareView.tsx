@@ -226,7 +226,7 @@ export const SkiResortCompareView = ({
             onShowOpenOnlyChange={setShowOpenOnly}
             mapTileVariant={mapTileVariant}
             onMapTileVariantChange={setMapTileVariant}
-            openOnlyControl={{ enabled: hasOperatingData }}
+            openOnlyControl={{ courseStatusKnown: hasOperatingData }}
           />
         );
       case "概要":
@@ -322,7 +322,7 @@ export const SkiResortCompareView = ({
                 <MapCourseStatusControl
                   inline
                   bare
-                  enabled={hasOperatingData}
+                  courseStatusKnown={hasOperatingData}
                   checked={showOpenOnly}
                   settings={mapDisplaySettings}
                   onCheckedChange={setShowOpenOnly}

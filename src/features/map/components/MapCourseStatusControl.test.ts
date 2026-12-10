@@ -12,7 +12,7 @@ import { MapCourseStatusControl } from "./MapCourseStatusControl";
 const renderControl = (settings: MapDisplaySettings, checked: boolean) =>
   renderToStaticMarkup(
     createElement(MapCourseStatusControl, {
-      enabled: true,
+      courseStatusKnown: true,
       checked,
       settings,
       onCheckedChange: () => {},

@@ -16,6 +16,7 @@ import {
   COURSE_STATUS_OPTIONS,
   DEFAULT_MAP_DISPLAY_SETTINGS,
   getCourseDisplayStatuses,
+  getOpenOnlyUnknownNotice,
   hasCourseOperatingData,
   isCourseStatusVisible,
   isOpenOnlyCourseSelection,
@@ -224,4 +225,32 @@ test("流れる縞の長さは整数ズームをまたぐ所でだけ変わり�
       assert.ok(frame.every(value => value === 0 || value >= 0.01));
     }
   }
+});
+
+test("営業中のみで絞り込めない種類だけを知らせ、線の無い種類は挙げない", () => {
+  const section = (sourceUrls: string[]) =>
+    ({
+      source: "slope_before",
+      baseSource: "slope_before",
+      fileName: "test.geojson",
+      features: [{}],
+      sourceUrls,
+    }) as unknown as NonNullable<FinalizedResortMapData["courses"]>;
+  const data = (
+    courseUrls: string[] | null,
+    liftUrls: string[] | null,
+  ): FinalizedResortMapData => ({
+    courses: courseUrls ? section(courseUrls) : null,
+    lifts: liftUrls
+      ? (section(liftUrls) as unknown as FinalizedResortMapData["lifts"])
+      : null,
+  });
+  const url = ["https://example.com"];
+  assert.equal(getOpenOnlyUnknownNotice(null), null);
+  assert.equal(getOpenOnlyUnknownNotice(data(url, url)), null);
+  assert.match(getOpenOnlyUnknownNotice(data([], [])) ?? "", /^コースとリフト/);
+  assert.match(getOpenOnlyUnknownNotice(data([], url)) ?? "", /^コースの/);
+  assert.match(getOpenOnlyUnknownNotice(data(url, [])) ?? "", /^リフトの/);
+  assert.match(getOpenOnlyUnknownNotice(data([], null)) ?? "", /^コースの/);
+  assert.equal(getOpenOnlyUnknownNotice(data(url, null)), null);
 });

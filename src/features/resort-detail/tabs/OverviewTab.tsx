@@ -232,13 +232,14 @@ export function OverviewTab({
             />
           }
         >
-          {/* 「営業中のみ」は地図の状態をそのまま使い、コース一覧の集計にも効く */}
-          {courseStatusState?.enabled && (
+          {/* 「営業中のみ」は地図の状態をそのまま使い、コース一覧の集計にも効く。
+              営業状況がわからないスキー場でも押せる（地図側で不明を知らせる） */}
+          {courseStatusState && (courseSection?.features.length ?? 0) > 0 && (
             <div className="mb-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               <MapCourseStatusControl
                 inline
                 bare
-                enabled
+                courseStatusKnown={courseStatusState.enabled}
                 checked={courseStatusState.showOpenOnly}
                 settings={courseStatusState.settings}
                 onCheckedChange={showOpenOnly =>

@@ -839,7 +839,7 @@ export const JapanResortMap = memo(function JapanResortMap({
         showMapOpenOnlyControl &&
         !embedded && (
           <MapCourseStatusControl
-            enabled={hasCourseOperatingData(finalizedMapData)}
+            courseStatusKnown={hasCourseOperatingData(finalizedMapData)}
             checked={showOpenFinalizedOnly}
             settings={mapDisplaySettings}
             onCheckedChange={setShowOpenFinalizedOnly}

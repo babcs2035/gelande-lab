@@ -67,6 +67,31 @@ export const hasCourseOperatingData = (data: FinalizedResortMapData | null) =>
     data?.courseStatusSummary?.sourceUrls ?? data?.courses?.sourceUrls,
   );
 
+/** リフトの営業状況欄の「未取得」と同じ基準（出典があるか）。 */
+export const hasLiftOperatingData = (data: FinalizedResortMapData | null) =>
+  Boolean(data?.lifts?.features.length) &&
+  hasSourceUrl(data?.lifts?.sourceUrls);
+
+/**
+ * 「営業中のみ」を付けたのに絞り込めない分を知らせる文。
+ * 地図に線があるのに営業状況がわからない種類だけを挙げ、全部わかるなら null。
+ */
+export const getOpenOnlyUnknownNotice = (
+  data: FinalizedResortMapData | null,
+) => {
+  const courseUnknown =
+    Boolean(data?.courses?.features.length) && !hasCourseOperatingData(data);
+  const liftUnknown =
+    Boolean(data?.lifts?.features.length) && !hasLiftOperatingData(data);
+  if (courseUnknown && liftUnknown)
+    return "コースとリフトの営業状況が不明のため、すべて表示しています";
+  if (courseUnknown)
+    return "コースの営業状況が不明のため、全コースを表示しています";
+  if (liftUnknown)
+    return "リフトの営業状況が不明のため、全リフトを通常どおり表示しています";
+  return null;
+};
+
 /** 比較の共通設定が有効でも、未取得のスキー場のコースは消さない。 */
 export const getCourseDisplayStatuses = (
   data: FinalizedResortMapData | null,

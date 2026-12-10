@@ -17,9 +17,12 @@ import {
   OPEN_COURSE_STATUSES,
 } from "../utils/mapDisplaySettings";
 
-/** 地図の表示設定バーと独立させ、プレビューでも操作できる営業フィルター。 */
+/**
+ * 地図の表示設定バーと独立させ、プレビューでも操作できる営業フィルター。
+ * 営業状況がわからないスキー場でも押せる（わからない分は絞り込まずに出す）。
+ */
 export function MapCourseStatusControl({
-  enabled,
+  courseStatusKnown,
   checked,
   settings,
   onCheckedChange,
@@ -34,7 +37,8 @@ export function MapCourseStatusControl({
   placement = "top",
   className,
 }: {
-  enabled: boolean;
+  /** コースの営業状況が取れていて、○・△・不明で選び分けられるか */
+  courseStatusKnown: boolean;
   checked: boolean;
   settings: MapDisplaySettings;
   onCheckedChange: (checked: boolean) => void;
@@ -53,7 +57,6 @@ export function MapCourseStatusControl({
 }) {
   const descriptionId = useId();
   const active =
-    enabled &&
     checked &&
     (inline || placement === "bottom"
       ? settings.showCourses
@@ -85,64 +88,49 @@ export function MapCourseStatusControl({
           placement === "bottom" ? "flex-col-reverse" : "flex-col",
         )}
       >
-        {enabled || inline || placement === "bottom" ? (
-          <button
-            type="button"
-            aria-pressed={active}
-            aria-label="営業中のコースのみ表示"
-            aria-describedby={descriptionId}
-            disabled={!enabled}
-            onClick={() => {
-              if (!enabled) return;
-              onSettingsChange({
-                ...settings,
-                showCourses: true,
-                courseStatuses: active
-                  ? ALL_COURSE_STATUSES
-                  : OPEN_COURSE_STATUSES,
-              });
-              onCheckedChange(!active);
-            }}
-            className={cn(
-              // 地図の上のボタンは、スマホでも h-8（32px）まで
-              "pointer-events-auto flex h-8 shrink-0 items-center gap-1 rounded-md bg-white px-2 text-sm font-bold whitespace-nowrap text-slate-700 ring-1 ring-border hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-600 md:h-10 md:gap-1.5 md:px-3 md:text-base",
-              compact &&
-                "h-8 gap-1 px-1.5 text-sm font-semibold md:h-[34px] md:gap-1 md:px-1.5 md:text-sm",
-              placement === "bottom" && "disabled:opacity-50",
-              inline &&
-                "h-8 gap-1 px-1 text-sm font-semibold min-[375px]:px-1.5 md:h-8 md:gap-1 md:px-1.5 md:text-sm disabled:opacity-50",
-              bare &&
-                "h-7 border-transparent bg-transparent px-0 shadow-none hover:bg-transparent min-[375px]:px-0 md:h-7 md:px-0",
-            )}
-          >
-            <span
-              aria-hidden="true"
-              className={cn(
-                "flex size-4 items-center justify-center rounded-sm border text-xs",
-                !compact && !inline && "md:size-5 md:text-sm",
-                inline && "size-3.5",
-                active
-                  ? "border-blue-500 bg-blue-500 text-white"
-                  : "border-slate-300 bg-white",
-              )}
-            >
-              {active ? "✓" : ""}
-            </span>
-            営業中のみ
-          </button>
-        ) : (
+        <button
+          type="button"
+          aria-pressed={active}
+          aria-label="営業中のコースのみ表示"
+          aria-describedby={descriptionId}
+          onClick={() => {
+            onSettingsChange({
+              ...settings,
+              showCourses: true,
+              courseStatuses: active
+                ? ALL_COURSE_STATUSES
+                : OPEN_COURSE_STATUSES,
+            });
+            onCheckedChange(!active);
+          }}
+          className={cn(
+            // 地図の上のボタンは、スマホでも h-8（32px）まで
+            "pointer-events-auto flex h-8 shrink-0 items-center gap-1 rounded-md bg-white px-2 text-sm font-bold whitespace-nowrap text-slate-700 ring-1 ring-border hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-600 md:h-10 md:gap-1.5 md:px-3 md:text-base",
+            compact &&
+              "h-8 gap-1 px-1.5 text-sm font-semibold md:h-[34px] md:gap-1 md:px-1.5 md:text-sm",
+            inline &&
+              "h-8 gap-1 px-1 text-sm font-semibold min-[375px]:px-1.5 md:h-8 md:gap-1 md:px-1.5 md:text-sm",
+            bare &&
+              "h-7 border-transparent bg-transparent px-0 shadow-none hover:bg-transparent min-[375px]:px-0 md:h-7 md:px-0",
+          )}
+        >
           <span
-            role="status"
+            aria-hidden="true"
             className={cn(
-              "inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-md bg-white/95 px-2 text-xs font-medium text-slate-600 ring-1 ring-border md:h-8 md:text-sm",
-              compact && "h-6 px-1.5 text-sm md:h-6 md:px-1.5 md:text-sm",
+              "flex size-4 items-center justify-center rounded-sm border text-xs",
+              !compact && !inline && "md:size-5 md:text-sm",
+              inline && "size-3.5",
+              active
+                ? "border-blue-500 bg-blue-500 text-white"
+                : "border-slate-300 bg-white",
             )}
           >
-            コース状況不明
+            {active ? "✓" : ""}
           </span>
-        )}
+          営業中のみ
+        </button>
         {stacked}
-        {active && !inline && (
+        {active && courseStatusKnown && !inline && (
           <div
             role="group"
             aria-label="表示するコースの営業状況"
@@ -189,19 +177,17 @@ export function MapCourseStatusControl({
             ))}
           </div>
         )}
-        {enabled && (
-          <span
-            id={descriptionId}
-            className={cn(
-              "rounded bg-white/95 px-1.5 py-0.5 text-sm text-slate-600",
-              !(shared && active) && "sr-only",
-            )}
-          >
-            {shared
-              ? "比較中の全地図に適用"
-              : "表示するコースを営業状況で絞り込みます"}
-          </span>
-        )}
+        <span
+          id={descriptionId}
+          className={cn(
+            "rounded bg-white/95 px-1.5 py-0.5 text-sm text-slate-600",
+            !(shared && active) && "sr-only",
+          )}
+        >
+          {shared
+            ? "比較中の全地図に適用"
+            : "表示するコースを営業状況で絞り込みます"}
+        </span>
       </div>
       {trailing && (
         <div className="pointer-events-auto shrink-0">{trailing}</div>

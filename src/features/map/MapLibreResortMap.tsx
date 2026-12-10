@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { toast } from "sonner";
 import {
   createConnectedCourseElevationProfile,
   createLiftElevationProfile,
@@ -22,7 +23,9 @@ import {
 import { cn } from "@/lib/utils";
 import { usePersistentMapSettings } from "./hooks/usePersistentMapSettings";
 import {
+  getOpenOnlyUnknownNotice,
   hasCourseOperatingData,
+  hasLiftOperatingData,
   type MapDisplaySettings,
 } from "./utils/mapDisplaySettings";
 import {
@@ -141,6 +144,9 @@ import {
   getResortPriority,
   getResortPriorityRank,
 } from "./utils/resortMarkerPriority";
+
+/** 「営業中のみ」で絞り込めない種類を知らせるお知らせ。押し直しても1枚にまとめる */
+const OPEN_ONLY_NOTICE_ID = "map-open-only-unknown";
 
 export const MapLibreResortMap = memo(function MapLibreResortMap(
   props: JapanResortMapProps,
@@ -755,6 +761,37 @@ function MapLibreResortMapContent({
     mapDisplaySettings,
     finalizedMapData,
   ]);
+  // 「営業中のみ」を付けたとき（付けたまま別のスキー場を開いたときも）、
+  // コースかリフトの営業状況がわからず絞り込めない分を、上から短く知らせる。
+  // 読み込みの途中で前のスキー場のデータが一瞬残っても出さないよう、少し待つ
+  const openOnlyNoticeResortRef = useRef<string | null>(null);
+  const showsOpenOnlyNotice =
+    isDetailMap && showMapOpenOnlyControl && !embedded;
+  useEffect(() => {
+    // 一覧へ戻ったら忘れ、同じスキー場を開き直したときもまた知らせる
+    if (!showsOpenOnlyNotice || !showOpenOnly) {
+      openOnlyNoticeResortRef.current = null;
+      toast.dismiss(OPEN_ONLY_NOTICE_ID);
+      return;
+    }
+    if (
+      !selectedResortId ||
+      !finalizedMapData ||
+      openOnlyNoticeResortRef.current === selectedResortId
+    )
+      return;
+    const timer = window.setTimeout(() => {
+      openOnlyNoticeResortRef.current = selectedResortId;
+      const notice = getOpenOnlyUnknownNotice(finalizedMapData);
+      if (notice)
+        toast.info(notice, {
+          id: OPEN_ONLY_NOTICE_ID,
+          position: "top-center",
+          duration: 6000,
+        });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [showsOpenOnlyNotice, showOpenOnly, selectedResortId, finalizedMapData]);
   const applyDetailCourseStatusRequest = useRef(setShowOpenOnly);
   applyDetailCourseStatusRequest.current = setShowOpenOnly;
   const applyDetailDisplaySettingsRequest = useRef(setMapDisplaySettings);
@@ -850,10 +887,12 @@ function MapLibreResortMapContent({
   ]);
 
   // --- 見た目の状態 -------------------------------------------------------
+  // リフトの営業状況がわからないスキー場では、「営業中のみ」でもリフトを止めない
+  const liftOpenOnly = showOpenOnly && hasLiftOperatingData(finalizedMapData);
   const styleState: FinalizedStyleState = useMemo(
     () => ({
       courseColorMode,
-      showOpenOnly,
+      showOpenOnly: liftOpenOnly,
       showUngroomed: mapDisplaySettings.showUngroomed,
       flowStoppedLifts: mapDisplaySettings.flowStoppedLifts,
       selectedFeature: displayedFinalizedFeature,
@@ -872,7 +911,7 @@ function MapLibreResortMapContent({
       isFinalizedFocusMode,
       mapTileVariant,
       displayedFinalizedFeature,
-      showOpenOnly,
+      liftOpenOnly,
     ],
   );
 
@@ -1840,7 +1879,7 @@ function MapLibreResortMapContent({
             showMapOpenOnlyControl &&
             !embedded && (
               <MapCourseStatusControl
-                enabled={hasCourseOperatingData(finalizedMapData)}
+                courseStatusKnown={hasCourseOperatingData(finalizedMapData)}
                 checked={showOpenOnly}
                 settings={mapDisplaySettings}
                 onCheckedChange={setShowOpenOnly}
@@ -1897,7 +1936,7 @@ function MapLibreResortMapContent({
               placement="bottom"
               compact
               className="static"
-              enabled={hasCourseOperatingData(finalizedMapData)}
+              courseStatusKnown={hasCourseOperatingData(finalizedMapData)}
               checked={showOpenOnly}
               settings={mapDisplaySettings}
               onCheckedChange={setShowOpenOnly}
@@ -1990,7 +2029,9 @@ function MapLibreResortMapContent({
                     {showMapOpenOnlyControl && !embedded && isBrowseScreen && (
                       <MapCourseStatusControl
                         inline
-                        enabled={hasCourseOperatingData(finalizedMapData)}
+                        courseStatusKnown={hasCourseOperatingData(
+                          finalizedMapData,
+                        )}
                         checked={showOpenOnly}
                         settings={mapDisplaySettings}
                         onCheckedChange={setShowOpenOnly}

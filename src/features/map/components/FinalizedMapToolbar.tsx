@@ -123,7 +123,7 @@ export const FinalizedMapToolbar = ({
    * 「営業中のみ」を帯の中に出す（比較のように複数の地図へ 1 つの設定を効かせるとき）。
    * enabled は営業状況のデータがあるか
    */
-  openOnlyControl?: { enabled: boolean };
+  openOnlyControl?: { courseStatusKnown: boolean };
   className?: string;
 }) => {
   if (!hasCourses && !hasLifts && !communityFilters) return null;
@@ -163,7 +163,7 @@ export const FinalizedMapToolbar = ({
       <MapCourseStatusControl
         inline
         bare
-        enabled={openOnlyControl.enabled}
+        courseStatusKnown={openOnlyControl.courseStatusKnown}
         checked={showOpenOnly}
         settings={mapDisplaySettings}
         onCheckedChange={onShowOpenOnlyChange}
