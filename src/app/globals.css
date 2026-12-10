@@ -852,6 +852,25 @@ html body .finalized-line-label.is-muted {
   opacity: 0.42;
 }
 
+/* コース名の前の営業状況の印。色は一覧の ○△×（StatusMark）と揃える */
+html body .finalized-line-label-mark {
+  margin-right: 0.25em;
+  font-weight: 800;
+}
+
+html body .finalized-line-label-mark.is-open {
+  color: #047857;
+}
+
+html body .finalized-line-label-mark.is-limited {
+  color: #92400e;
+}
+
+html body .finalized-line-label-mark.is-closed,
+html body .finalized-line-label-mark.is-unknown {
+  color: #334155;
+}
+
 html body .finalized-line-label-course.is-selected {
   color: #7c2d12;
 }

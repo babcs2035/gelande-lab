@@ -121,7 +121,9 @@ export const useLiftAnimation = ({
 
       const frames = getFlowDashFrames(dash.level);
       LIFT_FLOW_LAYERS.forEach((layer, index) => {
-        // 「営業中のみ」では運行中以外のコマを進めず、その位置で止める
+        // 運行中以外は、設定で流すと決めたときだけ進める（ふだんは出していない）。
+        // そのときも「営業中のみ」ではコマを進めず、その位置で止める
+        if (!layer.open && !styleState.flowStoppedLifts) return;
         if (styleState.showOpenOnly && !layer.open) return;
         if (now - lastFrameAt[index] < layer.frameMs) return;
         lastFrameAt[index] = now;

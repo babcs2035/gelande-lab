@@ -1,5 +1,5 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
-import { ARROW_ICON_ID } from "./finalizedLayers";
+import { ARROW_ICON_ID, LIFT_ARROW_ICON_ID } from "./finalizedLayers";
 
 const ICON_SIZE = 48;
 const PIXEL_RATIO = 2;
@@ -69,8 +69,52 @@ export const registerArrowIcon = (map: MapLibreMap) => {
 };
 
 /**
- * リフトの上り方向を示す二重山形（≫）。
+ * 止まっているリフトの上り方向を示す山形（›）。数が速さ: 低速 1・標準 2・高速 3。
  *
- * 塗りつぶした矢羽だとリフトの細い線の上では塊に見えてしまうので、
- * 線を重ねただけの開いた形にする。大きさはコースの矢羽と揃えてある。
+ * 塗りつぶした矢羽だとリフトの細い線の上では塊に見えてしまい、コースの矢羽とも
+ * 見分けにくいので、線を重ねただけの開いた形にする。高さはコースの矢羽と揃えてある。
  */
+const LIFT_ARROW_COUNT = { slow: 1, normal: 2, fast: 3 } as const;
+
+export const registerLiftArrowIcons = (map: MapLibreMap) => {
+  for (const [speed, count] of Object.entries(LIFT_ARROW_COUNT) as Array<
+    [keyof typeof LIFT_ARROW_COUNT, number]
+  >) {
+    const id = LIFT_ARROW_ICON_ID[speed];
+    if (map.hasImage(id)) continue;
+
+    const canvas = createIconCanvas();
+    if (!canvas) continue;
+
+    const { context, size } = canvas;
+    const center = ICON_SIZE / 2;
+    // 開きは約 80°。開きすぎると山形が横に寝て向きが読みにくく、線からのはみ出しも大きい
+    const halfHeight = ICON_SIZE * 0.21;
+    const depth = ICON_SIZE * 0.25;
+    const gap = ICON_SIZE * 0.23;
+    const start = center - ((count - 1) * gap) / 2 - depth / 2;
+
+    const trace = () => {
+      context.beginPath();
+      for (let index = 0; index < count; index += 1) {
+        const back = start + index * gap;
+        context.moveTo(back, center - halfHeight);
+        context.lineTo(back + depth, center);
+        context.lineTo(back, center + halfHeight);
+      }
+    };
+    context.lineCap = "round";
+    context.lineJoin = "round";
+    // 暗い縁を先に引き、その上に白を重ねる。灰色・赤・紫のどの線の上でも読める
+    trace();
+    context.strokeStyle = "rgba(15, 23, 42, 0.6)";
+    context.lineWidth = 8;
+    context.stroke();
+    trace();
+    context.strokeStyle = "rgba(255, 255, 255, 0.98)";
+    context.lineWidth = 4.5;
+    context.stroke();
+
+    addCanvasImage(map, id, context, size);
+  }
+};

@@ -8,6 +8,11 @@ export type MapDisplaySettings = {
   showCourseNames: boolean;
   showLiftNames: boolean;
   showUngroomed: boolean;
+  /**
+   * 運行中でないリフト（待機・運休・不明）も流すか。
+   * 既定は流さない（流れている＝動いている、と読めるようにする）。
+   */
+  flowStoppedLifts: boolean;
   monochrome: boolean;
   courseStatuses: Record<FinalizedFeatureStatus, boolean>;
 };
@@ -32,6 +37,7 @@ export const DEFAULT_MAP_DISPLAY_SETTINGS: MapDisplaySettings = {
   showCourseNames: true,
   showLiftNames: true,
   showUngroomed: true,
+  flowStoppedLifts: false,
   monochrome: false,
   courseStatuses: ALL_COURSE_STATUSES,
 };

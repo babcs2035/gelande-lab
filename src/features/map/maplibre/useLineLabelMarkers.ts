@@ -1,6 +1,10 @@
 "use client";
 
-import { type Map as MapLibreMap, Marker } from "maplibre-gl";
+import {
+  type GeoJSONSource,
+  type Map as MapLibreMap,
+  Marker,
+} from "maplibre-gl";
 import { useEffect, useRef } from "react";
 import {
   type FinalizedCourseFeature,
@@ -14,21 +18,27 @@ import {
   LINE_LABEL_TWO_LABEL_MIN_LENGTH_PX,
 } from "../constants";
 import type { SelectedMapFeature } from "../types";
-import { getLiftDisplayCoordinates } from "../utils/finalizedMapData";
+import {
+  getFeatureStatusKind,
+  getLiftDisplayCoordinates,
+} from "../utils/finalizedMapData";
 import { measureCanvasTextWidth } from "../utils/labelMeasure";
 import type { LayoutPoint, OrientedRect } from "../utils/lineLayout";
 import {
   collectLabelCandidates,
+  collectLiftArrowMarks,
   getCourseLabelName,
   getLabelCollisionPadding,
   getLabelFont,
+  type LabelMark,
   type LabelPlacement,
   type LabelSource,
   LINE_POINT_CLEARANCE_PX,
   placeLabelCandidates,
   shouldSkipCourseLabel,
 } from "../utils/lineOverlayLayout";
-import { LIFT_STATION_MIN_ZOOM } from "./finalizedLayers";
+import { FINALIZED_SOURCE, LIFT_STATION_MIN_ZOOM } from "./finalizedLayers";
+import { getLiftFlowSpeed } from "./sources";
 
 const SELECTED_LINE_CLEARANCE_PX = 16;
 
@@ -53,6 +63,30 @@ const getSelectedLineRects = (lines: LayoutPoint[][]): OrientedRect[] =>
     }),
   );
 
+/**
+ * コース名の前に添える営業状況の印。一覧の ○△× と同じ記号・色にする。
+ * 地図の線は難易度・斜度の色だけなので、○ と △ の違いは名前の印で見せる。
+ */
+const COURSE_STATUS_MARK: Record<
+  ReturnType<typeof getFeatureStatusKind>,
+  LabelMark
+> = {
+  open: { symbol: "○", tone: "open" },
+  limited: { symbol: "△", tone: "limited" },
+  closed: { symbol: "×", tone: "closed" },
+  unknown: { symbol: "?", tone: "unknown" },
+};
+
+/** 山形を出し始めるズーム。これより引くとリフトが短すぎて山形が線を隠す */
+const LIFT_ARROW_MIN_ZOOM = 12;
+/** 長いリフトに山形を並べる間隔（px） */
+const LIFT_ARROW_SPACING_PX = 150;
+/** 山形 1 組の線に沿った長さ（px）。アイコンの大きさ（ARROW_SIZE）に合わせて拡大で少し伸ばす */
+const getLiftArrowLength = (zoom: number) =>
+  Math.min(22, Math.max(16, 16 + (zoom - 13) * 1.2));
+
+const EMPTY_POINTS = { type: "FeatureCollection", features: [] } as const;
+
 const measureWidth = (text: string, fontSize: number) =>
   measureCanvasTextWidth(text, getLabelFont(fontSize));
 
@@ -74,7 +108,14 @@ const createLabelElement = (
   ]
     .filter(Boolean)
     .join(" ");
-  element.textContent = placement.name;
+  if (placement.mark) {
+    const mark = document.createElement("span");
+    mark.className = `finalized-line-label-mark is-${placement.mark.tone}`;
+    mark.textContent = placement.mark.symbol;
+    element.append(mark, placement.name);
+  } else {
+    element.textContent = placement.name;
+  }
   element.style.fontSize = `${placement.fontSize}px`;
   element.addEventListener("click", event => {
     event.stopPropagation();
@@ -99,6 +140,8 @@ export const useLineLabelMarkers = ({
   selectedFeature,
   showCourseNames,
   showLiftNames,
+  showCourseStatusMarks = false,
+  showLiftArrows = false,
   showContextLabels = false,
   selectedLines = [],
   onSelectFeature,
@@ -110,6 +153,16 @@ export const useLineLabelMarkers = ({
   selectedFeature: SelectedMapFeature | null;
   showCourseNames: boolean;
   showLiftNames: boolean;
+  /**
+   * コース名の前に営業状況の印（○・△・×・?）を添えるか。
+   * 営業状況を取れているスキー場だけ true にする（取れていなければ全部 ? になるので出さない）
+   */
+  showCourseStatusMarks?: boolean;
+  /**
+   * 運行中でないリフトに、上り方向の山形（数が速さ）を置くか。
+   * 名前を置いたあと、名前と重ならない所へ置く
+   */
+  showLiftArrows?: boolean;
   showContextLabels?: boolean;
   /** 地図側で解決済みの選択中の線。比較の薄い名前をここから避ける */
   selectedLines?: Array<FinalizedCourseFeature | FinalizedLiftFeature>;
@@ -124,6 +177,15 @@ export const useLineLabelMarkers = ({
       for (const managed of markersRef.current) managed.marker.remove();
       markersRef.current = [];
     };
+    const setLiftArrows = (features: unknown[]) => {
+      const source = map.getSource(FINALIZED_SOURCE.liftArrows) as
+        | GeoJSONSource
+        | undefined;
+      source?.setData({
+        ...EMPTY_POINTS,
+        features,
+      } as Parameters<GeoJSONSource["setData"]>[0]);
+    };
 
     const render = () => {
       clearMarkers();
@@ -134,8 +196,8 @@ export const useLineLabelMarkers = ({
       // 選択中は名前を出さない。名前はパネル側に出ているので、
       // 地図は選択した線そのものを見せることに集中させる。
       // コース比較だけは周りの位置関係が分かるよう、ほかの名前を薄く添える。
-      if (hasSelection && !showContextLabels) return;
-      const isContext = hasSelection;
+      const showsLabels = !hasSelection || showContextLabels;
+      const isContext = hasSelection && showContextLabels;
 
       const project = (coordinates: number[][]): LayoutPoint[] =>
         coordinates.map(coordinate => {
@@ -172,7 +234,7 @@ export const useLineLabelMarkers = ({
         }
       }
 
-      if (showLiftNames && zoom >= LIFT_LABEL_MIN_ZOOM) {
+      if (showsLabels && showLiftNames && zoom >= LIFT_LABEL_MIN_ZOOM) {
         const liftSources = lifts.flatMap<LabelSource>(lift => {
           if (lift.name.length === 0) return [];
           if (selectedIds.has(lift.id)) return [];
@@ -210,7 +272,7 @@ export const useLineLabelMarkers = ({
         );
       }
 
-      if (showCourseNames && zoom >= COURSE_LABEL_MIN_ZOOM) {
+      if (showsLabels && showCourseNames && zoom >= COURSE_LABEL_MIN_ZOOM) {
         const groups = new Map<
           string,
           { name: string; lines: FinalizedCourseFeature[] }
@@ -252,6 +314,12 @@ export const useLineLabelMarkers = ({
                 sourceIds: [longest.course.groupId],
                 primaryId: longest.course.groupId,
                 name: group.name,
+                // 同名で線が分かれているコースは、名前を置く線の状況を出す
+                mark: showCourseStatusMarks
+                  ? COURSE_STATUS_MARK[
+                      getFeatureStatusKind(longest.course.properties.status)
+                    ]
+                  : undefined,
                 weight: 1,
                 points: longest.points,
                 isSelected: false,
@@ -292,6 +360,46 @@ export const useLineLabelMarkers = ({
           .addTo(map);
         markersRef.current.push({ marker, element });
       }
+
+      // 止まっているリフトの山形。名前（と中間駅）を置いたあとの空いている所へ置く
+      if (!showLiftArrows || zoom < LIFT_ARROW_MIN_ZOOM) {
+        setLiftArrows([]);
+        return;
+      }
+      const markLength = getLiftArrowLength(zoom);
+      setLiftArrows(
+        lifts.flatMap(lift => {
+          if (getFeatureStatusKind(lift.properties.status) === "open") {
+            return [];
+          }
+          return collectLiftArrowMarks({
+            id: lift.id,
+            // 表示用の座標は下→上。線の向きがそのまま上り方向になる
+            points: project(getLiftDisplayCoordinates(lift) as number[][]),
+            spacing: LIFT_ARROW_SPACING_PX,
+            markLength,
+            avoidRects: placedRects,
+          }).map(mark => {
+            const lngLat = map.unproject([mark.x, mark.y]);
+            return {
+              type: "Feature",
+              id: mark.id,
+              geometry: {
+                type: "Point",
+                coordinates: [lngLat.lng, lngLat.lat],
+              },
+              properties: {
+                sourceId: lift.id,
+                flowSpeed: getLiftFlowSpeed(
+                  `${lift.properties.speed ?? ""} ${lift.properties.type ?? ""}`,
+                ),
+                // 山形は右向きに描いてある。map 合わせでは bearing が引かれるので足しておく
+                rotation: mark.angle + bearing,
+              },
+            };
+          });
+        }),
+      );
     };
 
     render();
@@ -301,6 +409,7 @@ export const useLineLabelMarkers = ({
       map.off("moveend", render);
       map.off("zoomend", render);
       clearMarkers();
+      setLiftArrows([]);
     };
   }, [
     courses,
@@ -311,6 +420,8 @@ export const useLineLabelMarkers = ({
     selectedFeature,
     showCourseNames,
     showLiftNames,
+    showCourseStatusMarks,
+    showLiftArrows,
     showContextLabels,
     selectedLines,
   ]);

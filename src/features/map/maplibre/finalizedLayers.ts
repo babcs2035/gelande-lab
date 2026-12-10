@@ -17,6 +17,8 @@ export const FINALIZED_SOURCE = {
   courseOutlines: "finalized-course-outlines",
   lifts: "finalized-lifts",
   liftStations: "finalized-lift-stations",
+  /** 止まっているリフトの山形を置く点。名前と重ならない位置を useLineLabelMarkers が決める */
+  liftArrows: "finalized-lift-arrows",
 } as const;
 
 export const FINALIZED_LAYER = {
@@ -27,6 +29,7 @@ export const FINALIZED_LAYER = {
   courseUngroomedMask: "finalized-course-ungroomed-mask",
   courseVariableMask: "finalized-course-variable-mask",
   courseArrow: "finalized-course-arrow",
+  liftArrow: "finalized-lift-arrow",
   liftCasing: "finalized-lift-casing",
   liftSelectionHalo: "finalized-lift-selection-halo",
   liftSelectionCasing: "finalized-lift-selection-casing",
@@ -57,6 +60,12 @@ export const MUTED_LINE_OPACITY = 0.2;
 /** 投稿を出しているときのコース・リフトの濃さ。選択中の線は薄くしない */
 const COMMUNITY_LINE_OPACITY = 0.5;
 export const ARROW_ICON_ID = "finalized-direction-arrow";
+/** 止まっているリフトの上り方向の山形。数が速さ（低速 1・標準 2・高速 3） */
+export const LIFT_ARROW_ICON_ID = {
+  slow: "finalized-lift-arrow-slow",
+  normal: "finalized-lift-arrow-normal",
+  fast: "finalized-lift-arrow-fast",
+} as const;
 
 export const EMPTY_STYLE_STATE: FinalizedStyleState = {
   courseColorMode: "difficulty",
@@ -75,6 +84,11 @@ export type FinalizedStyleState = {
   tileVariant: MapTileVariant;
   /** 投稿を地図に出しているか。写真や点を目立たせるため、コースとリフトを薄くする */
   showCommunityPosts?: boolean;
+  /**
+   * 運行中でないリフト（待機・運休・不明）も流すか（設定「止まっているリフトも流す」）。
+   * 既定は流さず、上り方向の山形（数が速さ）を線の上に置く。
+   */
+  flowStoppedLifts?: boolean;
 };
 
 /** ズーム別の線幅。難易度モードと斜度モードで同じ太さにする */
@@ -220,8 +234,9 @@ export const LIFT_FLOW_LAYERS = [
 /**
  * 流れる破線を重ねるリフト。
  *
- * 運行中とそれ以外でもレイヤーを分け、コマを別々に数える。
- * 「営業中のみ」のときは運行中以外のコマ送りだけを止めるので、
+ * 流れるのは運行中のリフトだけ（流れている＝動いている）。運行中以外のレイヤーは、
+ * 設定「止まっているリフトも流す」を入れたときだけ出す（getStoppedLiftFlowVisibility）。
+ * そのときも「営業中のみ」では運行中以外のコマ送りを止めるので、
  * 押した瞬間の縞のまま止まり、外すとその位置から流れ出す。
  */
 export const getLiftFlowFilter = (
@@ -563,6 +578,25 @@ const getUngroomedMaskFilter = (
   ["==", ["get", "grooming"], variable ? "variable" : "ungroomed"],
 ];
 
+/** 運行中以外の流れる破線を出すか（設定を入れたときだけ） */
+export const getStoppedLiftFlowVisibility = (state: FinalizedStyleState) =>
+  state.flowStoppedLifts ? "visible" : "none";
+
+/** 止まっているリフトの山形を出すか（流していないときだけ） */
+export const getLiftArrowVisibility = (state: FinalizedStyleState) =>
+  state.flowStoppedLifts ? "none" : "visible";
+
+const getLiftArrowOpacity = (
+  state: FinalizedStyleState,
+): DataDrivenPropertyValueSpecification<number> => [
+  "case",
+  isSelectedExpression(state.selectedFeature, "lift"),
+  1,
+  isDimmedExpression(state, "lift"),
+  0.45 * communityFade(state),
+  communityFade(state),
+];
+
 /** 矢羽の間隔。線幅ではなく画面上の読みやすさで決める */
 const ARROW_SPACING: DataDrivenPropertyValueSpecification<number> = [
   "interpolate",
@@ -788,9 +822,9 @@ export const createFinalizedLayers = (
       "line-opacity": getLineOpacity(state, "lift"),
     },
   },
-  // すべてのリフトに流れる破線を重ねる。速さで流す間隔を変えたいので、
+  // 運行中のリフトに流れる破線を重ねる。速さで流す間隔を変えたいので、
   // line-dasharray を式にできない都合上、速さごとにレイヤーを分ける。
-  // 「営業中のみ」で運行中以外だけ止められるよう、運行中かどうかでも分ける
+  // 運行中以外のレイヤーは、設定を入れたときだけ出す
   ...LIFT_FLOW_LAYERS.map(
     (layer): LayerSpecification => ({
       id: layer.id,
@@ -800,7 +834,13 @@ export const createFinalizedLayers = (
       // キャップは butt のまま。round にすると MapLibre が周期をまたぐ
       // 塗り（先頭の切れ端と末尾）をつなげてくれず、コマによって
       // 短い点が余分に描かれてしまう。
-      layout: { "line-cap": "butt", "line-join": "round" },
+      layout: {
+        "line-cap": "butt",
+        "line-join": "round",
+        visibility: layer.open
+          ? "visible"
+          : getStoppedLiftFlowVisibility(state),
+      },
       paint: {
         "line-color": ["get", "flowColor"],
         "line-width": scaleWidth(LIFT_WIDTH, LIFT_FLOW_WIDTH_FACTOR),
@@ -852,6 +892,31 @@ export const createFinalizedLayers = (
     paint: {
       "icon-opacity": ["case", isDimmedExpression(state, "course"), 0.45, 1],
     },
+  },
+  // 止まっているリフトは流さず、上り方向の山形を置く。山形の数が速さ。
+  // 置く点と向きは、名前と重ならないよう useLineLabelMarkers が決めて渡す
+  {
+    id: FINALIZED_LAYER.liftArrow,
+    type: "symbol",
+    source: FINALIZED_SOURCE.liftArrows,
+    layout: {
+      "icon-image": [
+        "match",
+        ["coalesce", ["get", "flowSpeed"], "normal"],
+        "slow",
+        LIFT_ARROW_ICON_ID.slow,
+        "fast",
+        LIFT_ARROW_ICON_ID.fast,
+        LIFT_ARROW_ICON_ID.normal,
+      ],
+      "icon-size": ARROW_SIZE,
+      "icon-rotate": ["get", "rotation"],
+      "icon-rotation-alignment": "map",
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+      visibility: getLiftArrowVisibility(state),
+    },
+    paint: { "icon-opacity": getLiftArrowOpacity(state) },
   },
 ];
 
@@ -973,7 +1038,22 @@ export const applyFinalizedStyleState = (
   );
   for (const layer of LIFT_FLOW_LAYERS) {
     set(layer.id, "line-opacity", getFlowOpacity(state));
+    if (!layer.open && map.getLayer(layer.id)) {
+      map.setLayoutProperty(
+        layer.id,
+        "visibility",
+        getStoppedLiftFlowVisibility(state),
+      );
+    }
   }
+  if (map.getLayer(FINALIZED_LAYER.liftArrow)) {
+    map.setLayoutProperty(
+      FINALIZED_LAYER.liftArrow,
+      "visibility",
+      getLiftArrowVisibility(state),
+    );
+  }
+  set(FINALIZED_LAYER.liftArrow, "icon-opacity", getLiftArrowOpacity(state));
   set(
     FINALIZED_LAYER.liftStation,
     "circle-stroke-color",

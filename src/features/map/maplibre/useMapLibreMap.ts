@@ -8,7 +8,7 @@ import {
   INITIAL_CENTER,
 } from "../constants";
 import type { MapTileVariant } from "../types";
-import { registerArrowIcon } from "./arrowIcon";
+import { registerArrowIcon, registerLiftArrowIcons } from "./arrowIcon";
 import { createBaseStyle, type RasterTone } from "./baseStyle";
 import {
   createFinalizedLayers,
@@ -104,6 +104,7 @@ export const useMapLibreMap = ({
 
     map.on("load", () => {
       registerArrowIcon(map);
+      registerLiftArrowIcons(map);
       map.addSource(RESORT_POINT_SOURCE, {
         type: "geojson",
         data: EMPTY_RESORT_POINTS,

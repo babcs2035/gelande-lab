@@ -162,7 +162,9 @@ export const buildCourseOutlineCollection = (
 });
 
 /** 「高速」「低速」の表記から流れの速さを決める */
-const getLiftFlowSpeed = (speed: string | null | undefined): LiftFlowSpeed => {
+export const getLiftFlowSpeed = (
+  speed: string | null | undefined,
+): LiftFlowSpeed => {
   if (!speed) return "normal";
   if (/高速|high|fast|express|ゴンドラ|ロープウェイ/i.test(speed))
     return "fast";

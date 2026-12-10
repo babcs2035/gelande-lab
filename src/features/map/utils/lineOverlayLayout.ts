@@ -27,6 +27,15 @@ import {
 
 export type OverlayKind = "course" | "lift";
 
+/** 名前の前に添える営業状況の印。tone は一覧の ○△× と同じ色分けに使う */
+export type LabelMark = {
+  symbol: "○" | "△" | "×" | "?";
+  tone: "open" | "limited" | "closed" | "unknown";
+};
+
+/** 印と名前の間の空き（文字の大きさに対する割合） */
+export const LABEL_MARK_GAP_EM = 0.25;
+
 export type LabelSource = {
   kind: OverlayKind;
   /** 選択判定に使う id 群（同名のコースが複数フィーチャに分かれている） */
@@ -34,6 +43,8 @@ export type LabelSource = {
   /** クリックで選択する代表 id */
   primaryId: string;
   name: string;
+  /** 名前の前に添える営業状況の印（コースの ○・△・×・?）。出さないときは省く */
+  mark?: LabelMark;
   /** 種別の重み（リフトはゴンドラ・高速リフトを優先） */
   weight: number;
   points: LayoutPoint[];
@@ -49,6 +60,7 @@ export type LabelPlacement = {
   kind: OverlayKind;
   selectId: string;
   name: string;
+  mark?: LabelMark;
   x: number;
   y: number;
   /** 度。group の回転角 */
@@ -169,7 +181,11 @@ export const collectLabelCandidates = ({
     const line = createProjectedLine(source.points);
     if (!line) continue;
 
-    const labelWidth = measureWidth(source.name, fontSize) + 2;
+    const markWidth = source.mark
+      ? measureWidth(source.mark.symbol, fontSize) +
+        fontSize * LABEL_MARK_GAP_EM
+      : 0;
+    const labelWidth = measureWidth(source.name, fontSize) + markWidth + 2;
     if (labelWidth > line.length * MAX_LABEL_LINE_RATIO) continue;
 
     const distances = getLabelDistances({
@@ -239,6 +255,7 @@ export const collectLabelCandidates = ({
           kind: source.kind,
           selectId: source.primaryId,
           name: source.name,
+          mark: source.mark,
           x: anchor.point.x,
           y: anchor.point.y,
           angle,
@@ -343,6 +360,75 @@ export const collectDirectionMarks = ({
         isSelected,
       },
     ];
+  });
+};
+
+/** 山形を線の途中に置き直すときに試す位置（線の長さに対する割合） */
+const LIFT_ARROW_FALLBACK_RATIOS = [0.25, 0.75, 0.15, 0.85] as const;
+
+/**
+ * 止まっているリフトの上り方向の山形を置く位置。
+ *
+ * 名前（avoidRects）を先に置き、山形は名前と重ならない所だけに置く。
+ * 短いリフトは真ん中に 1 つ、長いリフトは等間隔に並べる。
+ * 等間隔の位置がすべて名前に隠れるときは、線の途中の空いている所へ 1 つ置く。
+ * どこにも置けなければ出さない（名前を優先する）。
+ */
+export const collectLiftArrowMarks = ({
+  id,
+  points,
+  spacing,
+  markLength,
+  avoidRects,
+}: {
+  id: string;
+  /** 下の駅から上の駅へ向かう画面上の点 */
+  points: LayoutPoint[];
+  spacing: number;
+  /** 山形 1 組の、線に沿った長さ（px） */
+  markLength: number;
+  avoidRects: OrientedRect[];
+}): Array<{ id: string; x: number; y: number; angle: number }> => {
+  const line = createProjectedLine(points);
+  if (!line || line.length < markLength * 2) return [];
+
+  const clearance = markLength / 2 + 3;
+  const isFree = (distance: number) => {
+    const point = getPointAtDistance(line, distance);
+    return !avoidRects.some(rect =>
+      isPointInsideOrientedRect(point, rect, clearance),
+    );
+  };
+  const regular =
+    line.length < spacing * 1.5
+      ? [line.length / 2]
+      : getSpacedDistances({
+          length: line.length,
+          spacing,
+          margin: markLength,
+          maxCount: 6,
+        });
+  let distances = regular.filter(isFree);
+  if (distances.length === 0) {
+    const fallback = LIFT_ARROW_FALLBACK_RATIOS.map(
+      ratio => line.length * ratio,
+    ).find(
+      distance =>
+        distance >= markLength &&
+        distance <= line.length - markLength &&
+        isFree(distance),
+    );
+    distances = fallback === undefined ? [] : [fallback];
+  }
+
+  return distances.map((distance, index) => {
+    const point = getPointAtDistance(line, distance);
+    return {
+      id: `${id}:${index}`,
+      x: point.x,
+      y: point.y,
+      angle: getTangentAngle(line, distance, Math.max(8, markLength)),
+    };
   });
 };
 

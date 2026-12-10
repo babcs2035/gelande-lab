@@ -286,7 +286,12 @@ export const FinalizedMapToolbar = ({
               {LIFT_STATUS_LEGEND.map(item => (
                 <span key={item.label} className="flex items-center gap-1">
                   <span className="flex w-4 min-[360px]:w-5">
-                    <LiftFlowSample {...item} />
+                    <LiftFlowSample
+                      {...item}
+                      flowing={
+                        item.flowing || mapDisplaySettings.flowStoppedLifts
+                      }
+                    />
                   </span>
                   <span className="whitespace-nowrap">{item.label}</span>
                 </span>
@@ -370,7 +375,12 @@ export const FinalizedMapToolbar = ({
               {LIFT_STATUS_LEGEND.map(item => (
                 <div key={item.label} className="flex items-center gap-1">
                   <span className="flex w-7 @[25rem]:w-8">
-                    <LiftFlowSample {...item} />
+                    <LiftFlowSample
+                      {...item}
+                      flowing={
+                        item.flowing || mapDisplaySettings.flowStoppedLifts
+                      }
+                    />
                   </span>
                   <span className="whitespace-nowrap">{item.label}</span>
                 </div>

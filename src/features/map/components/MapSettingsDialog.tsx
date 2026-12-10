@@ -232,6 +232,20 @@ export function MapSettingsDialog({
                 />
               </Label>
             )}
+            {settings.showLifts && (
+              <Label className="min-h-9 cursor-pointer justify-between gap-3 border-t border-slate-100 text-sm md:text-base">
+                止まっているリフトも流す
+                <Switch
+                  checked={settings.flowStoppedLifts}
+                  onCheckedChange={checked =>
+                    courseControls.onChange({
+                      ...settings,
+                      flowStoppedLifts: checked,
+                    })
+                  }
+                />
+              </Label>
+            )}
           </fieldset>
         </>
       )}

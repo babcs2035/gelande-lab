@@ -15,6 +15,7 @@ import {
 import {
   collectDirectionMarks,
   collectLabelCandidates,
+  collectLiftArrowMarks,
   getCourseLabelName,
   getDirectionMarkPath,
   getLabelFontSize,
@@ -518,4 +519,52 @@ test("リフト名は中間駅の印を避けて、駅の前後に置く", () =>
     Math.abs(placement.x - station.x) >=
       placement.boxWidth / 2 + LINE_POINT_CLEARANCE_PX,
   );
+});
+
+test("the chevrons of a stopped lift stay off the names", () => {
+  const label = {
+    cx: 300,
+    cy: 0,
+    halfWidth: 60,
+    halfHeight: 8,
+    angle: 0,
+  };
+  const marks = collectLiftArrowMarks({
+    id: "lift",
+    points: horizontalPoints(600),
+    spacing: 150,
+    markLength: 20,
+    avoidRects: [label],
+  });
+
+  assert.ok(marks.length > 0);
+  for (const mark of marks) {
+    assert.ok(Math.abs(mark.x - label.cx) > label.halfWidth + 10);
+    assert.equal(mark.angle, 0);
+  }
+});
+
+test("a short stopped lift whose middle is a name gets its chevron beside it", () => {
+  const marks = collectLiftArrowMarks({
+    id: "lift",
+    points: horizontalPoints(200),
+    spacing: 150,
+    markLength: 20,
+    avoidRects: [{ cx: 100, cy: 0, halfWidth: 30, halfHeight: 8, angle: 0 }],
+  });
+
+  assert.equal(marks.length, 1);
+  assert.ok(Math.abs(marks[0].x - 100) > 40);
+});
+
+test("a stopped lift fully covered by a name gets no chevron", () => {
+  const marks = collectLiftArrowMarks({
+    id: "lift",
+    points: horizontalPoints(120),
+    spacing: 150,
+    markLength: 20,
+    avoidRects: [{ cx: 60, cy: 0, halfWidth: 70, halfHeight: 8, angle: 0 }],
+  });
+
+  assert.deepEqual(marks, []);
 });

@@ -211,9 +211,36 @@ export function MapLineLegendDialog({
           </div>
         </div>
       </section>
+      <section className="mt-4">
+        <h3 className="text-sm font-semibold text-slate-900 md:text-base">
+          止まっているリフトの向きと速さ
+        </h3>
+        <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-sm md:text-base">
+          {LIFT_SPEED_LEGEND.map(item => (
+            <div key={item.label} className="flex min-w-0 items-center gap-2">
+              <span className="flex w-14 shrink-0">
+                <LiftFlowSample
+                  base={LIFT_PALETTE.closed.color}
+                  flow={LIFT_PALETTE.closed.flowColor}
+                  flowing={false}
+                  arrows={item.arrows}
+                />
+              </span>
+              <span>{item.label}</span>
+            </div>
+          ))}
+        </div>
+      </section>
     </Modal>
   );
 }
+
+/** 止まっているリフトの山形の数と速さ。山形の先が上り方向 */
+const LIFT_SPEED_LEGEND = [
+  { label: "低速", arrows: 1 },
+  { label: "標準", arrows: 2 },
+  { label: "高速", arrows: 3 },
+] as const;
 
 export const LIFT_STATUS_LEGEND = [
   {
@@ -221,12 +248,14 @@ export const LIFT_STATUS_LEGEND = [
     status: "open",
     base: LIFT_PALETTE.open.color,
     flow: LIFT_PALETTE.open.flowColor,
+    flowing: true,
   },
   {
     label: "待機",
     status: "limited",
     base: LIFT_PALETTE.limited.color,
     flow: LIFT_PALETTE.limited.flowColor,
+    flowing: false,
     blink: true,
   },
   {
@@ -234,20 +263,63 @@ export const LIFT_STATUS_LEGEND = [
     status: "closed",
     base: LIFT_PALETTE.closed.color,
     flow: LIFT_PALETTE.closed.flowColor,
+    flowing: false,
   },
   {
     label: "不明",
     status: "unknown",
     base: LIFT_PALETTE.unknown.color,
     flow: LIFT_PALETTE.unknown.flowColor,
+    flowing: false,
   },
 ] as const;
 
+/** 止まっているリフトの上り方向の山形。地図の印（arrowIcon）と同じ形で、数が速さ */
+const LiftArrowMark = ({ count }: { count: 1 | 2 | 3 }) => {
+  const width = 4 + count * 3;
+  const path = Array.from(
+    { length: count },
+    (_, index) =>
+      `M${2 + index * 3} 2.1L${4.4 + index * 3} 4L${2 + index * 3} 5.9`,
+  ).join("");
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox={`0 0 ${width} 8`}
+      className="absolute top-1/2 left-1/2 h-2.5 -translate-x-1/2 -translate-y-1/2"
+      style={{ width: `${(width * 1.25) / 16}rem` }}
+    >
+      <path
+        d={path}
+        fill="none"
+        stroke="rgba(15, 23, 42, 0.6)"
+        strokeWidth={2.2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d={path}
+        fill="none"
+        stroke="#ffffff"
+        strokeWidth={1.2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+};
+
+/**
+ * リフトの線の見本。flowing なら流れる破線（運行中）、そうでなければ
+ * 止まった線に上り方向の山形を arrows 個置く（地図と同じ見え方）。
+ */
 export const LiftFlowSample = ({
   base,
   flow,
   blink = false,
   night = false,
+  flowing = true,
+  arrows = 1,
   width = getSampleWidth("lift"),
   flowWidth = SAMPLE_FLOW_WIDTH,
 }: {
@@ -255,54 +327,61 @@ export const LiftFlowSample = ({
   flow: string;
   blink?: boolean;
   night?: boolean;
+  flowing?: boolean;
+  arrows?: 1 | 2 | 3;
   width?: number;
   flowWidth?: number;
 }) => (
-  <svg
-    aria-hidden="true"
-    viewBox={`0 0 56 ${night ? 14 : 8}`}
-    preserveAspectRatio="none"
-    className={night ? "h-[14px] min-w-0 flex-1" : "h-2 min-w-0 flex-1"}
-  >
-    {night && (
+  <span className="relative flex min-w-0 flex-1">
+    <svg
+      aria-hidden="true"
+      viewBox={`0 0 56 ${night ? 14 : 8}`}
+      preserveAspectRatio="none"
+      className={night ? "h-[14px] min-w-0 flex-1" : "h-2 min-w-0 flex-1"}
+    >
+      {night && (
+        <path
+          d="M6 7H50"
+          fill="none"
+          stroke="#FACC15"
+          strokeWidth={NIGHT_LIFT_WIDTH}
+          strokeLinecap="round"
+        />
+      )}
+      {night && (
+        <path
+          d="M6 7H50"
+          fill="none"
+          stroke="#f8fafc"
+          strokeWidth={getSampleWidth("lift") + FINALIZED_CASING_EXTRA.pale}
+          strokeLinecap="round"
+        />
+      )}
       <path
-        d="M6 7H50"
+        className={blink ? "finalized-lift-blink" : undefined}
+        d={`M6 ${night ? 7 : 4}H50`}
         fill="none"
-        stroke="#FACC15"
-        strokeWidth={NIGHT_LIFT_WIDTH}
+        stroke={base}
+        strokeWidth={width}
         strokeLinecap="round"
       />
-    )}
-    {night && (
-      <path
-        d="M6 7H50"
-        fill="none"
-        stroke="#f8fafc"
-        strokeWidth={getSampleWidth("lift") + FINALIZED_CASING_EXTRA.pale}
-        strokeLinecap="round"
-      />
-    )}
-    <path
-      className={blink ? "finalized-lift-blink" : undefined}
-      d={`M6 ${night ? 7 : 4}H50`}
-      fill="none"
-      stroke={base}
-      strokeWidth={width}
-      strokeLinecap="round"
-    />
-    <path
-      className="finalized-lift-flow"
-      d={`M6 ${night ? 7 : 4}H50`}
-      fill="none"
-      stroke={flow}
-      strokeWidth={flowWidth}
-      strokeDasharray={`${SAMPLE_FLOW_DASH} ${SAMPLE_FLOW_DASH}`}
-      strokeLinecap="butt"
-      style={
-        {
-          "--lift-flow-offset": `${SAMPLE_FLOW_DASH * -2}px`,
-        } as React.CSSProperties
-      }
-    />
-  </svg>
+      {flowing && (
+        <path
+          className="finalized-lift-flow"
+          d={`M6 ${night ? 7 : 4}H50`}
+          fill="none"
+          stroke={flow}
+          strokeWidth={flowWidth}
+          strokeDasharray={`${SAMPLE_FLOW_DASH} ${SAMPLE_FLOW_DASH}`}
+          strokeLinecap="butt"
+          style={
+            {
+              "--lift-flow-offset": `${SAMPLE_FLOW_DASH * -2}px`,
+            } as React.CSSProperties
+          }
+        />
+      )}
+    </svg>
+    {!flowing && <LiftArrowMark count={arrows} />}
+  </span>
 );
