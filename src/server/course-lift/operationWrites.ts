@@ -2,7 +2,12 @@ import { Prisma } from "@prisma/client";
 
 export type MapOperationWrite = {
   id: string;
+  /** 表示用の状態。営業時間外の持ち越しで公式と違うことがある */
   status: string | null;
+  /** 公式のいまの状態 */
+  officialStatus: string | null;
+  /** status を公式から変えた理由（day）。変えていなければ null */
+  statusBasis: string | null;
   statusName: string | null;
   latestNote: string | null;
   officialUpdatedAt: string | null;
@@ -23,7 +28,8 @@ export async function writeMapOperations(
     kind === "course" ? Prisma.sql`"map_courses"` : Prisma.sql`"map_lifts"`;
   const values = rows.map(
     row => Prisma.sql`(
-    ${row.id}::text, ${row.status}::text, ${row.statusName}::text,
+    ${row.id}::text, ${row.status}::text, ${row.officialStatus}::text,
+    ${row.statusBasis}::text, ${row.statusName}::text,
     ${row.latestNote}::text, ${row.officialUpdatedAt}::text,
     ${row.statusObservedAt}::timestamptz, ${row.statusSnapshotId}::text,
     ${row.statusSourceUrls.length ? Prisma.sql`ARRAY[${Prisma.join(row.statusSourceUrls)}]::text[]` : Prisma.sql`ARRAY[]::text[]`}, ${row.hasStatusSource}::boolean
@@ -31,13 +37,14 @@ export async function writeMapOperations(
   );
   await tx.$executeRaw(Prisma.sql`
     UPDATE ${table} AS target SET
-      "status" = incoming.status, "statusName" = incoming.name,
+      "status" = incoming.status, "officialStatus" = incoming.official_status,
+      "statusBasis" = incoming.basis, "statusName" = incoming.name,
       "latestNote" = incoming.note, "officialUpdatedAt" = incoming.published,
       "statusObservedAt" = incoming.observed, "statusSnapshotId" = incoming.snapshot,
       "statusSourceUrls" = incoming.urls, "hasStatusSource" = incoming.has_source,
       "updatedAt" = NOW()
     FROM (VALUES ${Prisma.join(values)})
-      AS incoming(id, status, name, note, published, observed, snapshot, urls, has_source)
+      AS incoming(id, status, official_status, basis, name, note, published, observed, snapshot, urls, has_source)
     WHERE target.id = incoming.id
   `);
 }

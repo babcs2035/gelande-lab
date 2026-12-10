@@ -44,6 +44,10 @@ import type {
 } from "@/features/map/types";
 import { setMapSheetInset } from "@/features/map/utils/mapSheetInset";
 import {
+  OperationViewToggle,
+  useHeldOperationNotice,
+} from "@/features/resort-detail/components/OperationViewToggle";
+import {
   SimultaneousToggle,
   useDisplayedResortMapData,
 } from "@/features/resort-detail/components/SimultaneousToggle";
@@ -52,6 +56,7 @@ import {
   DetailHeaderActionsContext,
 } from "@/features/resort-detail/detailHeaderActions";
 import { SkiResortDetailView } from "@/features/resort-detail/SkiResortDetailView";
+import { getHeldOperation } from "@/features/resort-detail/utils/operationView";
 import { cn } from "@/lib/utils";
 import { AnimatedPanel } from "@/shared/components/AnimatedPanel";
 import {
@@ -231,6 +236,9 @@ export const HomeLayout = ({
 }: Props) => {
   // 「〇〇も同時に表示」中は、組のスキー場をまとめた地図を出す
   const selectedMapData = useDisplayedResortMapData(selectedResortData ?? null);
+  // 営業時間外の持ち越しを出しているスキー場だけ、何を表示しているかを知らせる
+  useHeldOperationNotice(selectedResortData?.id ?? null, selectedMapData);
+  const showsOperationViewToggle = getHeldOperation(selectedMapData) !== null;
   const [composingResortId, setComposingResortId] = useState<string | null>(
     null,
   );
@@ -524,13 +532,22 @@ export const HomeLayout = ({
     onUserMapZoomInteraction,
     restoreViewRequest,
     finalizedMapData: selectedMapData,
-    linkedAreaControl: selectedResortData ? (
-      <SimultaneousToggle
-        resort={selectedResortData}
-        onSelectResort={onSelectResort}
-        size="inline"
-      />
-    ) : undefined,
+    linkedAreaControl:
+      selectedResortData &&
+      (showsOperationViewToggle ||
+        (selectedResortData.simultaneousOptions?.length ?? 0) > 0) ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-1">
+          <SimultaneousToggle
+            resort={selectedResortData}
+            onSelectResort={onSelectResort}
+            size="inline"
+          />
+          <OperationViewToggle
+            resortId={selectedResortData.id}
+            mapData={selectedMapData}
+          />
+        </div>
+      ) : undefined,
     selectedFinalizedFeature,
     onSelectedFinalizedFeatureChange: handleFeatureChange,
     selectedElevationProfilePoint,

@@ -107,7 +107,12 @@ export default function RootLayout({
         </TooltipProvider>
         <ExternalLinksInNewTab />
         {/* ダイアログのオーバーレイ（z-999）より上に表示するため zIndex を上げる */}
-        <Toaster position="bottom-center" style={{ zIndex: 1000 }} />
+        {/* トーストは上下左右どちらへ払ってもすぐ消える（上から出るお知らせは上へ払う） */}
+        <Toaster
+          position="bottom-center"
+          swipeDirections={["top", "bottom", "left", "right"]}
+          style={{ zIndex: 1000 }}
+        />
         <GoogleAnalytics gaId="G-YMEM5C2F4C" />
       </body>
     </html>

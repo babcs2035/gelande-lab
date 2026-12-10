@@ -15,6 +15,8 @@ const operation = (
 ): MapOperationWrite => ({
   id: "operation-1",
   status: "○",
+  officialStatus: "○",
+  statusBasis: null,
   statusName: "Open",
   latestNote: null,
   officialUpdatedAt: "2026-11-03 09:00",

@@ -32,6 +32,21 @@ const normalizeString = (value: unknown): string | null => {
   return trimmed.length > 0 ? trimmed : null;
 };
 
+/**
+ * 営業時間外の持ち越しで status を公式から変えた行だけ、公式のいまの状態と理由を付ける。
+ * 変えていない行には何も付けない（古いAPIの応答と同じ形になる）。
+ */
+const afterHoursProperties = (
+  properties: Record<string, unknown>,
+): { officialStatus?: string | null; statusBasis?: "day" } => {
+  const basis = properties.status_basis;
+  if (basis !== "day") return {};
+  return {
+    officialStatus: normalizeString(properties.official_status),
+    statusBasis: basis,
+  };
+};
+
 const normalizeCoordinates = (coordinates: unknown): GeoCoordinate[] | null => {
   if (!Array.isArray(coordinates)) return null;
 
@@ -164,6 +179,7 @@ export const normalizeCourseFeature = (
       nightSegments: normalizePropertySegments(properties.nightSegments, false),
       snowboard: normalizeString(properties.snowboard),
       status: normalizeString(properties.status),
+      ...afterHoursProperties(properties),
       update: normalizeString(properties.update),
       latestNote: normalizeString(properties.latest_note),
       horizontalDistMap: normalizeNumber(properties.horizontal_dist_map),
@@ -226,6 +242,7 @@ export const normalizeLiftFeature = (
       year: normalizeNumber(properties.year),
       note: normalizeString(properties.note),
       status: normalizeString(properties.status),
+      ...afterHoursProperties(properties),
       update: normalizeString(properties.update),
       latestNote: normalizeString(properties.latest_note),
       horizontalDistMap: normalizeNumber(properties.horizontal_dist_map),

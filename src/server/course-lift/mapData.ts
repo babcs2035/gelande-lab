@@ -77,6 +77,8 @@ async function findCanonicalResortMap(
         name: adjustCourseName(row.name ?? "名前不明"),
         source_name: row.name,
         status: usable ? row.status : null,
+        official_status: usable ? row.officialStatus : null,
+        status_basis: usable ? row.statusBasis : null,
         update: usable ? row.officialUpdatedAt : null,
         latest_note: usable ? row.latestNote : null,
         latest_status_name: usable ? row.statusName : null,

@@ -657,6 +657,10 @@ model MapCourse {
   statusName             String?
   statusSourceUrls       String[]        @default([])
   hasStatusSource        Boolean         @default(false)
+  /// 公式のいまの状態。status は表示用で、営業時間外の持ち越しで公式と違うことがある
+  officialStatus         String?
+  /// status を公式から変えた理由。day = その日の営業を持ち越し
+  statusBasis            String?
   archivedAt             DateTime?
   updatedAt              DateTime        @updatedAt
 
@@ -723,6 +727,10 @@ model MapLift {
   statusName             String?
   statusSourceUrls       String[]  @default([])
   hasStatusSource        Boolean   @default(false)
+  /// 公式のいまの状態。status は表示用で、営業時間外の持ち越しで公式と違うことがある
+  officialStatus         String?
+  /// status を公式から変えた理由。day = その日の営業を持ち越し
+  statusBasis            String?
   archivedAt             DateTime?
   updatedAt              DateTime  @updatedAt
 

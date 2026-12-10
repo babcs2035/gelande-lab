@@ -17,6 +17,10 @@ import { cn } from "@/lib/utils";
 import type { SimultaneousOption } from "@/server/ski-resorts/detail";
 import type { getSimultaneousView } from "@/shared/queries/resorts";
 import type { Resort } from "../types";
+import {
+  toLiveOperationData,
+  useIsLiveOperationView,
+} from "../utils/operationView";
 
 /**
  * 「〇〇も同時に表示」でどれを選んでいるか。選択肢ごとのキーで覚えるので、
@@ -100,7 +104,11 @@ export function useSimultaneousView(resort: MapResort | null) {
   useEffect(() => {
     if (resortId && groupId) void loadGroupView(resortId, groupId);
   }, [resortId, groupId]);
-  const ownMapData = resort?.finalizedMapData ?? null;
+  // 営業時間外の持ち越し中に「現在」を選んでいたら、公式のいまの状態で出す
+  const live = useIsLiveOperationView(resortId);
+  const shown = (data: Resort["finalizedMapData"] | null) =>
+    live ? toLiveOperationData(data ?? null) : (data ?? null);
+  const ownMapData = shown(resort?.finalizedMapData ?? null);
   if (!resort || !active)
     return {
       active: null,
@@ -113,7 +121,7 @@ export function useSimultaneousView(resort: MapResort | null) {
   const view = groupViews.get(`${resort.id}:${active.groupId}`);
   return {
     active,
-    mapData: view?.data?.mapData ?? ownMapData,
+    mapData: view?.data?.mapData ? shown(view.data.mapData) : ownMapData,
     conditions: view?.data?.conditions ?? [],
     partners: view?.data?.partners ?? NO_PARTNERS,
     communityResorts: view?.data?.communityResorts ?? NO_COMMUNITY_RESORTS,

@@ -30,7 +30,12 @@ export type FinalizedCourseFeature = {
     morningSegments?: PropertySegment[];
     nightSegments?: PropertySegment[];
     snowboard: string | null;
+    /** 表示用の状態。営業時間外の持ち越しで公式と違うときだけ statusBasis が付く */
     status: string | null;
+    /** 公式のいまの状態。statusBasis が付いた行だけに入る */
+    officialStatus?: string | null;
+    /** day = その日の営業を持ち越している（営業時間外） */
+    statusBasis?: "day";
     update: string | null;
     latestNote: string | null;
     horizontalDistMap: number | null;
@@ -111,7 +116,12 @@ export type FinalizedLiftFeature = {
     maker: string | null;
     year: number | null;
     note: string | null;
+    /** 表示用の状態。営業時間外の持ち越しで公式と違うときだけ statusBasis が付く */
     status: string | null;
+    /** 公式のいまの状態。statusBasis が付いた行だけに入る */
+    officialStatus?: string | null;
+    /** day = その日の営業を持ち越している（営業時間外） */
+    statusBasis?: "day";
     update: string | null;
     latestNote: string | null;
     horizontalDistMap: number | null;

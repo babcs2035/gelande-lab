@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { summarizeCourseStatusForList } from "@/features/home/utils/operatingCounts";
 import { summarizeMapCourseStatuses } from "@/features/resort-detail/utils/courseStatusSummary";
 import { operationItemSourceUrls } from "@/lib/operationStatusResolver";
+import { normalizeCrawledName } from "@/lib/resortMapMerge";
 import {
   isSkiable,
   summarizeCourseDistance,
@@ -10,6 +11,13 @@ import {
   courseGroupingRoute,
   readCourseGrouping,
 } from "@/shared/course-lift/identity";
+import {
+  businessDayStart,
+  collectOpenedNames,
+  isAfterHoursWindow,
+  projectAfterHoursStatus,
+  resetsAfterHours,
+} from "./afterHours";
 import { record } from "./canonicalCodec";
 import { canonicalMapsEnabled } from "./canonicalDocuments";
 import {
@@ -150,7 +158,9 @@ export async function refreshMapOperations(
       kind: { in: ["COURSES", "LIFTS"] },
     },
     include: {
-      snapshot: { include: { run: { select: { observedAt: true } } } },
+      snapshot: {
+        include: { run: { select: { observedAt: true, sourceMode: true } } },
+      },
     },
   });
   for (const id of targets) {
@@ -232,14 +242,54 @@ export async function refreshMapOperations(
           });
         }
       }
+      // 営業時間が終わると公式が状態を戻すスキー場は、15時から翌朝9時まで
+      // その日の営業を表示用の状態にする。
+      const afterHours =
+        snapshot?.run.sourceMode === "LIVE" &&
+        resetsAfterHours(id) &&
+        isAfterHoursWindow(snapshot.run.observedAt)
+          ? {
+              opened: collectOpenedNames(
+                (
+                  await tx.crawlLatestCategorySnapshot.findMany({
+                    where: {
+                      skiResortId: id,
+                      kind: category,
+                      eligibleForCurrent: true,
+                      run: {
+                        sourceMode: "LIVE",
+                        observedAt: {
+                          gte: businessDayStart(snapshot.run.observedAt),
+                          lte: snapshot.run.observedAt,
+                        },
+                      },
+                    },
+                    select: { data: true },
+                  })
+                ).map(row => row.data),
+                normalizeCrawledName,
+              ),
+            }
+          : null;
       await writeMapOperations(
         tx,
         kind,
         coverage.resolved.map(row => {
-          const { item: match, status } = row.resolution;
+          const { item: match, status: officialStatus } = row.resolution;
+          const { status, basis } = afterHours
+            ? projectAfterHoursStatus({
+                kind,
+                officialStatus,
+                openedToday: row.resolution.references.some(name =>
+                  afterHours.opened.has(name),
+                ),
+              })
+            : { status: officialStatus, basis: null };
           return {
             id: row.id,
             status,
+            officialStatus,
+            statusBasis: basis,
             statusName: typeof match?.name === "string" ? match.name : null,
             latestNote: typeof match?.note === "string" ? match.note : null,
             officialUpdatedAt:
