@@ -31,6 +31,8 @@ import {
 import type { LiftTicketSearchInput } from "@/features/lift-ticket/types";
 import { DEFAULT_LIFT_TICKET_SEARCH_INPUT } from "@/features/lift-ticket/utils/calculateLiftTicket";
 import { priceText } from "@/features/lift-ticket/utils/priceText";
+import { useOpenLiveCameraId } from "@/features/live-cameras/openCameraStore";
+import { LiveCameraPlayerPool } from "@/features/live-cameras/playerPool";
 import { usePersistentMapSettings } from "@/features/map/hooks/usePersistentMapSettings";
 import { waitForDetailSaved } from "@/features/map/session/prepareDetail";
 import { useScreenState } from "@/features/map/session/useScreenState";
@@ -257,11 +259,14 @@ export const HomeLayout = ({
   // --- スマホの下シートと地図の連動 ----------------------------------------
   const isEditingDetail =
     Boolean(selectedResortId) && selectedResortId === composingResortId;
-  // 「見る」画面: コース・リフトの詳細と、投稿1件を開いている間
+  // 「見る」画面: コース・リフトの詳細、投稿1件、地図で開いたライブカメラ1台
   const { open: openMapPosts } = useOpenCommunityMapPosts(selectedResortId);
+  const openLiveCameraId = useOpenLiveCameraId(selectedResortId);
   const isViewingMapItem =
     Boolean(selectedResortId) &&
-    (Boolean(selectedFinalizedFeature) || Boolean(openMapPosts));
+    (Boolean(selectedFinalizedFeature) ||
+      Boolean(openMapPosts) ||
+      Boolean(openLiveCameraId));
   const sheetControl = useRef({
     detailSheetSnap,
     isEditingDetail,
@@ -283,7 +288,7 @@ export const HomeLayout = ({
   // 地図を指で拡大縮小したら（ピンチ・ダブルタップ）、シートを見出しだけに畳んで
   // 地図を広く見せる。1本指で横に動かしただけでは畳まない。
   // 畳むのは「探す」画面（一覧・スキー場詳細のタブ）だけ。「見る」画面（コース・
-  // リフトの詳細、投稿1件）と「書く」画面（投稿・修正の入力）では、地図と
+  // リフトの詳細、投稿1件、ライブカメラ1台）と「書く」画面（投稿・修正の入力）では、地図と
   // シートの中身を見比べるので畳まない。
   // シートは React の更新を待たずにその場で動かす（collapseBottomSheets）。
   // 地図を動かしている最中に画面全体を描き直すと、シートの動き出しが遅れる
@@ -661,6 +666,8 @@ export const HomeLayout = ({
 
   return (
     <DetailHeaderActionsContext.Provider value={detailHeaderActions}>
+      {/* ライブカメラのプレーヤー。カメラのタブと「地点を表示」の画面の間で使い回す */}
+      <LiveCameraPlayerPool />
       <main
         onPointerDownCapture={onMainPointerDownCapture}
         className="fixed inset-0 min-h-0 w-screen overflow-hidden flex flex-col md:flex-row bg-gray-100"

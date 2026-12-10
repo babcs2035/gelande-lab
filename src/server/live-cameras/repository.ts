@@ -6,10 +6,13 @@ import {
   LIVE_CAMERA_CONTENT_KEYS,
   type LiveCameraAdminSave,
   type LiveCameraAdminSaveResult,
+  type LiveCameraHealthResult,
+  type LiveCameraHealthWrite,
   type LiveCameraRecord,
   type LiveCameraReplace,
   type LiveCameraReplaceResult,
   liveCameraAdminSaveSchema,
+  liveCameraHealthWriteSchema,
   liveCameraReplaceSchema,
   liveCameraSchema,
   UnknownLiveCameraResortError,
@@ -40,6 +43,11 @@ const toCamera = (row: Row): LiveCameraRecord =>
     editorKind: row.editorKind,
     editorId: row.editorId,
     checkedAt: row.checkedAt?.toISOString() ?? null,
+    healthStatus: row.healthStatus,
+    healthReason: row.healthReason,
+    healthCheckedAt: row.healthCheckedAt?.toISOString() ?? null,
+    lastSeenAt: row.lastSeenAt?.toISOString() ?? null,
+    hiddenAt: row.hiddenAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   });
@@ -360,4 +368,65 @@ export async function saveLiveCamerasByAdminDirect(
   return serializable(transaction =>
     saveByAdminInTransaction(transaction, write),
   );
+}
+
+/**
+ * 点検スキルの結果を書く。中身（名前・URL など）と人の「掲載」には触れず、更新日時も動かさない。
+ * - ok: 外していれば戻し、最後に見られた日時を進める
+ * - gone: 画面から外す（外した日時は、外し始めた日のまま）
+ * - idle・unverified: 外すかどうかは前の状態のまま。結果と理由だけ残す
+ */
+export async function applyLiveCameraHealthDirect(
+  input: LiveCameraHealthWrite,
+): Promise<LiveCameraHealthResult> {
+  const write = liveCameraHealthWriteSchema.parse(input);
+  const checkedAt = new Date(write.checkedAt);
+  return serializable(async transaction => {
+    const rows = await transaction.resortLiveCamera.findMany({
+      where: { id: { in: write.results.map(result => result.id) } },
+      select: { id: true, hiddenAt: true },
+    });
+    const hiddenById = new Map(rows.map(row => [row.id, row.hiddenAt]));
+    const result: LiveCameraHealthResult = {
+      hidden: 0,
+      restored: 0,
+      stillHidden: 0,
+      recorded: 0,
+      unknownIds: [],
+    };
+    for (const { id, status, reason } of write.results) {
+      if (!hiddenById.has(id)) {
+        result.unknownIds.push(id);
+        continue;
+      }
+      const hiddenAt = hiddenById.get(id) ?? null;
+      if (status === "ok") {
+        if (hiddenAt) result.restored++;
+        else result.recorded++;
+        await transaction.$executeRaw`
+          UPDATE "resort_live_cameras"
+          SET "healthStatus" = ${status}, "healthReason" = ${reason},
+              "healthCheckedAt" = ${checkedAt}, "lastSeenAt" = ${checkedAt},
+              "hiddenAt" = NULL
+          WHERE "id" = ${id}`;
+      } else if (status === "gone") {
+        if (hiddenAt) result.stillHidden++;
+        else result.hidden++;
+        await transaction.$executeRaw`
+          UPDATE "resort_live_cameras"
+          SET "healthStatus" = ${status}, "healthReason" = ${reason},
+              "healthCheckedAt" = ${checkedAt},
+              "hiddenAt" = COALESCE("hiddenAt", ${checkedAt})
+          WHERE "id" = ${id}`;
+      } else {
+        result.recorded++;
+        await transaction.$executeRaw`
+          UPDATE "resort_live_cameras"
+          SET "healthStatus" = ${status}, "healthReason" = ${reason},
+              "healthCheckedAt" = ${checkedAt}
+          WHERE "id" = ${id}`;
+      }
+    }
+    return result;
+  });
 }

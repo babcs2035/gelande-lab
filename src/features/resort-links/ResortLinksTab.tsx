@@ -268,7 +268,7 @@ export function ResortLinksTab({ resort }: { resort: Resort }) {
   if (!entry || entry.isLoading)
     return <LoadingSpinner className="h-48 bg-transparent" />;
   return (
-    <section aria-label="リンク集" className="min-w-0">
+    <section aria-label="リンク" className="min-w-0">
       <LinkGroups groups={entry.groups} />
       {entry.failed && <LinkLoadFailedNote />}
     </section>

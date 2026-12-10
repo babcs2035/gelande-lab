@@ -71,6 +71,33 @@ type DraftCamera = {
   /** 向き（度）。北が0で時計回り。位置を置いたカメラだけ */
   heading: number | null;
   isPublished: boolean;
+  /** 点検スキルの結果（読むだけ。保存には送らない） */
+  health: CameraHealth;
+};
+
+type CameraHealth = Pick<
+  LiveCameraRecord,
+  "healthStatus" | "healthReason" | "healthCheckedAt" | "hiddenAt"
+>;
+
+const NO_HEALTH: CameraHealth = {
+  healthStatus: null,
+  healthReason: null,
+  healthCheckedAt: null,
+  hiddenAt: null,
+};
+
+const HEALTH_LABEL: Record<string, string> = {
+  ok: "映る",
+  gone: "映らない",
+  idle: "配信していない",
+  unverified: "確かめられない",
+};
+
+/** 日本時間の M/D */
+const monthDay = (iso: string) => {
+  const date = new Date(new Date(iso).getTime() + 9 * 3_600_000);
+  return `${date.getUTCMonth() + 1}/${date.getUTCDate()}`;
 };
 
 type Draft = {
@@ -78,7 +105,7 @@ type Draft = {
   deleted: { id: string; expectedUpdatedAt: string }[];
 };
 
-type StatusFilter = "unplaced" | "cameras" | "none" | "all";
+type StatusFilter = "unplaced" | "hidden" | "cameras" | "none" | "all";
 
 const KIND_LABEL: Record<LiveCameraKind, string> = {
   youtube: "YouTube",
@@ -112,6 +139,12 @@ const toDraftCamera = (camera: LiveCameraRecord): DraftCamera => ({
   lng: camera.lng,
   heading: camera.heading,
   isPublished: camera.isPublished,
+  health: {
+    healthStatus: camera.healthStatus,
+    healthReason: camera.healthReason,
+    healthCheckedAt: camera.healthCheckedAt,
+    hiddenAt: camera.hiddenAt,
+  },
 });
 
 const draftOf = (cameras: LiveCameraRecord[]): Draft => ({
@@ -121,6 +154,10 @@ const draftOf = (cameras: LiveCameraRecord[]): Draft => ({
 
 const hasPosition = (camera: { lat: number | null; lng: number | null }) =>
   camera.lat !== null && camera.lng !== null;
+
+/** 点検で映らないと確かめ、公開の画面から外しているカメラ */
+const isHidden = (camera: LiveCameraRecord) =>
+  camera.isPublished && camera.hiddenAt !== null;
 
 /** 保存に送る形。比較にも使う（順番＝並び順） */
 const payloadOf = (resortId: string, draft: Draft) => ({
@@ -189,6 +226,7 @@ export function LiveCamerasAdminClient({
         const cameras = saved[resort.id] ?? [];
         if (prefecture && resort.prefecture !== prefecture) return false;
         if (filter === "unplaced" && cameras.every(hasPosition)) return false;
+        if (filter === "hidden" && !cameras.some(isHidden)) return false;
         if (filter === "cameras" && cameras.length === 0) return false;
         if (filter === "none" && cameras.length > 0) return false;
         return `${resort.name} ${resort.searchName} ${resort.id}`
@@ -204,6 +242,8 @@ export function LiveCamerasAdminClient({
       cameras: all.length,
       unplaced: all.filter(camera => !hasPosition(camera)).length,
       linkOnly: all.filter(camera => camera.embedPolicy !== "allowed").length,
+      hidden: all.filter(isHidden).length,
+      unpublished: all.filter(camera => !camera.isPublished).length,
     };
   }, [saved]);
   const dirtyCount = Object.keys(drafts).length;
@@ -225,9 +265,19 @@ export function LiveCamerasAdminClient({
     <main className="flex h-dvh min-h-0 flex-col bg-gray-50">
       <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b bg-white px-4 py-2">
         <h1 className="text-lg font-bold">ライブカメラ</h1>
-        <p className="text-xs text-gray-600">
-          {counts.cameras}台・位置なし {counts.unplaced}台・リンクのみ{" "}
-          {counts.linkOnly}台
+        <p className="flex flex-wrap text-xs text-gray-600">
+          {[
+            `${counts.cameras}台`,
+            `位置なし ${counts.unplaced}台`,
+            `リンクのみ ${counts.linkOnly}台`,
+            `映らない ${counts.hidden}台`,
+            `非公開 ${counts.unpublished}台`,
+          ].map((text, index) => (
+            <span key={text} className="whitespace-nowrap">
+              {index > 0 && "・"}
+              {text}
+            </span>
+          ))}
         </p>
         {dirtyCount > 0 && (
           <p role="status" className="text-xs font-semibold text-amber-700">
@@ -251,7 +301,7 @@ export function LiveCamerasAdminClient({
       <div className="grid min-h-0 flex-1 md:grid-cols-[280px_minmax(0,1fr)]">
         <aside
           className={cn(
-            "flex min-h-0 flex-col border-r bg-white",
+            "flex min-h-0 min-w-0 flex-col border-r bg-white",
             selected && "hidden md:flex",
           )}
         >
@@ -274,6 +324,7 @@ export function LiveCamerasAdminClient({
                 <NativeSelectOption value="unplaced">
                   位置なし
                 </NativeSelectOption>
+                <NativeSelectOption value="hidden">映らない</NativeSelectOption>
                 <NativeSelectOption value="cameras">
                   カメラあり
                 </NativeSelectOption>
@@ -304,6 +355,7 @@ export function LiveCamerasAdminClient({
               const unplaced = cameras.filter(
                 camera => !hasPosition(camera),
               ).length;
+              const hidden = cameras.filter(isHidden).length;
               return (
                 <li key={resort.id}>
                   <button
@@ -323,18 +375,23 @@ export function LiveCamerasAdminClient({
                           </span>
                         )}
                       </span>
-                      <span className="block text-xs text-gray-500">
+                      <span className="flex items-center gap-1.5 text-xs whitespace-nowrap text-gray-500">
                         {resort.prefecture}
+                        {hidden > 0 && (
+                          <span className="font-semibold text-rose-700">
+                            映らない {hidden}
+                          </span>
+                        )}
+                        {unplaced > 0 && (
+                          <span className="font-semibold text-amber-700">
+                            位置なし {unplaced}
+                          </span>
+                        )}
                       </span>
                     </span>
                     {drafts[resort.id] && (
-                      <span className="text-xs font-semibold text-amber-700">
+                      <span className="shrink-0 text-xs font-semibold text-amber-700">
                         未保存
-                      </span>
-                    )}
-                    {unplaced > 0 && (
-                      <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-amber-800">
-                        位置なし {unplaced}
                       </span>
                     )}
                     <span
@@ -476,6 +533,7 @@ function ResortEditor({
           lng: null,
           heading: null,
           isPublished: true,
+          health: NO_HEALTH,
         },
       ],
     });
@@ -713,7 +771,11 @@ function CameraRow({
 }) {
   const placed = hasPosition(camera);
   const label = `${number}番`;
-  const preview = savedCamera ? toLiveCameraView(savedCamera) : null;
+  // 映らないと点検で外したカメラも、管理画面では映像を確かめられるよう出す
+  const preview = savedCamera
+    ? toLiveCameraView({ ...savedCamera, hiddenAt: null })
+    : null;
+  const { health } = camera;
   const changeUrl = (url: string) =>
     onChange({
       url,
@@ -778,7 +840,7 @@ function CameraRow({
           />
         </Button>
       </div>
-      <div className="flex items-center gap-x-2 px-2 pb-2 text-xs whitespace-nowrap text-gray-600">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 pb-2 text-xs whitespace-nowrap text-gray-600">
         <span className="rounded bg-gray-100 px-1.5 py-0.5 font-semibold">
           {KIND_LABEL[camera.kind]}
         </span>
@@ -795,6 +857,14 @@ function CameraRow({
         {!camera.isPublished && (
           <span className="rounded bg-gray-200 px-1.5 py-0.5 font-semibold">
             非公開
+          </span>
+        )}
+        {camera.isPublished && health.hiddenAt && (
+          <span
+            className="rounded bg-rose-100 px-1.5 py-0.5 font-semibold text-rose-800"
+            title={health.healthReason ?? undefined}
+          >
+            映らない
           </span>
         )}
         {placed ? (
@@ -949,6 +1019,27 @@ function CameraRow({
               onChange={event => onChange({ note: event.target.value })}
             />
           </Field>
+          {camera.id && (
+            <Field label="点検">
+              <p
+                className={cn(
+                  "text-sm",
+                  health.hiddenAt ? "text-rose-800" : "text-gray-700",
+                )}
+              >
+                {health.healthStatus && health.healthCheckedAt
+                  ? [
+                      `${HEALTH_LABEL[health.healthStatus] ?? health.healthStatus}（${monthDay(health.healthCheckedAt)}）`,
+                      health.hiddenAt &&
+                        `${monthDay(health.hiddenAt)}から画面に出していない`,
+                      health.healthReason,
+                    ]
+                      .filter(Boolean)
+                      .join("・")
+                  : "未点検"}
+              </p>
+            </Field>
+          )}
           <div className="flex flex-wrap items-center gap-1.5">
             <label className="mr-auto flex cursor-pointer items-center gap-1.5 text-sm">
               <input

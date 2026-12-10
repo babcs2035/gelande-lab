@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { LiveCameraRecord } from "@/server/live-cameras/contract";
 import { isYoutubePlayerFailure } from "./failedCameras";
-import { liveCameraYoutubeEmbedUrl, toLiveCameraView } from "./model";
+import {
+  liveCameraLink,
+  liveCameraPageHref,
+  liveCameraYoutubeEmbedUrl,
+  toLiveCameraView,
+} from "./model";
 
 const camera: LiveCameraRecord = {
   id: "cam1",
@@ -24,6 +29,11 @@ const camera: LiveCameraRecord = {
   editorKind: "skill",
   editorId: "collect-ski-live-cameras",
   checkedAt: null,
+  healthStatus: null,
+  healthReason: null,
+  healthCheckedAt: null,
+  lastSeenAt: null,
+  hiddenAt: null,
   createdAt: "2026-12-07T00:00:00.000Z",
   updatedAt: "2026-12-07T00:00:00.000Z",
 };
@@ -127,9 +137,49 @@ test("埋め込むのは、禁止の明記がない YouTube・静止画・配信
 
 test("止めたカメラは画面に出さない。掲載ページが無ければ映像のURLへリンクする", () => {
   assert.equal(toLiveCameraView({ ...camera, isPublished: false }), null);
+  // 点検が見られないと確かめて外したカメラも出さない
+  assert.equal(
+    toLiveCameraView({ ...camera, hiddenAt: "2026-12-10T00:00:00.000Z" }),
+    null,
+  );
   assert.equal(
     toLiveCameraView({ ...camera, pageUrl: null })?.linkUrl,
     camera.url,
+  );
+});
+
+test("見出しのリンクは公式ページ。YouTube だけのものは映らないときだけ出す", () => {
+  const onSite = toLiveCameraView(camera);
+  assert.ok(onSite);
+  assert.deepEqual(liveCameraLink(onSite, false), {
+    href: "https://example.com/live/#:~:text=%E5%B1%B1%E9%A0%82",
+    label: "公式",
+  });
+  const onYoutube = toLiveCameraView({
+    ...camera,
+    pageUrl: "https://www.youtube.com/@example/streams",
+  });
+  assert.ok(onYoutube);
+  assert.equal(liveCameraLink(onYoutube, false), null);
+  assert.equal(liveCameraLink(onYoutube, true)?.label, "YouTube");
+  const linkOnly = toLiveCameraView({
+    ...camera,
+    pageUrl: null,
+    embedPolicy: "prohibited",
+  });
+  assert.ok(linkOnly);
+  assert.equal(liveCameraLink(linkOnly, false)?.label, "YouTube");
+});
+
+test("公式ページへは、カメラの名前の所まで進むリンクにする", () => {
+  assert.equal(
+    liveCameraPageHref("https://example.com/live/", "A-1, B&C"),
+    "https://example.com/live/#:~:text=A%2D1%2C%20B%26C",
+  );
+  // 調査で付けた #id はそのまま使う
+  assert.equal(
+    liveCameraPageHref("https://example.com/live/#cam2", "山頂"),
+    "https://example.com/live/#cam2",
   );
 });
 

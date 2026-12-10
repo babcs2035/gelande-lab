@@ -42,6 +42,22 @@ export const LIVE_CAMERA_EMBEDDABLE_KINDS: readonly LiveCameraKind[] = [
   "iframe",
 ];
 
+/**
+ * 点検スキル（check-ski-live-camera-health）の結果。
+ * - ok: 見られる（埋め込みが映る・リンク先が開ける）→ 外していれば戻す
+ * - gone: 見られないと確かめた（動画が無い・配信が終わった・404・画像の更新が止まった）→ 画面から外す
+ * - idle: チャンネルのライブで、いまは配信していないだけ → 外さない（前の状態のまま）
+ * - unverified: タイムアウト・拒否・5xx で確かめられなかった → 外さない（前の状態のまま）
+ */
+export const LIVE_CAMERA_HEALTH_STATUSES = [
+  "ok",
+  "gone",
+  "idle",
+  "unverified",
+] as const;
+export type LiveCameraHealthStatus =
+  (typeof LIVE_CAMERA_HEALTH_STATUSES)[number];
+export const LIVE_CAMERA_MAX_HEALTH_RESULTS = 2000;
 export const LIVE_CAMERA_MAX_PER_RESORT = 60;
 export const LIVE_CAMERA_MAX_BODY_BYTES = 512 * 1024;
 export const LIVE_CAMERA_MAX_RESORT_IDS = 100;
@@ -171,6 +187,12 @@ export const liveCameraSchema = z.strictObject({
   editorKind: z.enum(LIVE_CAMERA_EDITOR_KINDS),
   editorId: z.string().nullable(),
   checkedAt: z.string().nullable(),
+  // 点検の結果。点検の欄が入る前のサーバーの応答にも合うよう、無ければ null とみなす
+  healthStatus: z.enum(LIVE_CAMERA_HEALTH_STATUSES).nullable().default(null),
+  healthReason: z.string().nullable().default(null),
+  healthCheckedAt: z.string().nullable().default(null),
+  lastSeenAt: z.string().nullable().default(null),
+  hiddenAt: z.string().nullable().default(null),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -285,6 +307,39 @@ export const liveCameraListResponseSchema = z.strictObject({
 export const liveCameraReplaceResponseSchema = z.strictObject({
   result: liveCameraReplaceResultSchema,
 });
+
+/** 点検スキルが送る、1回の点検の結果 */
+export const liveCameraHealthWriteSchema = z.strictObject({
+  /** 点検した日時 */
+  checkedAt: z.iso.datetime({ offset: true }),
+  results: z
+    .array(
+      z.strictObject({
+        id: z.string().min(1).max(100),
+        status: z.enum(LIVE_CAMERA_HEALTH_STATUSES),
+        reason: z.string().trim().max(300).nullable(),
+      }),
+    )
+    .min(1)
+    .max(LIVE_CAMERA_MAX_HEALTH_RESULTS),
+});
+export type LiveCameraHealthWrite = z.infer<typeof liveCameraHealthWriteSchema>;
+
+export const liveCameraHealthResultSchema = z.strictObject({
+  /** 新しく画面から外した台数 */
+  hidden: z.number().int(),
+  /** 外していたのを戻した台数 */
+  restored: z.number().int(),
+  /** 外したまま（続けて見られない）の台数 */
+  stillHidden: z.number().int(),
+  /** 記録だけ更新した台数 */
+  recorded: z.number().int(),
+  /** 見つからなかったカメラID（調査で入れ替わった行など） */
+  unknownIds: z.array(z.string()),
+});
+export type LiveCameraHealthResult = z.infer<
+  typeof liveCameraHealthResultSchema
+>;
 
 /** 存在しないスキー場IDだったときのエラー */
 export class UnknownLiveCameraResortError extends Error {

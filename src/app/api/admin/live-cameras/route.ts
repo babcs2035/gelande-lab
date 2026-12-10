@@ -9,10 +9,12 @@ import {
   LIVE_CAMERA_MAX_BODY_BYTES,
   LIVE_CAMERA_MAX_RESORT_IDS,
   liveCameraAdminSaveSchema,
+  liveCameraHealthWriteSchema,
   liveCameraReplaceSchema,
   UnknownLiveCameraResortError,
 } from "@/server/live-cameras/contract";
 import {
+  applyLiveCameraHealthDirect,
   findAllLiveCamerasDirect,
   findLiveCamerasDirect,
   replaceLiveCamerasDirect,
@@ -104,6 +106,22 @@ export async function PATCH(request: Request) {
       await readRequestJson(request, LIVE_CAMERA_MAX_BODY_BYTES),
     );
     return internalApiJson(await saveLiveCamerasByAdminDirect(write));
+  } catch (error) {
+    return writeFailure(error);
+  }
+}
+
+/** 点検スキル（check-ski-live-camera-health）の結果を書く。見られないカメラを画面から外し、見られれば戻す */
+export async function POST(request: Request) {
+  const denied = requireInternalApiRequest(request);
+  if (denied) return denied;
+  try {
+    const write = liveCameraHealthWriteSchema.parse(
+      await readRequestJson(request, LIVE_CAMERA_MAX_BODY_BYTES),
+    );
+    return internalApiJson({
+      result: await applyLiveCameraHealthDirect(write),
+    });
   } catch (error) {
     return writeFailure(error);
   }

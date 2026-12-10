@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { LiveCameraSection } from "@/features/live-cameras/LiveCameraSection";
 import {
   getSnowForecastLinks,
   useWeatherLinks,
@@ -48,7 +47,6 @@ export const WeatherTab = ({ resort }: { resort: Resort }) => {
       {/* 比較の天気カードと同じ並び。リンクの行の下に、地点ごとの予報 */}
       <section className="flex min-w-0 flex-col gap-2">
         <WeatherLinkChips links={links} />
-        <LiveCameraSection resortId={shown.id} />
         {snowForecastLinks.map(link => (
           <div key={link.id} className="flex min-w-0 flex-col gap-1">
             {snowForecastLinks.length > 1 && (

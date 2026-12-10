@@ -72,7 +72,7 @@ const TABS = [
   "概要",
   "ゲレンデ",
   "料金",
-  "リンク集",
+  "リンク",
   "天気",
   "アクセス",
   "データ",
@@ -166,12 +166,12 @@ export const SkiResortCompareView = ({
   const isFullHeightTab =
     activeTab === "アクセス" ||
     activeTab === "ゲレンデ" ||
-    activeTab === "リンク集";
+    activeTab === "リンク";
   const fullHeightPadding = !isSidePanel
     ? "p-2"
     : activeTab === "ゲレンデ"
       ? ""
-      : activeTab === "リンク集"
+      : activeTab === "リンク"
         ? "p-3"
         : "p-4";
 
@@ -348,7 +348,7 @@ export const SkiResortCompareView = ({
             onSelectResort={onSelectResort}
           />
         );
-      case "リンク集":
+      case "リンク":
         return (
           <CompareLinksTab
             resorts={sortedResorts}

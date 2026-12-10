@@ -84,7 +84,7 @@ const LinksCarousel = ({
         {entries.map(entry => (
           <div key={entry.resort.id} className={COMPARE_CAROUSEL_PAGE_CLASS}>
             <section
-              aria-label={`${entry.resort.nameJa}のリンク集`}
+              aria-label={`${entry.resort.nameJa}のリンク`}
               className="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-xl border border-gray-200 bg-white"
             >
               <CompareResortNameCell

@@ -313,6 +313,13 @@ async function auditFile(id) {
       const source = await page(camera.pageUrl);
       if (!opened(source))
         problems.push(`掲載ページを開けません（${source.error ?? `HTTP ${source.status}`}） ${camera.pageUrl}`);
+      // 画面の「公式」は、地点名のテキストフラグメントでページの中のカメラの所へ進む
+      else if (
+        !String(camera.pageUrl).includes("#") &&
+        !/youtu/.test(String(camera.pageUrl)) &&
+        !normalizeText(source.text).includes(normalizeText(camera.name))
+      )
+        notes.push("地点名がページの文にありません（「公式」で開いてもカメラの所まで進まない。ページの語に合わせるか、pageUrl に #id を付ける）");
       if (camera.embedPolicy === "prohibited" && camera.policyUrl && camera.policyQuote) {
         const problem = await quoteFound(camera.policyUrl, camera.policyQuote);
         if (problem) problems.push(`禁止の根拠: ${problem} ${camera.policyUrl}`);

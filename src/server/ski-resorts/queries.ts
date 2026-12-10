@@ -18,6 +18,7 @@ import { getResortReadingInfo } from "@/lib/resortReadings";
 import { readSkiResortsForMap } from "@/lib/skiResortData";
 import { readOperatingSummaries } from "@/server/course-lift/summaryClient";
 import { listLiftTicketSeasons } from "@/server/lift-tickets/client";
+import { getResortLiveCameraLists } from "@/server/live-cameras/publicQueries";
 import { findResortLinks } from "@/server/resort-links/client";
 import {
   readActiveResortNewsByResort,
@@ -131,9 +132,18 @@ export async function calculateLiftTicketAndRentalForList(
 /** 公開中の施設を取得し，詳細がなければ null を返す． */
 export async function getSkiResortById(
   id: string,
-): Promise<SkiResortDetailData | null> {
-  const [detail] = await readSkiResortDetails([id], { withMap: true });
-  return detail ?? null;
+): Promise<(SkiResortDetailData & { liveCameraCount?: number }) | null> {
+  const [[detail], cameraLists] = await Promise.all([
+    readSkiResortDetails([id], { withMap: true }),
+    // 「カメラ」のタブを詳細と同時に出す（後から足すとタブが詰め直されて跳ねる）。
+    // カメラが読めなくても詳細は出し、タブを出さないだけにする
+    getResortLiveCameraLists([id]).catch(error => {
+      console.warn("ライブカメラを読めませんでした:", error);
+      return [];
+    }),
+  ]);
+  if (!detail) return null;
+  return { ...detail, liveCameraCount: cameraLists[0]?.length ?? 0 };
 }
 
 const MAX_LINK_LIST_RESORT_IDS = 20;

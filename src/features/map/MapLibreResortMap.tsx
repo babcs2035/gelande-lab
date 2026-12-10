@@ -57,6 +57,7 @@ import {
   useOpenCommunityMapPosts,
 } from "@/features/community/mapPostStore";
 import { LiveCameraMapOverlay } from "@/features/live-cameras/LiveCameraMapOverlay";
+import { useOpenLiveCameraId } from "@/features/live-cameras/openCameraStore";
 import { FinalizedMapToolbar } from "./components/FinalizedMapToolbar";
 import { MapCourseStatusControl } from "./components/MapCourseStatusControl";
 import { MapErrorBoundary } from "./components/MapErrorBoundary";
@@ -466,6 +467,7 @@ function MapLibreResortMapContent({
   // 地図の印で投稿を開いている間は、滑走日・表示項目の欄を出さない
   const { open: openCommunityPosts } =
     useOpenCommunityMapPosts(selectedResortId);
+  const openLiveCameraId = useOpenLiveCameraId(selectedResortId);
   const communityPosts = useMemo(
     () =>
       communityEntries ??
@@ -1609,8 +1611,9 @@ function MapLibreResortMapContent({
   //   browse  … 探す（一覧・スキー場詳細のタブ）。すべて出す
   //   feature … 見る（コース・リフトの詳細）。「投稿」「＋投稿」だけ出す
   //   post    … 見る（投稿1件）。縮尺・出典・方位だけ
+  //   camera  … 見る（ライブカメラ1台）。縮尺・出典・方位と、ほかのカメラの印
   //   write   … 書く（投稿・修正の入力）。縮尺・出典・方位だけ
-  const mapScreen: "browse" | "feature" | "post" | "write" =
+  const mapScreen: "browse" | "feature" | "post" | "camera" | "write" =
     !showCommunityControls
       ? "browse"
       : communityComposeActive || detailEditing
@@ -1619,7 +1622,9 @@ function MapLibreResortMapContent({
           ? "post"
           : selectedFinalizedFeature
             ? "feature"
-            : "browse";
+            : openLiveCameraId
+              ? "camera"
+              : "browse";
   const isBrowseScreen = mapScreen === "browse";
   // コース・リフトを選んでいる間は、そのコース・リフトの投稿だけを印にする。
   // 期間は最後に選んだまま、表示項目では絞らない（絞り込みの欄を出さないので）
@@ -1940,7 +1945,7 @@ function MapLibreResortMapContent({
           selectedResortId &&
           !embedded &&
           isDetailMap &&
-          isBrowseScreen && (
+          (isBrowseScreen || mapScreen === "camera") && (
             <LiveCameraMapOverlay map={map} resortId={selectedResortId} />
           )}
         {showBottomToolbar && (

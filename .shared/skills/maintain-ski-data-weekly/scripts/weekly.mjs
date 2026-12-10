@@ -28,6 +28,7 @@ const AREAS = [
   { key: "listings", title: "ツアー・パスの掲載", chain: "api", skill: "maintain-ski-external-listings", script: script("maintain-ski-external-listings/scripts/listings.mjs"), pass: ["no-crawl"] },
   { key: "links", title: "リンク切れ", chain: "sites", skill: "check-ski-resort-link-health", script: script("check-ski-resort-link-health/scripts/link-health.mjs") },
   { key: "maps", title: "ゲレンデマップ", chain: "sites", skill: "maintain-ski-trail-maps", script: script("maintain-ski-trail-maps/scripts/trail-map.mjs") },
+  { key: "cameras", title: "ライブカメラ", chain: "cameras", skill: "check-ski-live-camera-health", script: script("check-ski-live-camera-health/scripts/camera-health.mjs") },
   { key: "pages", title: "料金ページ・未登録のページ", chain: "sites", skill: "watch-ski-official-pages", script: script("watch-ski-official-pages/scripts/page-watch.mjs") },
 ];
 

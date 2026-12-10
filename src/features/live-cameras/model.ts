@@ -1,4 +1,5 @@
 import {
+  isYoutubeUrl,
   LIVE_CAMERA_EMBEDDABLE_KINDS,
   type LiveCameraRecord,
 } from "@/server/live-cameras/contract";
@@ -14,7 +15,7 @@ export type ResortLiveCameraView = {
   name: string;
   /** 埋め込んで見せる中身。null はリンクで開くだけ */
   embed: { type: "youtube" | "image" | "iframe"; src: string } | null;
-  /** 配信元で開くURL（カメラの載っている公式ページ。無ければ映像のURL） */
+  /** 外へ開くURL（カメラの載っている公式ページ。無ければ映像のURL） */
   linkUrl: string;
   lat: number | null;
   lng: number | null;
@@ -58,6 +59,37 @@ export function liveCameraYoutubeEmbedUrl(value: string): string | null {
   return null;
 }
 
+/**
+ * 公式ページのURLに、カメラの名前を探して表示する指定（テキストフラグメント `#:~:text=`）を付ける。
+ * 開くとページの中でそのカメラの所まで進む。名前がページに無いときはページの先頭が開くだけ。
+ * 調査で `#id` などを付けて登録してあれば、それを優先して手を加えない。
+ */
+export function liveCameraPageHref(url: string, name: string): string {
+  if (url.includes("#")) return url;
+  // テキストフラグメントでは「-」「,」「&」に意味があるので、文字として送る
+  const text = encodeURIComponent(name.trim()).replace(/-/gu, "%2D");
+  return text ? `${url}#:~:text=${text}` : url;
+}
+
+/**
+ * カメラの見出しの行に置く外へのリンク。
+ * カメラの載っている公式ページがあれば「公式」（ページの中のそのカメラの所へ飛ぶ）。
+ * YouTube を埋め込んで映っているカメラは、動画を押せば YouTube で開けるので、
+ * 公式ページが無ければリンクを置かない。映らない・埋め込まないカメラは YouTube へリンクする。
+ */
+export function liveCameraLink(
+  camera: ResortLiveCameraView,
+  failed: boolean,
+): { href: string; label: string } | null {
+  if (!isYoutubeUrl(camera.linkUrl))
+    return {
+      href: liveCameraPageHref(camera.linkUrl, camera.name),
+      label: "公式",
+    };
+  if (camera.embed?.type === "youtube" && !failed) return null;
+  return { href: camera.linkUrl, label: "YouTube" };
+}
+
 const protocolOf = (value: string): string | null => {
   try {
     return new URL(value).protocol;
@@ -84,7 +116,8 @@ function liveCameraImageSrc(camera: LiveCameraRecord): string | null {
 export function toLiveCameraView(
   camera: LiveCameraRecord,
 ): ResortLiveCameraView | null {
-  if (!camera.isPublished) return null;
+  // 人が「掲載」を外したカメラと、点検が見られないと確かめて外したカメラは出さない
+  if (!camera.isPublished || camera.hiddenAt) return null;
   let embed: ResortLiveCameraView["embed"] = null;
   if (
     camera.embedPolicy === "allowed" &&

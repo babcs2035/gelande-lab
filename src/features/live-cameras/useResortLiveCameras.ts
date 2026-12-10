@@ -33,7 +33,7 @@ const load = (resortId: string): Promise<ResortLiveCameraView[]> => {
 /**
  * 1スキー場のライブカメラ。読み込み中と、読めなかったときは空を返す
  * （カメラは補助の情報なので、失敗を画面に出さない）。
- * 開いている間に映らなかったカメラは、埋め込みを外して配信元へのリンクだけにする。
+ * 開いている間に映らなかったカメラは、埋め込みを外して公式ページへのリンクだけにする。
  */
 export const useResortLiveCameras = (
   resortId: string | null | undefined,

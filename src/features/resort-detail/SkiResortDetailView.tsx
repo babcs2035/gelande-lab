@@ -56,6 +56,14 @@ import {
   setCorrectionActive,
 } from "@/features/corrections/correctionEvents";
 import type { LiftTicketSearchInput } from "@/features/lift-ticket/types";
+import { LiveCameraDetail } from "@/features/live-cameras/LiveCameraDetail";
+import { LiveCameraTab } from "@/features/live-cameras/LiveCameraTab";
+import {
+  openLiveCamera,
+  revealLiveCameraInTab,
+  useOpenLiveCameras,
+} from "@/features/live-cameras/openCameraStore";
+import { useResortLiveCameras } from "@/features/live-cameras/useResortLiveCameras";
 import { useScreenState } from "@/features/map/session/useScreenState";
 import type {
   ElevationProfileMapPoint,
@@ -132,9 +140,15 @@ type Props = {
   liftTicketInput?: LiftTicketSearchInput;
 };
 
-const tabSchema = z.enum(["概要", "料金", "天気", "リンク集", "投稿"]);
-
-const TABS = ["概要", "料金", "天気", "リンク集", "投稿"];
+/**
+ * 詳細のタブ。6つ並ぶので、名前は3文字までにする（320px のスマホでも1列に収める）。
+ * 「カメラ」はカメラのあるスキー場にだけ出す
+ */
+const ALL_TABS = ["概要", "料金", "天気", "カメラ", "リンク", "投稿"] as const;
+const tabSchema = z.enum(ALL_TABS);
+const TABS_WITHOUT_CAMERA = ALL_TABS.filter(tab => tab !== "カメラ");
+const detailTabs = (hasCameras: boolean): string[] =>
+  hasCameras ? [...ALL_TABS] : TABS_WITHOUT_CAMERA;
 /** 全開にしたスマホの下シートの上端。地図をわずかに残し、シートだと分かるようにする */
 const MOBILE_SHEET_TOP = "calc(env(safe-area-inset-top, 0px) + 0.5rem)";
 const noop = () => undefined;
@@ -222,8 +236,13 @@ export const SkiResortDetailView = ({
   const [storedTab, setActiveTab] = useScreenState<string>(
     `${stateKey}:tab`,
     tabSchema,
-    TABS[0],
+    ALL_TABS[0],
   );
+  // カメラの一覧は詳細と並んで読み始める。読み込み中のタブの行も、分かっていれば
+  // 「カメラ」込みで出し、届いたときにタブが詰め直されないようにする
+  const summaryCameraCount = useResortLiveCameras(
+    resortData?.id ?? resortSummary?.id,
+  ).length;
   const isSidePanel = useBreakpointValue({ base: false, md: true }) ?? false;
   // 右メニュー（詳細パネル）の幅をドラッグで変えたとき、CSS 変数を更新し
   // localStorage に保存する。リサイズハンドルはデスクトップのみ。
@@ -640,6 +659,30 @@ export const SkiResortDetailView = ({
       openCommunityMapPosts(composeResortId, null);
   }, [composeResortId, composing, correcting, selectedFinalizedFeature]);
 
+  // 地図の印で開いたライブカメラも、投稿1件と同じ場所に出す。
+  // コース・投稿を選んだら・投稿や修正を始めたら閉じる。地図の印は「探す」画面にしか
+  // 出ないので、閉じたらスキー場のタブへ戻る
+  const openCameras = useOpenLiveCameras(composeResortId);
+  const openCameraId = openCameras?.cameraIds.join(",") ?? null;
+  useEffect(() => {
+    if (
+      composeResortId &&
+      (selectedFinalizedFeature || composing || correcting || openPostsKey)
+    )
+      openLiveCamera(composeResortId, null);
+  }, [
+    composeResortId,
+    composing,
+    correcting,
+    openPostsKey,
+    selectedFinalizedFeature,
+  ]);
+  // 詳細を閉じた・別のスキー場へ移ったら閉じる（戻ってきたときに開き直さない）
+  useEffect(() => {
+    if (!composeResortId) return;
+    return () => openLiveCamera(composeResortId, null);
+  }, [composeResortId]);
+
   useBodyScrollLock();
 
   // --- スマホの下シート ----------------------------------------------------
@@ -668,6 +711,12 @@ export const SkiResortDetailView = ({
     if (latestSheet.current.mobileSheetSnap !== "half")
       latestSheet.current.onMobileSheetSnapChange("half");
   }, [isSidePanel, openPostsKey]);
+  // 地図の印で開いたカメラも、投稿1件と同じく中段にする (上に地図の印、下に映像)
+  useEffect(() => {
+    if (isSidePanel || !openCameraId) return;
+    if (latestSheet.current.mobileSheetSnap !== "half")
+      latestSheet.current.onMobileSheetSnapChange("half");
+  }, [isSidePanel, openCameraId]);
   // 投稿は、畳んだままでは入力欄が見えないので中段まで広げる
   useEffect(() => {
     if (isSidePanel || !composing) return;
@@ -741,8 +790,8 @@ export const SkiResortDetailView = ({
               {!cancelPendingCompose && (
                 <div data-sheet-peek="true" inert className="shrink-0">
                   <DetailTabs
-                    tabs={TABS}
-                    activeTab={TABS[0]}
+                    tabs={detailTabs(summaryCameraCount > 0)}
+                    activeTab={ALL_TABS[0]}
                     onTabChange={noop}
                   />
                 </div>
@@ -779,7 +828,7 @@ export const SkiResortDetailView = ({
   }
 
   const resort = resortData;
-  const tabs = TABS;
+  const tabs = detailTabs((resort.liveCameraCount ?? summaryCameraCount) > 0);
   // 保存されたタブが今の一覧に無いときは先頭を出す
   const activeTab = tabs.includes(storedTab) ? storedTab : tabs[0];
   const resortInfo = {
@@ -804,9 +853,11 @@ export const SkiResortDetailView = ({
       className="shadow-none"
     />
   ) : null;
-  // リンク集は同時表示で中身が変わらないので出さない
+  // リンク・カメラは同時表示で中身が変わらないので出さない
   const showsSimultaneousBar =
-    activeTab !== "リンク集" && Boolean(simultaneousControl);
+    activeTab !== "リンク" &&
+    activeTab !== "カメラ" &&
+    Boolean(simultaneousControl);
   // 概要タブで開いたコース・リフトの見出しを貼り付ける位置（OverviewTab が読む）。
   // PC はタブ（40px）の下、スマホは送る領域の上端。「〇〇も同時に表示」の帯
   // （PC は h-8＋上下 6px＋線 1px で 45px、スマホは h-7 で 41px）があればその下にする
@@ -907,7 +958,8 @@ export const SkiResortDetailView = ({
         <TicketsTab resort={resort} searchInput={liftTicketInput} />
       )}
       {activeTab === "天気" && <WeatherTab resort={resort} />}
-      {activeTab === "リンク集" && <ResortLinksTab resort={resort} />}
+      {activeTab === "カメラ" && <LiveCameraTab resortId={resort.id} />}
+      {activeTab === "リンク" && <ResortLinksTab resort={resort} />}
       {/* 外側の余白はほかのタブと同じ（タブ本文の枠が持つ） */}
       {activeTab === "投稿" && (
         <CommunityFeed
@@ -1012,6 +1064,19 @@ export const SkiResortDetailView = ({
       targetDetail={postTargetDetail}
     />
   ) : null;
+  const cameraDetail = openCameraId ? (
+    <LiveCameraDetail
+      key={openCameraId}
+      resortId={resort.id}
+      cameraIds={openCameras?.cameraIds ?? []}
+      onClose={() => openLiveCamera(resort.id, null)}
+      onShowAll={cameraId => {
+        revealLiveCameraInTab(resort.id, cameraId);
+        openLiveCamera(resort.id, null);
+        setActiveTab("カメラ");
+      }}
+    />
+  ) : null;
   // 地図は PC・スマホとも画面いっぱいの1枚をそのまま使い、詳細だけを差し替える。
   // コース・リフトを選んでいる間は、PC・スマホともスキー場の見出しを出さず、
   // コース・リフトの見出しと「×」だけにする。スキー場の「×」と並べると、
@@ -1022,6 +1087,8 @@ export const SkiResortDetailView = ({
       featureDetailContent
     ) : postDetail ? (
       postDetail
+    ) : cameraDetail ? (
+      cameraDetail
     ) : (
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="min-w-0 shrink-0">{desktopDetailHeader}</div>
@@ -1050,7 +1117,8 @@ export const SkiResortDetailView = ({
     (composer ??
     correction ??
     featureDetailContent ??
-    postDetail ?? (
+    postDetail ??
+    cameraDetail ?? (
       <div className="flex min-h-0 flex-1 flex-col">
         <MobileDetailHeader
           resortId={resort.id}
@@ -1094,7 +1162,8 @@ export const SkiResortDetailView = ({
     ))
   );
 
-  const desktopFeatureDetail = renderFeatureDetail() ?? postDetail;
+  const desktopFeatureDetail =
+    renderFeatureDetail() ?? postDetail ?? cameraDetail;
   // 全画面地図では、選択中のコースだけを右に重ねる。
   // 何も選んでいなければパネルごと畳んで地図を邪魔しない。
   const shouldRenderDesktopPanel =
