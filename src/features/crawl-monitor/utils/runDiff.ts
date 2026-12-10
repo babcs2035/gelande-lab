@@ -7,7 +7,9 @@ import type { CategoryKind } from "./labels";
 /**
  * 隣り合うrunのハッシュだけを見て変化を判定する。
  *
- * 中身のJSONを読み込まずに「更新が止まっている」「コース名の集合が変わった」を出せる。
+ * 中身のJSONを読み込まずに「前回と中身が同じ」「コース名の集合が変わった」を出せる。
+ * コース・リフト・天気のハッシュは更新時刻を除いて作ってあるので、
+ * 公式の更新時刻だけが進んだ回は「同じ」になる（contentHash.ts）。
  */
 
 export type RunChange = "changed" | "names-changed" | "same" | "unknown";

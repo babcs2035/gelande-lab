@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import path from "node:path";
 import {
   type CrawlLatestSourceMode,
@@ -8,6 +7,10 @@ import {
 import type { LatestStatusCapabilityFile } from "@/features/latest-status-mapping/types.capability";
 import { prisma } from "@/lib/prisma";
 import { refreshMapOperations } from "@/server/course-lift/operations";
+import {
+  hashCrawlLatestCategoryContent,
+  hashCrawlLatestJson,
+} from "./contentHash";
 import {
   buildCrawlLatestPersistenceValidation,
   type CrawlLatestServerValidationIssue,
@@ -49,33 +52,6 @@ type CategoryPersistenceData = {
   contentHash: string | null;
   nameSetHash: string | null;
 };
-
-const canonicalJson = (value: unknown): string => {
-  if (value === null) return "null";
-  if (typeof value === "string" || typeof value === "boolean") {
-    return JSON.stringify(value);
-  }
-  if (typeof value === "number") {
-    if (!Number.isFinite(value)) {
-      throw new TypeError("Non-finite numbers are not valid JSON");
-    }
-    return JSON.stringify(value);
-  }
-  if (Array.isArray(value)) {
-    return `[${value.map(canonicalJson).join(",")}]`;
-  }
-  if (typeof value === "object") {
-    return `{${Object.entries(value)
-      .filter(([, nested]) => nested !== undefined)
-      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-      .map(([key, nested]) => `${JSON.stringify(key)}:${canonicalJson(nested)}`)
-      .join(",")}}`;
-  }
-  throw new TypeError("Value is not JSON serializable");
-};
-
-export const hashCrawlLatestJson = (value: unknown): string =>
-  createHash("sha256").update(canonicalJson(value)).digest("hex");
 
 const toPrismaJsonOrDbNull = (
   value: CrawlLatestRunInput["categories"][number]["data"],
@@ -136,7 +112,9 @@ const buildCategoryPersistenceData = (
       itemCount: validatedCategory.itemCount,
       usableItemCount: validatedCategory.usableItemCount,
       contentHash:
-        category.data === undefined ? null : hashCrawlLatestJson(category.data),
+        category.data === undefined
+          ? null
+          : hashCrawlLatestCategoryContent(category.kind, category.data),
       nameSetHash:
         uniqueNames.length === 0 ? null : hashCrawlLatestJson(uniqueNames),
     };

@@ -7,7 +7,10 @@ import type {
   CrawlMonitorRunDetail,
   CrawlMonitorRunSummary,
 } from "./adminContract";
-import { hashCrawlLatestJson } from "./persistence";
+import {
+  hashCrawlLatestCategoryContent,
+  hashCrawlLatestJson,
+} from "./contentHash";
 
 /**
  * `src/private/data/resorts-temporary/latest_data` に残っているクロール結果。
@@ -94,7 +97,7 @@ const summarize = (
   eligibleForCurrent: false,
   itemCount,
   usableItemCount,
-  contentHash: hasValue ? hashCrawlLatestJson(data) : null,
+  contentHash: hasValue ? hashCrawlLatestCategoryContent(kind, data) : null,
   nameSetHash:
     usableItemCount > 0
       ? hashCrawlLatestJson(
