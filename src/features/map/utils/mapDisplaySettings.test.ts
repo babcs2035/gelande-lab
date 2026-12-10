@@ -134,19 +134,19 @@ test("通常時は全状態、営業中のみは初期○・△、不明は選�
   );
 });
 
-test("営業中のみでもリフトのレイヤーは変えず、縞は運行中とそれ以外で分ける", () => {
-  const off = createFinalizedLayers(EMPTY_STYLE_STATE, 24).filter(layer =>
-    layer.id.includes("lift"),
+test("リフトの縞はどの状態にも出し、運行中とそれ以外でレイヤーを分ける", () => {
+  const flowLayers = createFinalizedLayers(EMPTY_STYLE_STATE, 24).filter(
+    layer => layer.id.includes("lift-flow"),
   );
-  const on = createFinalizedLayers(
-    { ...EMPTY_STYLE_STATE, showOpenOnly: true, showUngroomed: false },
-    24,
-  ).filter(layer => layer.id.includes("lift"));
-  // 止める・流すはコマ送りで切り替えるので、レイヤー自体は同じまま
-  assert.deepEqual(on, off);
-  const flowFilters = off
-    .filter(layer => layer.id.includes("lift-flow"))
-    .map(layer => JSON.stringify("filter" in layer ? layer.filter : null));
+  // 止める・流すはコマ送りで切り替えるので、止まっているリフトの縞も隠さない
+  assert.ok(
+    flowLayers.every(
+      layer => (layer.layout as { visibility?: string }).visibility !== "none",
+    ),
+  );
+  const flowFilters = flowLayers.map(layer =>
+    JSON.stringify("filter" in layer ? layer.filter : null),
+  );
   assert.equal(flowFilters.length, 6);
   assert.equal(
     flowFilters.filter(text => text.includes('["==",["get","status"],"open"]'))
@@ -193,17 +193,6 @@ test("通常の斜度モードはコース全状態で元の色と不透明度�
     0.72,
     1,
   ]);
-  assert.deepEqual(
-    getLineColor({ ...state, showOpenOnly: true }, "course"),
-    getLineColor(state, "course"),
-  );
-});
-
-test("営業中のみでもコースの濃さは変えない", () => {
-  assert.deepEqual(
-    getLineOpacity({ ...EMPTY_STYLE_STATE, showOpenOnly: true }, "course"),
-    getLineOpacity(EMPTY_STYLE_STATE, "course"),
-  );
 });
 
 test("流れる縞の長さは整数ズームをまたぐ所でだけ変わり、拡大するほど長くなる", () => {

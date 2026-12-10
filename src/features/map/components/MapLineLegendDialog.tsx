@@ -310,8 +310,8 @@ const LiftArrowMark = ({ count }: { count: 1 | 2 | 3 }) => {
 };
 
 /**
- * リフトの線の見本。flowing なら流れる破線（運行中）、そうでなければ
- * 止まった線に上り方向の山形を arrows 個置く（地図と同じ見え方）。
+ * リフトの線の見本。縞はいつも出し、flowing（運行中）のときだけ流す。
+ * 止まっているときは、止めた縞の上に上り方向の山形を arrows 個置く（地図と同じ見え方）。
  */
 export const LiftFlowSample = ({
   base,
@@ -365,22 +365,22 @@ export const LiftFlowSample = ({
         strokeWidth={width}
         strokeLinecap="round"
       />
-      {flowing && (
-        <path
-          className="finalized-lift-flow"
-          d={`M6 ${night ? 7 : 4}H50`}
-          fill="none"
-          stroke={flow}
-          strokeWidth={flowWidth}
-          strokeDasharray={`${SAMPLE_FLOW_DASH} ${SAMPLE_FLOW_DASH}`}
-          strokeLinecap="butt"
-          style={
-            {
-              "--lift-flow-offset": `${SAMPLE_FLOW_DASH * -2}px`,
-            } as React.CSSProperties
-          }
-        />
-      )}
+      <path
+        className={flowing ? "finalized-lift-flow" : undefined}
+        d={`M6 ${night ? 7 : 4}H50`}
+        fill="none"
+        stroke={flow}
+        strokeWidth={flowWidth}
+        strokeDasharray={`${SAMPLE_FLOW_DASH} ${SAMPLE_FLOW_DASH}`}
+        strokeLinecap="butt"
+        // 止めた縞は、両端が明るく真ん中が濃い並びにして、山形を濃い所に載せる
+        strokeDashoffset={flowing ? undefined : SAMPLE_FLOW_DASH / 2}
+        style={
+          {
+            "--lift-flow-offset": `${SAMPLE_FLOW_DASH * -2}px`,
+          } as React.CSSProperties
+        }
+      />
     </svg>
     {!flowing && <LiftArrowMark count={arrows} />}
   </span>

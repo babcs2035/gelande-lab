@@ -69,7 +69,6 @@ export const LIFT_ARROW_ICON_ID = {
 
 export const EMPTY_STYLE_STATE: FinalizedStyleState = {
   courseColorMode: "difficulty",
-  showOpenOnly: false,
   selectedFeature: null,
   isFocusMode: false,
   tileVariant: "pale",
@@ -77,18 +76,12 @@ export const EMPTY_STYLE_STATE: FinalizedStyleState = {
 
 export type FinalizedStyleState = {
   courseColorMode: CourseColorMode;
-  showOpenOnly: boolean;
   showUngroomed?: boolean;
   selectedFeature: SelectedMapFeature | null;
   isFocusMode: boolean;
   tileVariant: MapTileVariant;
   /** 投稿を地図に出しているか。写真や点を目立たせるため、コースとリフトを薄くする */
   showCommunityPosts?: boolean;
-  /**
-   * 運行中でないリフト（待機・運休・不明）も流すか（設定「止まっているリフトも流す」）。
-   * 既定は流さず、上り方向の山形（数が速さ）を線の上に置く。
-   */
-  flowStoppedLifts?: boolean;
 };
 
 /** ズーム別の線幅。難易度モードと斜度モードで同じ太さにする */
@@ -234,10 +227,8 @@ export const LIFT_FLOW_LAYERS = [
 /**
  * 流れる破線を重ねるリフト。
  *
- * 流れるのは運行中のリフトだけ（流れている＝動いている）。運行中以外のレイヤーは、
- * 設定「止まっているリフトも流す」を入れたときだけ出す（getStoppedLiftFlowVisibility）。
- * そのときも「営業中のみ」では運行中以外のコマ送りを止めるので、
- * 押した瞬間の縞のまま止まり、外すとその位置から流れ出す。
+ * 縞はどのリフトにも出すが、流すのは運行中のリフトだけ（流れている＝動いている）。
+ * 運行中以外のレイヤーはコマを進めず、縞を止めたまま出す（useLiftAnimation）。
  */
 export const getLiftFlowFilter = (
   layer: (typeof LIFT_FLOW_LAYERS)[number],
@@ -578,14 +569,6 @@ const getUngroomedMaskFilter = (
   ["==", ["get", "grooming"], variable ? "variable" : "ungroomed"],
 ];
 
-/** 運行中以外の流れる破線を出すか（設定を入れたときだけ） */
-export const getStoppedLiftFlowVisibility = (state: FinalizedStyleState) =>
-  state.flowStoppedLifts ? "visible" : "none";
-
-/** 止まっているリフトの山形を出すか（流していないときだけ） */
-export const getLiftArrowVisibility = (state: FinalizedStyleState) =>
-  state.flowStoppedLifts ? "none" : "visible";
-
 const getLiftArrowOpacity = (
   state: FinalizedStyleState,
 ): DataDrivenPropertyValueSpecification<number> => [
@@ -822,9 +805,9 @@ export const createFinalizedLayers = (
       "line-opacity": getLineOpacity(state, "lift"),
     },
   },
-  // 運行中のリフトに流れる破線を重ねる。速さで流す間隔を変えたいので、
+  // すべてのリフトに縞（破線）を重ね、運行中だけ流す。速さで流す間隔を変えたいので、
   // line-dasharray を式にできない都合上、速さごとにレイヤーを分ける。
-  // 運行中以外のレイヤーは、設定を入れたときだけ出す
+  // 運行中以外は縞を止めたままにするので、運行中かどうかでも分ける
   ...LIFT_FLOW_LAYERS.map(
     (layer): LayerSpecification => ({
       id: layer.id,
@@ -834,13 +817,7 @@ export const createFinalizedLayers = (
       // キャップは butt のまま。round にすると MapLibre が周期をまたぐ
       // 塗り（先頭の切れ端と末尾）をつなげてくれず、コマによって
       // 短い点が余分に描かれてしまう。
-      layout: {
-        "line-cap": "butt",
-        "line-join": "round",
-        visibility: layer.open
-          ? "visible"
-          : getStoppedLiftFlowVisibility(state),
-      },
+      layout: { "line-cap": "butt", "line-join": "round" },
       paint: {
         "line-color": ["get", "flowColor"],
         "line-width": scaleWidth(LIFT_WIDTH, LIFT_FLOW_WIDTH_FACTOR),
@@ -914,7 +891,6 @@ export const createFinalizedLayers = (
       "icon-rotation-alignment": "map",
       "icon-allow-overlap": true,
       "icon-ignore-placement": true,
-      visibility: getLiftArrowVisibility(state),
     },
     paint: { "icon-opacity": getLiftArrowOpacity(state) },
   },
@@ -1038,20 +1014,6 @@ export const applyFinalizedStyleState = (
   );
   for (const layer of LIFT_FLOW_LAYERS) {
     set(layer.id, "line-opacity", getFlowOpacity(state));
-    if (!layer.open && map.getLayer(layer.id)) {
-      map.setLayoutProperty(
-        layer.id,
-        "visibility",
-        getStoppedLiftFlowVisibility(state),
-      );
-    }
-  }
-  if (map.getLayer(FINALIZED_LAYER.liftArrow)) {
-    map.setLayoutProperty(
-      FINALIZED_LAYER.liftArrow,
-      "visibility",
-      getLiftArrowVisibility(state),
-    );
   }
   set(FINALIZED_LAYER.liftArrow, "icon-opacity", getLiftArrowOpacity(state));
   set(

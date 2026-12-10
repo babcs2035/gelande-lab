@@ -25,7 +25,6 @@ import { usePersistentMapSettings } from "./hooks/usePersistentMapSettings";
 import {
   getOpenOnlyUnknownNotice,
   hasCourseOperatingData,
-  hasLiftOperatingData,
   type MapDisplaySettings,
 } from "./utils/mapDisplaySettings";
 import {
@@ -887,14 +886,10 @@ function MapLibreResortMapContent({
   ]);
 
   // --- 見た目の状態 -------------------------------------------------------
-  // リフトの営業状況がわからないスキー場では、「営業中のみ」でもリフトを止めない
-  const liftOpenOnly = showOpenOnly && hasLiftOperatingData(finalizedMapData);
   const styleState: FinalizedStyleState = useMemo(
     () => ({
       courseColorMode,
-      showOpenOnly: liftOpenOnly,
       showUngroomed: mapDisplaySettings.showUngroomed,
-      flowStoppedLifts: mapDisplaySettings.flowStoppedLifts,
       selectedFeature: displayedFinalizedFeature,
       isFocusMode: isFinalizedFocusMode,
       tileVariant: mapTileVariant,
@@ -907,11 +902,9 @@ function MapLibreResortMapContent({
       interactionMode,
       showCommunityPosts,
       mapDisplaySettings.showUngroomed,
-      mapDisplaySettings.flowStoppedLifts,
       isFinalizedFocusMode,
       mapTileVariant,
       displayedFinalizedFeature,
-      liftOpenOnly,
     ],
   );
 
@@ -1471,7 +1464,7 @@ function MapLibreResortMapContent({
     showCourseNames: mapDisplaySettings.showCourseNames,
     showLiftNames: mapDisplaySettings.showLiftNames,
     showCourseStatusMarks: hasCourseOperatingData(finalizedMapData),
-    showLiftArrows: !mapDisplaySettings.flowStoppedLifts,
+    showLiftArrows: true,
     showContextLabels,
     selectedLines: contextSelectedLines,
     onSelectFeature: setSelectedFinalizedFeature,

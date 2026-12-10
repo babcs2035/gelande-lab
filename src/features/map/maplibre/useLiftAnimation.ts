@@ -10,7 +10,6 @@ import {
   getBlinkOpacity,
   getFlowDashFrames,
   getFlowDashLevel,
-  getLineOpacity,
   LIFT_FLOW_LAYERS,
 } from "./finalizedLayers";
 
@@ -19,11 +18,10 @@ const BLINK_PERIOD_MS = 1200;
 /**
  * リフトの動き。
  *
- * どの営業状態でも破線を流して向きを示す。状態は色と濃さで読ませ、
- * 待機中だけは赤く点滅させて注意を引く。
- * 「営業中のみ」のときは運行中だけを流し、ほかは押した瞬間の縞のまま止める。
- * 外すと止めた位置から流れ出す（運行中とそれ以外でコマを別々に数える）。
- * 待機中の点滅も止める。
+ * 縞（破線）はどのリフトにも出すが、流すのは運行中のリフトだけ
+ * （流れている＝動いている）。待機・運休・不明は縞を止めたままにし、
+ * 上り方向は山形（useLineLabelMarkers）で示す。状態は色と濃さで読ませ、
+ * 待機中だけは赤く点滅させて注意を引く（「営業中のみ」でも点滅する）。
  * 高速リフト・ゴンドラは速く、低速リフトはゆっくり流す。
  *
  * 縞の長さは整数ズームをまたいだ所でだけ付け直す（getFlowDashLevel）。
@@ -98,16 +96,6 @@ export const useLiftAnimation = ({
     const hasStateFilter =
       styleState.selectedFeature !== null || !!styleState.showCommunityPosts;
 
-    // 「営業中のみ」では待機中も止める。点滅で変えた濃さを通常の濃さへ戻す
-    const shouldBlink = !styleState.showOpenOnly;
-    if (!shouldBlink && map.getLayer(FINALIZED_LAYER.liftBlink)) {
-      map.setPaintProperty(
-        FINALIZED_LAYER.liftBlink,
-        "line-opacity",
-        getLineOpacity(styleState, "lift"),
-      );
-    }
-
     let raf: number | null = null;
     // 速さごとに独立したコマ送り。速いレイヤーだけ早く進む
     const lastFrameAt = LIFT_FLOW_LAYERS.map(() => 0);
@@ -121,10 +109,8 @@ export const useLiftAnimation = ({
 
       const frames = getFlowDashFrames(dash.level);
       LIFT_FLOW_LAYERS.forEach((layer, index) => {
-        // 運行中以外は、設定で流すと決めたときだけ進める（ふだんは出していない）。
-        // そのときも「営業中のみ」ではコマを進めず、その位置で止める
-        if (!layer.open && !styleState.flowStoppedLifts) return;
-        if (styleState.showOpenOnly && !layer.open) return;
+        // 運行中以外はコマを進めず、縞を止めたままにする
+        if (!layer.open) return;
         if (now - lastFrameAt[index] < layer.frameMs) return;
         lastFrameAt[index] = now;
         if (!map.getLayer(layer.id)) return;
@@ -137,7 +123,7 @@ export const useLiftAnimation = ({
         );
       });
 
-      if (!shouldBlink || now - lastBlinkAt < 55) return;
+      if (now - lastBlinkAt < 55) return;
       lastBlinkAt = now;
       if (map.getLayer(FINALIZED_LAYER.liftBlink)) {
         const phase = (now % BLINK_PERIOD_MS) / BLINK_PERIOD_MS;
