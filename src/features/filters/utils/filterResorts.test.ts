@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { toSearchTokens } from "@/shared/utils/japaneseSearchText";
 import type { MapSkiResort } from "@/types/skiResorts";
 import { DEFAULT_FILTERS } from "../constants";
+import { getActiveFilterLabels } from "./filterLabels";
 import {
   areFiltersEqual,
   createKeywordTokenCache,
@@ -162,4 +163,93 @@ test("営業基準では滑走可能な標高・コース・リフト・距離�
     ),
     false,
   );
+});
+
+test("営業中は、サーバーが決めた営業状況で絞り、古い応答ではクローラーの本数で絞る", () => {
+  const filters = { ...DEFAULT_FILTERS, operatingOnly: true };
+  const withState = (open: boolean, active: number) =>
+    ({
+      ...resort([]),
+      operating: { open, basis: "period", nextStartDate: null },
+      operatingCounts: {
+        hasMap: true,
+        courses: { total: 10, active },
+        lifts: null,
+      },
+    }) as unknown as MapSkiResort;
+  assert.equal(isFilterActive(filters), true);
+  // 期間の指定で営業の日は、クローラーが0本でも残る
+  assert.equal(matchesFilters(withState(true, 0), filters), true);
+  assert.equal(matchesFilters(withState(false, 3), filters), false);
+  const legacy = (active: number) =>
+    ({
+      ...resort([]),
+      operatingCounts: {
+        hasMap: true,
+        courses: { total: 10, active },
+        lifts: null,
+      },
+    }) as unknown as MapSkiResort;
+  assert.equal(matchesFilters(legacy(2), filters), true);
+  assert.equal(matchesFilters(legacy(0), filters), false);
+});
+
+test("施設は、選んだ全部があるスキー場だけに絞る", () => {
+  const withFeatures = (featureIds: string[]) =>
+    ({ ...resort([]), featureIds }) as unknown as MapSkiResort;
+  const filters = {
+    ...DEFAULT_FILTERS,
+    features: ["gondola" as const, "kidsPark" as const],
+  };
+  assert.equal(isFilterActive(filters), true);
+  assert.equal(
+    matchesFilters(withFeatures(["gondola", "kidsPark", "school"]), filters),
+    true,
+  );
+  assert.equal(matchesFilters(withFeatures(["gondola"]), filters), false);
+  // 古い応答（施設の欄が無い）は、施設を選ぶと出ない
+  assert.equal(matchesFilters(resort([]), filters), false);
+  assert.equal(
+    areFiltersEqual(filters, {
+      ...DEFAULT_FILTERS,
+      features: ["kidsPark", "gondola"],
+    }),
+    true,
+  );
+});
+
+test("ナイター・早朝営業は、今季にあるか、日付を入れたらその日にあるかで絞る", () => {
+  // 2026-12-26 から 1日おきに4日（12/26・12/28）: ビットは 1010
+  const withSessions = (sessionDays: MapSkiResort["sessionDays"]) =>
+    ({ ...resort([]), sessionDays }) as unknown as MapSkiResort;
+  const night = withSessions({ night: { from: "2026-12-26", bits: "a" } });
+  const unknownDays = withSessions({ night: { from: null, bits: "" } });
+  const season = { ...DEFAULT_FILTERS, nightSkiing: true };
+  assert.equal(isFilterActive(season), true);
+  assert.equal(matchesFilters(night, season), true);
+  // 日が読めていないスキー場は、今季あるものとして出す
+  assert.equal(matchesFilters(unknownDays, season), true);
+  assert.equal(matchesFilters(withSessions(null), season), false);
+  // 古い応答（実施日の欄が無い）は出ない
+  assert.equal(matchesFilters(resort([]), season), false);
+
+  const onDay = { ...season, sessionDate: "2026-12-28" };
+  assert.equal(matchesFilters(night, onDay), true);
+  assert.equal(
+    matchesFilters(night, { ...season, sessionDate: "2026-12-27" }),
+    false,
+  );
+  assert.equal(matchesFilters(unknownDays, onDay), false);
+  // 早朝営業も選ぶと、両方あるスキー場だけ
+  assert.equal(matchesFilters(night, { ...season, earlyMorning: true }), false);
+  assert.equal(areFiltersEqual(season, onDay), false);
+  // 日付は、ナイターも早朝営業も選んでいなければ結果を変えない
+  assert.equal(
+    areFiltersEqual(DEFAULT_FILTERS, {
+      ...DEFAULT_FILTERS,
+      sessionDate: "2026-12-28",
+    }),
+    true,
+  );
+  assert.deepEqual(getActiveFilterLabels(onDay, []), ["ナイター 12/28"]);
 });

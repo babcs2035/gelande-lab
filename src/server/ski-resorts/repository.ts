@@ -2,7 +2,18 @@ import { refreshMapOperations } from "@/server/course-lift/operations";
 import "server-only";
 
 import { Prisma } from "@prisma/client";
+import {
+  type ResortSessionDays,
+  sessionDaysEnd,
+} from "@/features/lift-ticket/utils/sessionDays";
+import {
+  type OperatingPeriodRange,
+  operatingSeasonStart,
+  operatingToday,
+} from "@/features/operating-status/model";
 import { prisma } from "@/lib/prisma";
+import { resolveSessionDaysDirect } from "@/server/lift-tickets/sessionDays";
+import { findCurrentOperatingPeriodsDirect } from "@/server/operating-periods/repository";
 import {
   type AdminSkiResortRecord,
   type AdminSkiResortUpdate,
@@ -12,6 +23,10 @@ import {
 } from "@/server/ski-resorts/adminContract";
 import { isPassProgramId } from "@/shared/passPrograms";
 import {
+  normalizeResortFeatureIds,
+  type ResortFeatureId,
+} from "@/shared/resortFeatures";
+import {
   parseEvChargers,
   summarizeEvChargers,
 } from "@/shared/utils/evChargers";
@@ -20,6 +35,7 @@ import {
   type YukimajiDocument,
 } from "@/shared/utils/yukimajiSummary";
 import { projectResort } from "./detailProjection";
+import { findResortFeatureIdsDirect } from "./features";
 import {
   mergeResortSummary,
   type ResortMergeRequest,
@@ -175,6 +191,15 @@ const mapResortSelect = {
   passPrograms: { where: { removedAt: null }, select: { programId: true } },
 } satisfies Prisma.SkiResortSelect;
 
+/** 結合先のスキー場には、結合元の分もまとめる */
+const withSourceResorts = <T>(
+  byResortId: ReadonlyMap<string, T[]>,
+  resort: { id: string; sourceResortIds: string[] },
+): T[] =>
+  [resort.id, ...resort.sourceResortIds].flatMap(
+    id => byResortId.get(id) ?? [],
+  );
+
 type MapResortRow = Prisma.SkiResortGetPayload<{
   select: typeof mapResortSelect;
 }>;
@@ -186,8 +211,22 @@ type MapResortRow = Prisma.SkiResortGetPayload<{
 const projectMapResort = (
   { evChargers, yukiMagi, passPrograms, ...resort }: MapResortRow,
   yukimajiByResortId: Map<string, string>,
+  featureIdsByResortId: Map<string, ResortFeatureId[]>,
+  operatingPeriodsByResortId: Map<string, OperatingPeriodRange[]>,
+  sessionDaysByResortId: Map<string, ResortSessionDays>,
 ) => ({
   ...resort,
+  /** 今季のナイター・早朝営業の実施日。料金データが無い・実施が無いスキー場は null */
+  sessionDays:
+    [resort.id, resort.sourceResortIds[0]]
+      .map(id => (id ? sessionDaysByResortId.get(id) : undefined))
+      .find(Boolean) ?? null,
+  /** 絞り込みの「施設」の項目（src/shared/resortFeatures.ts の id）。スクールは一覧を組み立てる側で足す */
+  featureIds: normalizeResortFeatureIds(
+    withSourceResorts(featureIdsByResortId, resort),
+  ),
+  /** 人またはAIが入れた、今季の営業する期間。無ければクローラーの本数で営業を決める */
+  operatingPeriods: withSourceResorts(operatingPeriodsByResortId, resort),
   /** 対象スキー場一覧に載っているシーズン券・キッズパス（src/shared/passPrograms.ts の id） */
   passProgramIds: [
     ...new Set(passPrograms.map(program => program.programId)),
@@ -202,31 +241,82 @@ const projectMapResort = (
     : null,
 });
 
-/** スキー場ごとに最新シーズンのリフト券データから、雪マジの1行を作る */
-async function findYukimajiSummariesDirect() {
+/** 今季のものだけ残す。前のシーズンのナイターを、今季あるものとして出さない */
+const currentSessionDays = (
+  days: ResortSessionDays,
+  seasonId: string,
+  seasonStart: string,
+): ResortSessionDays | null => {
+  const current = Object.fromEntries(
+    Object.entries(days).filter(
+      ([, value]) =>
+        // 日が読めていないデータは、シーズンIDの年で今季かを見る
+        (sessionDaysEnd(value) ?? `${seasonId.slice(0, 4)}-09-01`) >=
+        seasonStart,
+    ),
+  );
+  return Object.keys(current).length > 0 ? current : null;
+};
+
+/**
+ * スキー場ごとに最新シーズンのリフト券データから、雪マジの1行と、
+ * ナイター・早朝営業の実施日を作る。実施日は版ごとに計算結果を持つので、
+ * ふだんはこの1本のSQLだけで済む。
+ */
+async function findLatestTicketSeasonExtrasDirect() {
   const rows = await prisma.$queryRaw<
-    Array<{ skiResortId: string; yukimaji: YukimajiDocument }>
-  >`SELECT DISTINCT ON ("skiResortId") "skiResortId", data -> 'yukimaji' AS yukimaji
+    Array<{
+      skiResortId: string;
+      seasonId: string;
+      version: number;
+      yukimaji: YukimajiDocument;
+    }>
+  >`SELECT DISTINCT ON ("skiResortId") "skiResortId", "seasonId", version,
+           data -> 'yukimaji' AS yukimaji
     FROM lift_ticket_seasons
     ORDER BY "skiResortId", "seasonId" DESC`;
-  return new Map(
-    rows.flatMap(row => {
-      const summary = summarizeYukimaji(row.yukimaji);
-      return summary ? [[row.skiResortId, summary] as const] : [];
-    }),
-  );
+  const sessionDays = await resolveSessionDaysDirect(rows);
+  const seasonStart = operatingSeasonStart(operatingToday(new Date()));
+  return {
+    yukimajiByResortId: new Map(
+      rows.flatMap(row => {
+        const summary = summarizeYukimaji(row.yukimaji);
+        return summary ? [[row.skiResortId, summary] as const] : [];
+      }),
+    ),
+    sessionDaysByResortId: new Map(
+      rows.flatMap(row => {
+        const days = sessionDays.get(row.skiResortId);
+        const current =
+          days && currentSessionDays(days, row.seasonId, seasonStart);
+        return current ? [[row.skiResortId, current] as const] : [];
+      }),
+    ),
+  };
 }
 
 export async function findSkiResortsForMapDirect() {
-  const [rows, yukimajiByResortId] = await Promise.all([
-    prisma.skiResort.findMany({
-      where: publicResortWhere,
-      select: mapResortSelect,
-      orderBy: { nameJa: "asc" },
-    }),
-    findYukimajiSummariesDirect(),
-  ]);
-  return rows.map(row => projectMapResort(row, yukimajiByResortId));
+  // 絞り込みに使う集計は、一覧と同じ読み出しに載せる（画面からの問い合わせを増やさない）
+  const [rows, ticketExtras, featureIdsByResortId, operatingPeriods] =
+    await Promise.all([
+      prisma.skiResort.findMany({
+        where: publicResortWhere,
+        select: mapResortSelect,
+        orderBy: { nameJa: "asc" },
+      }),
+      findLatestTicketSeasonExtrasDirect(),
+      findResortFeatureIdsDirect(),
+      findCurrentOperatingPeriodsDirect(),
+    ]);
+  return rows.map(row =>
+    projectMapResort(
+      row,
+      ticketExtras.yukimajiByResortId,
+      featureIdsByResortId,
+      operatingPeriods,
+      ticketExtras.sessionDaysByResortId,
+    ),
+  );
 }
 
 export async function findSkiResortByIdDirect(

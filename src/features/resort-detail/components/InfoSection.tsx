@@ -7,9 +7,11 @@ import { CopyResortNameButton } from "@/shared/components/CopyResortNameButton";
 import { FormerResortNames } from "@/shared/components/FormerResortNames";
 import { PanelCloseButton } from "@/shared/components/PanelCloseButton";
 import { RubyText } from "@/shared/components/RubyText";
+import type { ResortFeatureId } from "@/shared/resortFeatures";
 import { getDisplayFormerNames } from "@/shared/utils/displayFormerNames";
 import { useDetailHeaderActions } from "../detailHeaderActions";
 import type { Resort } from "../types";
+import { ResortFacilityChips } from "./ResortFacilityChips";
 import {
   ResortFeatureChips,
   type ResortFeatureData,
@@ -23,6 +25,8 @@ type ResortInfo = Pick<
   hasEvCharger?: boolean;
   /** 読み込み前は null。雪マジ・EV充電のチップは押せない */
   features?: ResortFeatureData | null;
+  /** そのスキー場にある施設（絞り込みの「施設」と同じ項目） */
+  featureIds?: readonly ResortFeatureId[] | null;
 };
 
 export const InfoSection = ({
@@ -67,7 +71,7 @@ export const InfoSection = ({
         </p>
       )}
       <div className="mt-1.5 flex items-center gap-2">
-        <p className="flex min-w-0 flex-1 items-center gap-2 text-sm font-medium text-muted-foreground">
+        <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-muted-foreground">
           <span className="min-w-0 truncate">
             {resort.prefecture}・{resort.town}
           </span>
@@ -76,6 +80,7 @@ export const InfoSection = ({
             hasEvCharger={resort.hasEvCharger ?? false}
             data={resort.features ?? null}
           />
+          <ResortFacilityChips ids={resort.featureIds} />
         </p>
         {actions.compare && !actions.floatingCompare && (
           <CompareResortButton

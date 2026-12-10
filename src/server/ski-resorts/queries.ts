@@ -7,6 +7,10 @@ import {
   type ResortPriceSummary,
   summarizeResortPrice,
 } from "@/features/lift-ticket/utils/resortPriceCalculation";
+import {
+  applyOperatingState,
+  operatingToday,
+} from "@/features/operating-status/model";
 import { legacyLinkItems } from "@/features/resort-links/legacy";
 import type { ResortLinkItem } from "@/features/resort-links/model";
 import type { ResortNewsView } from "@/features/resort-news/model";
@@ -26,42 +30,76 @@ import {
 } from "@/server/resort-news/publicQueries";
 import {
   readLegacyResortLinks,
+  readLegacyResortLinksMap,
   readResortMapDataByIds,
   readSkiResortDetails,
   type SkiResortDetailData,
 } from "@/server/ski-resorts/detail";
 import { combineResortMaps } from "@/server/ski-resorts/displayGroupMap";
 import { readPublicResortAccess } from "@/server/ski-resorts/publicAccess";
+import { normalizeResortFeatureIds } from "@/shared/resortFeatures";
 import { withMapElevation } from "@/shared/utils/resortElevation";
+
+type LegacyLinksMap = Awaited<ReturnType<typeof readLegacyResortLinksMap>>;
+// リンク文書は版が変わるまで同じオブジェクトを返すので、スクールのあるスキー場は版ごとに1回だけ数える
+const schoolResortIdsByLinks = new WeakMap<LegacyLinksMap, Set<string>>();
+const schoolResortIdsOf = (linksMap: LegacyLinksMap): Set<string> => {
+  let ids = schoolResortIdsByLinks.get(linksMap);
+  if (!ids) {
+    ids = new Set(
+      Object.entries(linksMap).flatMap(([id, links]) =>
+        links.skiSchoolUrls.length + links.snowboardSchoolUrls.length > 0
+          ? [id]
+          : [],
+      ),
+    );
+    schoolResortIdsByLinks.set(linksMap, ids);
+  }
+  return ids;
+};
 
 // スキーリゾート一覧を地図表示用に軽量取得
 // 料金データ本体は送らず、どのスキー場の料金データを使うかだけを持たせる。
 // 料金は日付を入れたときに calculateLiftTicketAndRentalForList でサーバー計算する。
 export async function getSkiResortsForMap() {
-  const [resorts, liftTicketSeasons, operatingSummaries, newsByResort] =
-    await Promise.all([
-      readSkiResortsForMap(),
-      // 料金は付加情報なので、取得できなくても地図と一覧は表示する。
-      listLiftTicketSeasons().catch(error => {
-        console.warn("リフト券料金の一覧を取得できませんでした:", error);
-        return [];
+  const [
+    resorts,
+    liftTicketSeasons,
+    operatingSummaries,
+    newsByResort,
+    schoolResortIds,
+  ] = await Promise.all([
+    readSkiResortsForMap(),
+    // 料金は付加情報なので、取得できなくても地図と一覧は表示する。
+    listLiftTicketSeasons().catch(error => {
+      console.warn("リフト券料金の一覧を取得できませんでした:", error);
+      return [];
+    }),
+    readOperatingSummaries().catch(
+      (error): Record<string, ResortOperatingCounts> => {
+        console.warn("コース・リフトの集計を取得できませんでした:", error);
+        return {};
+      },
+    ),
+    // ニュースは付加情報なので、読めなくても地図と一覧は表示する。
+    readActiveResortNewsByResort().catch(error => {
+      console.warn("スキー場のニュースを取得できませんでした:", error);
+      return new Map<string, ResortNewsView[]>();
+    }),
+    // スクールの有無は絞り込みの付加情報なので、読めなくても地図と一覧は表示する。
+    readLegacyResortLinksMap()
+      .then(schoolResortIdsOf)
+      .catch(error => {
+        console.warn("リンク文書を取得できませんでした:", error);
+        return new Set<string>();
       }),
-      readOperatingSummaries().catch(
-        (error): Record<string, ResortOperatingCounts> => {
-          console.warn("コース・リフトの集計を取得できませんでした:", error);
-          return {};
-        },
-      ),
-      // ニュースは付加情報なので、読めなくても地図と一覧は表示する。
-      readActiveResortNewsByResort().catch(error => {
-        console.warn("スキー場のニュースを取得できませんでした:", error);
-        return new Map<string, ResortNewsView[]>();
-      }),
-    ]);
+  ]);
   const resortIdsWithTickets = new Set(
     liftTicketSeasons.map(season => season.resortId),
   );
-  const liftTicketResortIdOf = (resort: (typeof resorts)[number]) => {
+  const liftTicketResortIdOf = (
+    resort: Pick<(typeof resorts)[number], "id" | "sourceResortIds">,
+  ) => {
     // 完全統合で結合先の料金がなければ、引き継ぎ元の料金を使う。
     const candidates = [resort.id, resort.sourceResortIds?.[0]];
     return (
@@ -71,25 +109,46 @@ export async function getSkiResortsForMap() {
     );
   };
 
-  return resorts.map(resort => ({
+  const today = operatingToday(new Date());
+  return resorts.map(({ operatingPeriods, featureIds, ...resort }) => ({
     ...withMapElevation(resort, operatingSummaries[resort.id]?.elevation),
     ...getResortReadingInfo(resort),
     liftTicketResortId: liftTicketResortIdOf(resort),
     // 対象サービスを返す前のデータAPIでは欄が無い
     passProgramIds: resort.passProgramIds ?? [],
+    /** 絞り込みの「施設」の項目。施設を返す前のデータAPIでは、スクールだけになる */
+    featureIds: normalizeResortFeatureIds([
+      ...(featureIds ?? []),
+      ...([resort.id, ...resort.sourceResortIds].some(id =>
+        schoolResortIds.has(id),
+      )
+        ? ["school"]
+        : []),
+    ]),
+    /** 今季のナイター・早朝営業の実施日。実施日を返す前のデータAPIでは欄が無い */
+    sessionDays: resort.sessionDays ?? null,
     /** 掲載中の一言ニュース。先頭を一覧のカードに出す */
     news: resortNewsOf(newsByResort, resort),
-    operatingCounts: operatingSummaries[resort.id] ?? {
-      hasMap: false,
-      courses:
-        resort.numberOfCourses > 0
-          ? { active: null, total: resort.numberOfCourses }
-          : null,
-      lifts:
-        resort.numberOfLifts > 0
-          ? { active: null, total: resort.numberOfLifts }
-          : null,
-    },
+    /**
+     * operating: 営業しているか（期間の指定があればそれ、無ければクローラーの本数）。
+     * operatingCounts: 期間の指定で休業のときは、動いている本数を0にしてある。
+     * 期間を返す前のデータAPIでは欄が無く、クローラーの本数だけで決まる。
+     */
+    ...applyOperatingState(
+      operatingPeriods ?? [],
+      operatingSummaries[resort.id] ?? {
+        hasMap: false,
+        courses:
+          resort.numberOfCourses > 0
+            ? { active: null, total: resort.numberOfCourses }
+            : null,
+        lifts:
+          resort.numberOfLifts > 0
+            ? { active: null, total: resort.numberOfLifts }
+            : null,
+      },
+      today,
+    ),
   }));
 }
 

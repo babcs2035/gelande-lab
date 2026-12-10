@@ -23,6 +23,7 @@ import { SEARCH_RENTAL_OPTIONS } from "@/features/lift-ticket/utils/rental";
 import { cn } from "@/lib/utils";
 import { PanelCloseButton } from "@/shared/components/PanelCloseButton";
 import type { MapSkiResort } from "@/types/skiResorts";
+import { useKeyboardViewport } from "../hooks/useKeyboardViewport";
 import { ConditionChip } from "./ConditionChip";
 
 type ConditionKind = "area" | "price" | "filter";
@@ -43,9 +44,13 @@ const areaLabelOf = (prefectures: string[]) => {
 
 const detailFilterCountOf = (filters: Filters) =>
   [
+    filters.operatingOnly,
+    filters.nightSkiing,
+    filters.earlyMorning,
     filters.yukiMagi,
     filters.evCharger,
     ...filters.passPrograms.map(() => true),
+    ...filters.features.map(() => true),
     hasNumericFilterValue(filters.minVertical),
     hasNumericFilterValue(filters.minBaseElevation),
     hasNumericFilterValue(filters.maxBaseElevation),
@@ -113,6 +118,7 @@ export const SearchConditionBar = ({
     isLiftTicketFilterActive(liftTicket) ||
     hasNumericFilterValue(filters.maxPrice);
   const detailCount = detailFilterCountOf(filters);
+  const keyboardViewport = useKeyboardViewport(openKind !== null);
 
   const close = () => {
     const before = filtersAtOpenRef.current;
@@ -186,7 +192,20 @@ export const SearchConditionBar = ({
           <DialogContent
             showCloseButton={false}
             overlayClassName="z-[999]"
-            className="z-[1000] flex max-h-[85dvh] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden rounded-lg border border-gray-200 bg-white p-0 text-sm sm:max-w-md"
+            className={cn(
+              "z-[1000] flex max-h-[85dvh] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden rounded-lg border border-gray-200 bg-white p-0 text-sm sm:max-w-md",
+              // 高さが縮み終わってから入力欄の位置を合わせるので、遷移を挟まない
+              keyboardViewport && "transition-none",
+            )}
+            // キーボードが出ているあいだは、見えている範囲の中央に収める（ヘッダーと入力欄を隠さない）
+            style={
+              keyboardViewport
+                ? {
+                    top: keyboardViewport.top + keyboardViewport.height / 2,
+                    maxHeight: keyboardViewport.height - 16,
+                  }
+                : undefined
+            }
           >
             <DialogTitle className="sr-only">{TITLES[openKind]}</DialogTitle>
             <div className="flex min-h-12 shrink-0 items-center gap-1.5 border-b border-border px-2.5 py-1.5 md:px-3">

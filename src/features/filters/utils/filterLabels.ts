@@ -2,6 +2,7 @@ import type { LiftTicketSearchInput } from "@/features/lift-ticket/types";
 import { DEFAULT_LIFT_TICKET_SEARCH_INPUT } from "@/features/lift-ticket/utils/calculateLiftTicket";
 import { formatRentalRequest } from "@/features/lift-ticket/utils/rental";
 import { PASS_PROGRAMS } from "@/shared/passPrograms";
+import { RESORT_FEATURES } from "@/shared/resortFeatures";
 import type { Filters, NumericFilterValue, RegionOption } from "../types";
 
 export const hasNumericFilterValue = (
@@ -32,6 +33,12 @@ const formatMetersRangeLabel = (
   if (hasNumericFilterValue(minValue)) return `${minValue}m〜`;
   if (hasNumericFilterValue(maxValue)) return `〜${maxValue}m`;
   return null;
+};
+
+/** ナイター・早朝営業を見る日を「 12/24」の形にする。空なら何も足さない */
+const formatSessionDate = (day: string) => {
+  const match = /^\d{4}-(\d{2})-(\d{2})$/u.exec(day);
+  return match ? ` ${Number(match[1])}/${Number(match[2])}` : "";
 };
 
 const getLabelRegionName = (region: string) =>
@@ -120,10 +127,16 @@ export const getActiveFilterLabels = (
   if (filters.prefectures.length > 0) {
     labels.push(getPrefectureFilterLabel(filters.prefectures, regionOptions));
   }
+  if (filters.operatingOnly) labels.push("営業中");
+  const sessionDay = formatSessionDate(filters.sessionDate ?? "");
+  if (filters.nightSkiing) labels.push(`ナイター${sessionDay}`);
+  if (filters.earlyMorning) labels.push(`早朝営業${sessionDay}`);
   if (filters.yukiMagi) labels.push("雪マジ");
   for (const program of PASS_PROGRAMS)
     if (filters.passPrograms.includes(program.id)) labels.push(program.label);
   if (filters.evCharger) labels.push("EV充電");
+  for (const feature of RESORT_FEATURES)
+    if (filters.features.includes(feature.id)) labels.push(feature.label);
   if (isLiftTicketFilterActive(liftTicket)) {
     const partyCount = liftTicket.party.reduce(
       (total, group) => total + group.count,
@@ -144,18 +157,18 @@ export const getActiveFilterLabels = (
   const isOpenBasis = filters.scaleBasis === "open";
   if (hasNumericFilterValue(filters.minVertical))
     labels.push(
-      `${isOpenBasis ? "営業標高差" : "標高差"} ${filters.minVertical}m〜`,
+      `${isOpenBasis ? "いま滑れる標高差" : "標高差"} ${filters.minVertical}m〜`,
     );
   if (hasNumericFilterValue(filters.minCourseDistance))
     labels.push(
-      `${isOpenBasis ? "営業距離" : "滑走距離"} ${filters.minCourseDistance}km〜`,
+      `${isOpenBasis ? "いま滑れる距離" : "滑走距離"} ${filters.minCourseDistance}km〜`,
     );
   if (
     hasNumericFilterValue(filters.minBaseElevation) ||
     hasNumericFilterValue(filters.maxBaseElevation)
   ) {
     labels.push(
-      `${isOpenBasis ? "営業中の山麓" : "山麓標高"} ${formatMetersRangeLabel(
+      `${isOpenBasis ? "いま滑れる山麓" : "山麓標高"} ${formatMetersRangeLabel(
         filters.minBaseElevation,
         filters.maxBaseElevation,
       )}`,
@@ -166,7 +179,7 @@ export const getActiveFilterLabels = (
     hasNumericFilterValue(filters.maxTopElevation)
   ) {
     labels.push(
-      `${isOpenBasis ? "営業中の山頂" : "山頂標高"} ${formatMetersRangeLabel(
+      `${isOpenBasis ? "いま滑れる山頂" : "山頂標高"} ${formatMetersRangeLabel(
         filters.minTopElevation,
         filters.maxTopElevation,
       )}`,
@@ -174,11 +187,11 @@ export const getActiveFilterLabels = (
   }
   if (hasNumericFilterValue(filters.minCourses))
     labels.push(
-      `${isOpenBasis ? "営業コース" : "コース"} ${filters.minCourses}本以上`,
+      `${isOpenBasis ? "滑走できるコース" : "コース"} ${filters.minCourses}本以上`,
     );
   if (hasNumericFilterValue(filters.minLifts))
     labels.push(
-      `${isOpenBasis ? "営業リフト" : "リフト"} ${filters.minLifts}本以上`,
+      `${isOpenBasis ? "動いているリフト" : "リフト"} ${filters.minLifts}本以上`,
     );
   return labels;
 };

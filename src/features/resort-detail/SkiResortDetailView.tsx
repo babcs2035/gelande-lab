@@ -199,6 +199,7 @@ const DetailLoadingPanel = ({
           town: summary.town,
           yukiMagi: Boolean(summary.yukiMagiId),
           hasEvCharger: Boolean(summary.evChargerSummary),
+          featureIds: summary.featureIds,
         }}
         isCompareSelected={isCompareSelected}
         onToggleCompare={onToggleCompare}
@@ -783,6 +784,7 @@ export const SkiResortDetailView = ({
                   hasYukiMagi={Boolean(resortSummary?.yukiMagiId)}
                   hasEvCharger={Boolean(resortSummary?.evChargerSummary)}
                   features={null}
+                  featureIds={resortSummary?.featureIds}
                   onClose={onClose}
                 />
               )}
@@ -840,6 +842,8 @@ export const SkiResortDetailView = ({
     town: resort.town,
     yukiMagi: Boolean(resort.yukiMagi),
     features: resortFeatureDataOf(resort),
+    // 施設の有無は一覧のデータが持つ。読み込み中の見出しと同じものを出し、届いたときに行が動かないようにする
+    featureIds: resortSummary?.featureIds,
   };
   // 「〇〇も同時に表示」は、地図（「営業中のみ」の上）と、効くタブの中に置く。
   // どちらも同じ選択を見ていて、片方を変えるともう片方も変わる。
@@ -1130,6 +1134,7 @@ export const SkiResortDetailView = ({
           hasYukiMagi={Boolean(resort.yukiMagi)}
           hasEvCharger={(resort.evChargers?.length ?? 0) > 0}
           features={resortInfo.features}
+          featureIds={resortInfo.featureIds}
           onClose={onClose}
         />
         {/* シートを畳んでも、タブまでは残す。畳んだままタブを押したら、

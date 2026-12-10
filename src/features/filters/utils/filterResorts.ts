@@ -1,5 +1,10 @@
 import { DEFAULT_LIFT_TICKET_SEARCH_INPUT } from "@/features/lift-ticket/utils/calculateLiftTicket";
 import {
+  isSessionDay,
+  type SessionKind,
+} from "@/features/lift-ticket/utils/sessionDays";
+import { isOperatingByCounts } from "@/features/operating-status/model";
+import {
   normalizeSearchText,
   toSearchTokens,
 } from "@/shared/utils/japaneseSearchText";
@@ -65,9 +70,13 @@ export const isFilterActive = (filters: Filters) => {
   return (
     filters.keyword.trim() !== "" ||
     filters.prefectures.length > 0 ||
+    filters.operatingOnly ||
+    filters.nightSkiing ||
+    filters.earlyMorning ||
     filters.yukiMagi ||
     filters.passPrograms.length > 0 ||
     filters.evCharger ||
+    filters.features.length > 0 ||
     hasNumericFilterValue(filters.minVertical) ||
     hasNumericFilterValue(filters.minBaseElevation) ||
     hasNumericFilterValue(filters.maxBaseElevation) ||
@@ -86,6 +95,14 @@ export const areFiltersEqual = (left: Filters, right: Filters) => {
   const rightLiftTicket = right.liftTicket ?? DEFAULT_LIFT_TICKET_SEARCH_INPUT;
   return (
     left.keyword === right.keyword &&
+    left.operatingOnly === right.operatingOnly &&
+    left.nightSkiing === right.nightSkiing &&
+    left.earlyMorning === right.earlyMorning &&
+    // 日付は、ナイターか早朝営業を選んでいるときだけ結果を変える
+    (!(left.nightSkiing || left.earlyMorning) ||
+      left.sessionDate === right.sessionDate) &&
+    left.features.length === right.features.length &&
+    left.features.every(id => right.features.includes(id)) &&
     left.yukiMagi === right.yukiMagi &&
     left.passPrograms.length === right.passPrograms.length &&
     left.passPrograms.every(id => right.passPrograms.includes(id)) &&
@@ -144,7 +161,34 @@ export const areFiltersEqual = (left: Filters, right: Filters) => {
   );
 };
 
+/** 営業しているか。オフライン用に保存した古い一覧には operating が無いので、本数で決める */
+export const isResortOperating = (resort: MapSkiResort) =>
+  resort.operating?.open ?? isOperatingByCounts(resort.operatingCounts);
+
+/**
+ * ナイター・早朝営業があるか。日付が空なら今季に1日でもあれば合う。
+ * 日付を入れたら、その日に実施するスキー場だけ（日が公式から読めていないスキー場は外れる）。
+ */
+const hasSession = (resort: MapSkiResort, kind: SessionKind, day: string) => {
+  const days = resort.sessionDays?.[kind];
+  if (!days) return false;
+  return day === "" || isSessionDay(days, day);
+};
+
 export const matchesFilters = (resort: MapSkiResort, filters: Filters) => {
+  if (filters.operatingOnly && !isResortOperating(resort)) return false;
+  if (
+    filters.nightSkiing &&
+    !hasSession(resort, "night", filters.sessionDate ?? "")
+  )
+    return false;
+  if (
+    filters.earlyMorning &&
+    !hasSession(resort, "earlyMorning", filters.sessionDate ?? "")
+  )
+    return false;
+  if (filters.features.some(id => !(resort.featureIds ?? []).includes(id)))
+    return false;
   if (filters.yukiMagi && !resort.yukiMagiId) return false;
   if (
     filters.passPrograms.some(id => !(resort.passProgramIds ?? []).includes(id))
@@ -165,7 +209,7 @@ export const matchesFilters = (resort: MapSkiResort, filters: Filters) => {
   }
   const isOpenBasis = filters.scaleBasis === "open";
   if (hasNumericFilterValue(filters.minVertical)) {
-    // 営業中は、滑走できる（○・△）コースだけの最高点と最低点の差
+    // いま滑れる分は、滑走できる（○・△）コースだけの最高点と最低点の差
     const open = resort.operatingCounts.openElevation;
     const vertical = isOpenBasis
       ? open
@@ -174,7 +218,7 @@ export const matchesFilters = (resort: MapSkiResort, filters: Filters) => {
       : resort.verticalDrop;
     if (vertical === null || vertical < filters.minVertical) return false;
   }
-  // 営業中は、滑走できる（○・△）コースだけの山麓・山頂
+  // いま滑れる分は、滑走できる（○・△）コースだけの山麓・山頂
   const elevation = isOpenBasis
     ? (resort.operatingCounts.openElevation ?? null)
     : { top: resort.topElevation, base: resort.baseElevation };

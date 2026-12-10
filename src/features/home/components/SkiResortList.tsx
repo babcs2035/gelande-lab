@@ -29,6 +29,7 @@ import {
   formatDistanceKm,
   knownCourseDistance,
 } from "@/shared/course-lift/courseDistance";
+import { RESORT_FEATURES, type ResortFeatureId } from "@/shared/resortFeatures";
 import { getDisplayFormerNames } from "@/shared/utils/displayFormerNames";
 import type { MapSkiResort } from "@/types/skiResorts";
 import { useGoogleMapsLinks } from "../hooks/useGoogleMapsLinks";
@@ -81,7 +82,12 @@ const hasListCoordinate = (resort: MapSkiResort) =>
   Number.isFinite(resort.longitude) &&
   !(resort.latitude === 0 && resort.longitude === 0);
 
-export type ResortFeatureLines = { yukiMagi: boolean; evCharger: boolean };
+export type ResortFeatureLines = {
+  yukiMagi: boolean;
+  evCharger: boolean;
+  /** 絞り込みで選んだ施設。1つでも選ぶと、そのスキー場にある施設を1行に並べる */
+  features?: readonly ResortFeatureId[];
+};
 
 const LIST_LABEL_TYPOGRAPHY = "text-xs font-semibold";
 const LIST_VALUE_TYPOGRAPHY = "text-xs font-bold leading-tight tabular-nums";
@@ -135,6 +141,36 @@ const ListMetric = ({
 );
 
 /** 雪マジ・EV充電の1行。必ず1行に収め、はみ出す分は省略（…）にする */
+const NO_FEATURES: readonly ResortFeatureId[] = [];
+
+/** そのスキー場にある施設。絞り込みで選んだものを濃く出す */
+const FacilityLine = ({
+  ids,
+  selected,
+}: {
+  ids: readonly ResortFeatureId[];
+  selected: readonly ResortFeatureId[];
+}) => (
+  <p className="mt-1 flex min-w-0 flex-wrap items-center gap-1">
+    {RESORT_FEATURES.filter(feature => ids.includes(feature.id)).map(
+      feature => (
+        <span
+          key={feature.id}
+          className={cn(
+            "shrink-0 rounded px-1.5 py-0.5 leading-4",
+            LIST_LABEL_TYPOGRAPHY,
+            selected.includes(feature.id)
+              ? "bg-blue-600 text-white"
+              : "bg-slate-100 text-slate-700",
+          )}
+        >
+          {feature.label}
+        </span>
+      ),
+    )}
+  </p>
+);
+
 const FeatureLine = ({
   label,
   value,
@@ -415,6 +451,7 @@ export const SkiResortList = ({
       operatingCounts={operatingCounts}
       showYukiMagi={featureLines?.yukiMagi ?? false}
       showEvCharger={featureLines?.evCharger ?? false}
+      selectedFeatures={featureLines?.features ?? NO_FEATURES}
       distance={
         sortControls.distanceFrom && hasListCoordinate(resort)
           ? distanceKm(sortControls.distanceFrom, resort)
@@ -549,6 +586,7 @@ const SkiResortListItem = memo(
     operatingCounts,
     showYukiMagi,
     showEvCharger,
+    selectedFeatures,
     distance,
     mapsUrl,
   }: {
@@ -561,6 +599,7 @@ const SkiResortListItem = memo(
     operatingCounts: Record<string, ResortOperatingCounts> | null;
     showYukiMagi: boolean;
     showEvCharger: boolean;
+    selectedFeatures: readonly ResortFeatureId[];
     /** 近い順のときだけ、現在地からの直線距離（km） */
     distance: number | null;
     /** そのスキー場の Google マップ（施設のページ） */
@@ -732,6 +771,12 @@ const SkiResortListItem = memo(
                 label="EV"
                 value={resort.evChargerSummary}
                 tone="green"
+              />
+            )}
+            {selectedFeatures.length > 0 && (
+              <FacilityLine
+                ids={resort.featureIds ?? NO_FEATURES}
+                selected={selectedFeatures}
               />
             )}
             {distance !== null && (

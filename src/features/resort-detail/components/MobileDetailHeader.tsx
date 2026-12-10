@@ -5,12 +5,14 @@ import { CopyResortNameButton } from "@/shared/components/CopyResortNameButton";
 import { FormerResortNames } from "@/shared/components/FormerResortNames";
 import { PanelCloseButton } from "@/shared/components/PanelCloseButton";
 import { RubyText } from "@/shared/components/RubyText";
+import type { ResortFeatureId } from "@/shared/resortFeatures";
 import type {
   ResortFormerName,
   ResortRubySegment,
 } from "@/shared/types/resortReading";
 import { getDisplayFormerNames } from "@/shared/utils/displayFormerNames";
 import { useDetailHeaderActions } from "../detailHeaderActions";
+import { ResortFacilityChips } from "./ResortFacilityChips";
 import {
   ResortFeatureChips,
   type ResortFeatureData,
@@ -27,6 +29,8 @@ type Props = {
   hasEvCharger: boolean;
   /** 詳細の読み込み前は null（雪マジ・EV充電のチップは押せない） */
   features: ResortFeatureData | null;
+  /** そのスキー場にある施設（絞り込みの「施設」と同じ項目） */
+  featureIds?: readonly ResortFeatureId[] | null;
   onClose: () => void;
 };
 
@@ -48,6 +52,7 @@ export const MobileDetailHeader = ({
   hasYukiMagi,
   hasEvCharger,
   features,
+  featureIds,
   onClose,
 }: Props) => {
   const actions = useDetailHeaderActions();
@@ -73,7 +78,7 @@ export const MobileDetailHeader = ({
             旧称: <FormerResortNames names={displayFormerNames} />
           </p>
         )}
-        <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium leading-snug text-muted-foreground">
+        <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs font-medium leading-snug text-muted-foreground">
           {/* 県・市町村のどちらかが未取得のときに区切り文字だけが残らないようにする */}
           {location && <span className="truncate">{location}</span>}
           <ResortFeatureChips
@@ -82,6 +87,7 @@ export const MobileDetailHeader = ({
             data={features}
             size="sm"
           />
+          <ResortFacilityChips ids={featureIds} />
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-2">

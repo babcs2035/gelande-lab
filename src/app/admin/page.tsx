@@ -13,10 +13,12 @@ const ADMIN_ONLY_PATHS = new Set([
   "/admin/crawl",
   "/admin/live-cameras",
   "/admin/news",
+  "/admin/operating-status",
 ]);
 
 const TOOL_LINKS: Array<{ href: string; label: string }> = [
   { href: "/admin/news", label: "ニュース投稿" },
+  { href: "/admin/operating-status", label: "営業状況" },
   { href: "/admin/resort", label: "スキー場マスター編集" },
   { href: "/admin/links", label: "リンク編集" },
   { href: "/admin/ev-chargers", label: "EV充電" },

@@ -5,6 +5,7 @@ import {
   TICKET_RENTAL_SPORTS,
 } from "@/features/lift-ticket/types";
 import { isPassProgramId } from "@/shared/passPrograms";
+import { normalizeResortFeatureIds } from "@/shared/resortFeatures";
 import type { CompareUrlCodec } from "@/shared/utils/comparePath";
 import { resortIdFromUrl } from "@/shared/utils/resortPath";
 
@@ -36,7 +37,16 @@ const numeric = z.number().nonnegative().nullable();
 export const filtersSchema = z.object({
   keyword: z.string().max(500),
   prefectures: z.array(z.string()).max(47),
-  // 以前の「営業中のみ」は読み捨てる
+  // 以前の保存には無いので false にする
+  operatingOnly: z.boolean().default(false),
+  // 以前の保存には無いので、選んでいない状態にする
+  nightSkiing: z.boolean().default(false),
+  earlyMorning: z.boolean().default(false),
+  sessionDate: z
+    .string()
+    .regex(/^(\d{4}-\d{2}-\d{2})?$/u)
+    .catch("")
+    .default(""),
   yukiMagi: z.boolean(),
   // 以前の保存には無いので空にする。知らないサービスは読み捨てる
   passPrograms: z
@@ -46,6 +56,12 @@ export const filtersSchema = z.object({
     .transform(ids => ids.filter(isPassProgramId)),
   // 以前の「初級者向け」は読み捨て、EV充電は以前の保存に無いので false にする
   evCharger: z.boolean().default(false),
+  // 以前の保存には無いので空にする。知らない施設は読み捨てる
+  features: z
+    .array(z.string())
+    .max(20)
+    .default([])
+    .transform(ids => normalizeResortFeatureIds(ids)),
   minVertical: numeric,
   minBaseElevation: numeric,
   maxBaseElevation: numeric,

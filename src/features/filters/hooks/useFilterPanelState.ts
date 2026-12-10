@@ -2,6 +2,7 @@
 
 import { useId, useMemo, useState } from "react";
 import type { PassProgramId } from "@/shared/passPrograms";
+import type { ResortFeatureId } from "@/shared/resortFeatures";
 import type { MapSkiResort } from "@/types/skiResorts";
 import { DEFAULT_FILTERS, REGION_PREFECTURES } from "../constants";
 import type { Filters, NumericFilterName } from "../types";
@@ -22,6 +23,11 @@ export const useFilterPanelState = ({
   const keywordId = useId();
   const yukiMagiId = useId();
   const evChargerId = useId();
+  const operatingOnlyId = useId();
+  const nightSkiingId = useId();
+  const earlyMorningId = useId();
+  const sessionDateId = useId();
+  const featureIdPrefix = useId();
   const passProgramIdPrefix = useId();
   const minVerticalId = useId();
   const minBaseElevationId = useId();
@@ -91,7 +97,12 @@ export const useFilterPanelState = ({
   };
 
   const handleCheckboxChange = (
-    name: "yukiMagi" | "evCharger",
+    name:
+      | "yukiMagi"
+      | "evCharger"
+      | "operatingOnly"
+      | "nightSkiing"
+      | "earlyMorning",
     checked: boolean,
   ) => {
     onFilterChange({ ...filters, [name]: checked });
@@ -102,6 +113,14 @@ export const useFilterPanelState = ({
     onFilterChange({
       ...filters,
       passPrograms: checked ? [...others, id] : others,
+    });
+  };
+
+  const handleFeatureChange = (id: ResortFeatureId, checked: boolean) => {
+    const others = filters.features.filter(selected => selected !== id);
+    onFilterChange({
+      ...filters,
+      features: checked ? [...others, id] : others,
     });
   };
 
@@ -123,6 +142,7 @@ export const useFilterPanelState = ({
   return {
     collapsedDetailLabels,
     handleCheckboxChange,
+    handleFeatureChange,
     handleKeywordClear,
     handlePassProgramChange,
     handleNumericInputChange,
@@ -134,7 +154,9 @@ export const useFilterPanelState = ({
     setResetDialogOpen,
     handleTextInputChange,
     ids: {
+      earlyMorningId,
       evChargerId,
+      featureIdPrefix,
       keywordId,
       maxBaseElevationId,
       maxTopElevationId,
@@ -144,7 +166,10 @@ export const useFilterPanelState = ({
       minLiftsId,
       minTopElevationId,
       minVerticalId,
+      nightSkiingId,
+      operatingOnlyId,
       passProgramIdPrefix,
+      sessionDateId,
       yukiMagiId,
     },
     isElevationDetailOpen,

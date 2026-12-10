@@ -4,7 +4,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { ExternalLinkComponent } from "@/shared/components/ExternalLink";
 import type { NumericFilterName, NumericFilterValue } from "../types";
 
 export const PrefectureFilter = ({
@@ -112,7 +111,8 @@ export const ElevationFilterRow = ({
   onChange: (name: NumericFilterName, value: string) => void;
   onFocus?: () => void;
 }) => (
-  <div className="grid grid-cols-[64px_max-content_max-content] items-center gap-1.5 md:gap-2">
+  // 見出しの列は4文字ぶん。規模の4項目（CompactMetricFilter）と入力欄の左端を揃える
+  <div className="grid grid-cols-[4em_max-content_max-content] items-center gap-1 text-sm">
     <Label
       htmlFor={minId}
       className="text-gray-800 font-semibold whitespace-nowrap block text-sm"
@@ -130,16 +130,19 @@ export const ElevationFilterRow = ({
       onFocus={onFocus}
     />
     {maxId && maxName ? (
-      <CompactNumberInput
-        id={maxId}
-        name={maxName}
-        value={maxValue ?? null}
-        unit={unit}
-        suffix="以下"
-        onBlur={onBlur}
-        onChange={onChange}
-        onFocus={onFocus}
-      />
+      // 「以上」の欄と「以下」の欄がくっついて見えないよう、少し離す
+      <div className="pl-1.5">
+        <CompactNumberInput
+          id={maxId}
+          name={maxName}
+          value={maxValue ?? null}
+          unit={unit}
+          suffix="以下"
+          onBlur={onBlur}
+          onChange={onChange}
+          onFocus={onFocus}
+        />
+      </div>
     ) : (
       <div />
     )}
@@ -167,7 +170,7 @@ export const CompactMetricFilter = ({
   onChange: (name: NumericFilterName, value: string) => void;
   onFocus?: () => void;
 }) => (
-  <div className="grid grid-cols-[3.5rem_auto_auto] items-center justify-start gap-1 min-w-0">
+  <div className="grid min-w-0 grid-cols-[4em_auto_auto] items-center justify-start gap-1 text-sm">
     <Label
       htmlFor={id}
       className="text-gray-800 font-semibold whitespace-nowrap block text-sm"
@@ -228,6 +231,8 @@ const CompactNumberInput = ({
       style={{
         width: inputWidth,
         scrollMarginTop: "calc(env(safe-area-inset-top, 0px) + 5.5rem)",
+        // キーボードの上へ送ったとき、欄の下の枠線が切れないようにする
+        scrollMarginBottom: "0.5rem",
       }}
     />
     {(unit || suffix) && (
@@ -246,47 +251,27 @@ const TOGGLE_ON_CLASS =
 const TOGGLE_OFF_CLASS =
   "font-semibold border-gray-300 bg-white text-gray-800 hover:bg-gray-50 hover:text-gray-900";
 
-/**
- * 絞り込みのオン・オフ。`link` を渡すと、右にそのサービスのサイトを別タブで開く小さなボタンを付ける。
- */
+/** 絞り込みのオン・オフ */
 export const FilterToggle = ({
   id,
   label,
   checked,
   onChange,
-  link,
 }: {
   id: string;
   label: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
-  link?: { href: string; name: string };
-}) => {
+}) => (
   // checkedColor は常に "brand.500" (#3b82f6 = blue-600) で使用されるため固定する
-  const toggle = (
-    <Button
-      id={id}
-      type="button"
-      variant="outline"
-      aria-pressed={checked}
-      className={`${TOGGLE_BASE_CLASS} ${checked ? TOGGLE_ON_CLASS : TOGGLE_OFF_CLASS} ${
-        link ? "flex-1 rounded-r-none px-1.5" : "px-2"
-      }`}
-      onClick={() => onChange(!checked)}
-    >
-      {label}
-    </Button>
-  );
-  if (!link) return toggle;
-  return (
-    <div className="flex min-w-0">
-      {toggle}
-      <ExternalLinkComponent
-        href={link.href}
-        aria-label={`${link.name}のサイトを開く`}
-        tooltip={`${link.name}のサイトを開く`}
-        className="h-7 w-6 shrink-0 justify-center rounded-r-md border border-l-0 border-gray-300 bg-white transition-colors hover:bg-gray-50"
-      ></ExternalLinkComponent>
-    </div>
-  );
-};
+  <Button
+    id={id}
+    type="button"
+    variant="outline"
+    aria-pressed={checked}
+    className={`${TOGGLE_BASE_CLASS} ${checked ? TOGGLE_ON_CLASS : TOGGLE_OFF_CLASS} px-2`}
+    onClick={() => onChange(!checked)}
+  >
+    {label}
+  </Button>
+);

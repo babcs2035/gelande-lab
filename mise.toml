@@ -7,6 +7,7 @@ node = "24.22.3"
 "reviews:publish" = { description = "レビューJSONの本番差分を確認（--applyで反映）", run = "node --import tsx scripts/publishReview.ts" }
 "resort-links:publish" = { description = "収集したリンク（公式・外部サイト）の本番差分を確認（--applyで反映）", run = "node --import tsx scripts/publishResortLinks.ts" }
 "live-cameras:publish" = { description = "調査したライブカメラの本番差分を確認（--applyで反映）", run = "node --import tsx scripts/publishLiveCameras.ts" }
+"operating-periods:publish" = { description = "調べた営業する期間の本番差分を確認（--applyで反映）", run = "node --import tsx scripts/publishOperatingPeriods.ts" }
 "lift-ticket:publish" = { description = "リフト券JSONの本番差分を確認（--applyで反映、--pullで本番→ローカル）", run = "node --import tsx scripts/publishLiftTicket.ts" }
 "links:strip-tracking-params" = { description = "SNSリンクの?stkn=等トラッキングトークンを除去（--applyで反映）", run = "pnpm tsx src/private/scripts/stripLinkTrackingParams.ts" }
 # --- Project Setup ---

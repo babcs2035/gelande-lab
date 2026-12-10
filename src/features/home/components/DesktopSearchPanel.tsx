@@ -180,6 +180,7 @@ export const DesktopSearchPanel = ({
             featureLines={{
               yukiMagi: filters.yukiMagi,
               evCharger: filters.evCharger,
+              features: filters.features,
             }}
           />
         </div>

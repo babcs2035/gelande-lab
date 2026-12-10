@@ -838,6 +838,7 @@ export const HomeLayout = ({
               featureLines={{
                 yukiMagi: filters.yukiMagi,
                 evCharger: filters.evCharger,
+                features: filters.features,
               }}
               liftTicketResults={liftTicketResults}
               onLiftTicketInputChange={changeLiftTicketInput}
