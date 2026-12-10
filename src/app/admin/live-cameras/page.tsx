@@ -45,6 +45,7 @@ export default async function LiveCamerasAdminPage() {
             mapResortById.get(resort.mergedIntoId ?? resort.id) ?? null,
         }))}
       initialCameras={cameras}
+      googleMapsApiKey={process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? null}
     />
   );
 }

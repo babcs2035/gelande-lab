@@ -18,7 +18,7 @@ import {
   NativeSelectOption,
 } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import type { MapTileVariant } from "@/features/map/types";
+import { GOOGLE_TILE_LAYERS } from "@/features/slope/constants";
 import { cn } from "@/lib/utils";
 import {
   isYoutubeUrl,
@@ -33,7 +33,12 @@ import { ExternalLinkComponent } from "@/shared/components/ExternalLink";
 import { SegmentedControl } from "@/shared/components/SegmentedControl";
 import type { MapSkiResort } from "@/types/skiResorts";
 import { saveResortLiveCameras } from "./actions";
-import { LiveCameraAdminMap } from "./LiveCameraAdminMap";
+import {
+  type AdminMapTile,
+  isGoogleTile,
+  LiveCameraAdminMap,
+  useAdminGoogleTileUrl,
+} from "./LiveCameraAdminMap";
 import { LiveCameraImage } from "./LiveCameraPlayer";
 import { toLiveCameraView } from "./model";
 
@@ -151,9 +156,11 @@ const willEmbed = (camera: DraftCamera) =>
 export function LiveCamerasAdminClient({
   resorts,
   initialCameras,
+  googleMapsApiKey,
 }: {
   resorts: AdminResort[];
   initialCameras: LiveCameraRecord[];
+  googleMapsApiKey: string | null;
 }) {
   const [saved, setSaved] = useState<Record<string, LiveCameraRecord[]>>(() => {
     const byResort: Record<string, LiveCameraRecord[]> = {};
@@ -171,6 +178,9 @@ export function LiveCamerasAdminClient({
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  // 背景はスキー場を移っても保つ（Google のセッションも使い回す）
+  const [mapTile, setMapTile] = useState<AdminMapTile>("photo");
+  const googleTileUrl = useAdminGoogleTileUrl(googleMapsApiKey, mapTile);
 
   const search = query.normalize("NFKC").toLowerCase().trim();
   const filtered = useMemo(
@@ -353,6 +363,10 @@ export function LiveCamerasAdminClient({
               saved={saved[selected.id] ?? []}
               draft={drafts[selected.id]}
               next={next}
+              mapTile={mapTile}
+              googleTileUrl={googleTileUrl}
+              canUseGoogle={googleMapsApiKey !== null}
+              onMapTileChange={setMapTile}
               onBack={() => setSelectedId(null)}
               onNext={() => next && setSelectedId(next.id)}
               onDraftChange={draft =>
@@ -383,6 +397,10 @@ function ResortEditor({
   saved,
   draft: storedDraft,
   next,
+  mapTile,
+  googleTileUrl,
+  canUseGoogle,
+  onMapTileChange,
   onBack,
   onNext,
   onDraftChange,
@@ -392,6 +410,11 @@ function ResortEditor({
   saved: LiveCameraRecord[];
   draft: Draft | undefined;
   next: AdminResort | null;
+  mapTile: AdminMapTile;
+  /** undefined = Google 以外 / 取得中、null = 取得に失敗した */
+  googleTileUrl: string | null | undefined;
+  canUseGoogle: boolean;
+  onMapTileChange: (tile: AdminMapTile) => void;
   onBack: () => void;
   onNext: () => void;
   onDraftChange: (draft: Draft | null) => void;
@@ -406,7 +429,6 @@ function ResortEditor({
   const [isPending, startTransition] = useTransition();
   const [placingKey, setPlacingKey] = useState<string | null>(null);
   const [openKey, setOpenKey] = useState<string | null>(null);
-  const [tileVariant, setTileVariant] = useState<MapTileVariant>("photo");
   const isDirty = storedDraft !== undefined;
 
   const update = (nextDraft: Draft) => {
@@ -513,7 +535,8 @@ function ResortEditor({
             }))}
             placingKey={placingKey}
             activeKey={openKey}
-            tileVariant={tileVariant}
+            tile={mapTile}
+            googleTileUrl={googleTileUrl}
             onPlace={place}
             onTurn={turn}
             onActivate={setOpenKey}
@@ -527,13 +550,33 @@ function ResortEditor({
           <div className="absolute top-2 left-2 z-[780] flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-2">
             <SegmentedControl
               ariaLabel={option => `地図の背景を${option.label}にする`}
-              value={tileVariant}
-              onChange={setTileVariant}
+              value={mapTile}
+              onChange={onMapTileChange}
               options={[
                 { value: "photo", label: "航空写真" },
                 { value: "pale", label: "標準" },
+                ...(canUseGoogle
+                  ? [
+                      {
+                        value: "googleSatellite" as const,
+                        label: GOOGLE_TILE_LAYERS.googleSatellite.label,
+                      },
+                      {
+                        value: "googleHybrid" as const,
+                        label: GOOGLE_TILE_LAYERS.googleHybrid.label,
+                      },
+                    ]
+                  : []),
               ]}
             />
+            {isGoogleTile(mapTile) && googleTileUrl === null && (
+              <p
+                role="alert"
+                className="rounded-md bg-red-600 px-2.5 py-1.5 text-xs font-semibold text-white shadow"
+              >
+                Google の地図を読み込めませんでした
+              </p>
+            )}
             {placing && (
               <p
                 role="status"

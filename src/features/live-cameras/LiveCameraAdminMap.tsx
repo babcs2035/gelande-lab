@@ -4,7 +4,12 @@ import { type Map as MapLibreMap, Marker } from "maplibre-gl";
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import { ResortFinalizedMap } from "@/features/map/components/ResortFinalizedMap";
+import {
+  BASE_BACKGROUND_LAYER_ID,
+  BASE_RASTER_LAYER_ID,
+} from "@/features/map/maplibre/baseStyle";
 import type { MapTileVariant } from "@/features/map/types";
+import { useGoogleTileUrl } from "@/features/slope/components/EditorMap/useGoogleTileSession";
 import type { FinalizedResortMapData } from "@/lib/finalizedResortGeojsonShared";
 import { cn } from "@/lib/utils";
 import { LoadingSpinner } from "@/shared/components/LoadingSpinner";
@@ -28,6 +33,27 @@ export type AdminMapCamera = {
   lng: number | null;
   heading: number | null;
 };
+
+type GoogleTile = "googleSatellite" | "googleHybrid";
+/** 地図の背景。Google はコースの管理画面と同じ2種類（Map Tiles API） */
+export type AdminMapTile = MapTileVariant | GoogleTile;
+
+export const isGoogleTile = (tile: AdminMapTile): tile is GoogleTile =>
+  tile === "googleSatellite" || tile === "googleHybrid";
+
+/** Google の背景のタイル URL。選ばれるまでセッションを作らない */
+export const useAdminGoogleTileUrl = (
+  apiKey: string | null,
+  tile: AdminMapTile,
+) => useGoogleTileUrl(apiKey, isGoogleTile(tile) ? tile : "gsiPale");
+
+const googleSourceId = (tile: GoogleTile) => `live-camera-admin-${tile}`;
+const googleLayerId = (tile: GoogleTile) => `live-camera-admin-${tile}-layer`;
+const GOOGLE_TILES: GoogleTile[] = ["googleSatellite", "googleHybrid"];
+const BASE_LAYER_IDS = new Set<string>([
+  BASE_BACKGROUND_LAYER_ID,
+  ...Object.values(BASE_RASTER_LAYER_ID),
+]);
 
 const roundCoordinate = (value: number) => Math.round(value * 1e6) / 1e6;
 
@@ -65,7 +91,8 @@ export function LiveCameraAdminMap({
   cameras,
   placingKey,
   activeKey,
-  tileVariant,
+  tile,
+  googleTileUrl,
   onPlace,
   onTurn,
   onActivate,
@@ -76,7 +103,9 @@ export function LiveCameraAdminMap({
   placingKey: string | null;
   /** 一覧で開いているカメラ（印の色を変え、向きのつまみを出す） */
   activeKey: string | null;
-  tileVariant: MapTileVariant;
+  tile: AdminMapTile;
+  /** Google を選んだときのタイル URL（取得中・失敗は undefined / null） */
+  googleTileUrl: string | null | undefined;
   onPlace: (key: string, lat: number, lng: number) => void;
   onTurn: (key: string, heading: number) => void;
   onActivate: (key: string) => void;
@@ -98,6 +127,47 @@ export function LiveCameraAdminMap({
     );
     return () => controller.abort();
   }, [resortId]);
+
+  // Google は共通の地図の背景（地理院の写真）とコースの線の間に差し込む。
+  // 読めないあいだは下の地理院の写真が見える
+  const shownGoogle =
+    isGoogleTile(tile) && typeof googleTileUrl === "string" ? tile : null;
+  useEffect(() => {
+    if (!map) return;
+    if (
+      shownGoogle &&
+      googleTileUrl &&
+      !map.getSource(googleSourceId(shownGoogle))
+    ) {
+      map.addSource(googleSourceId(shownGoogle), {
+        type: "raster",
+        tiles: [googleTileUrl],
+        tileSize: 256,
+        maxzoom: 21,
+        attribution: "&copy; Google",
+      });
+      const firstOverlay = map
+        .getStyle()
+        .layers.find(layer => !BASE_LAYER_IDS.has(layer.id));
+      map.addLayer(
+        {
+          id: googleLayerId(shownGoogle),
+          type: "raster",
+          source: googleSourceId(shownGoogle),
+          paint: { "raster-fade-duration": 120 },
+        },
+        firstOverlay?.id,
+      );
+    }
+    for (const google of GOOGLE_TILES) {
+      if (!map.getLayer(googleLayerId(google))) continue;
+      map.setLayoutProperty(
+        googleLayerId(google),
+        "visibility",
+        google === shownGoogle ? "visible" : "none",
+      );
+    }
+  }, [map, shownGoogle, googleTileUrl]);
 
   const handlers = useRef({ onPlace, onTurn, onActivate });
   handlers.current = { onPlace, onTurn, onActivate };
@@ -244,7 +314,8 @@ export function LiveCameraAdminMap({
           showOpenOnlyControl={false}
           showLocationControl={false}
           showOpenOnly={false}
-          mapTileVariant={tileVariant}
+          // Google の下地とコースの色は航空写真に合わせる
+          mapTileVariant={isGoogleTile(tile) ? "photo" : tile}
           selectedFinalizedFeature={null}
           selectedElevationProfilePoint={null}
           onSelectedFinalizedFeatureChange={nothing}
