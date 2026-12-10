@@ -25,6 +25,10 @@ import { cn } from "@/lib/utils";
 import { CompareResortButton } from "@/shared/components/CompareResortButton";
 import { CopyResortNameButton } from "@/shared/components/CopyResortNameButton";
 import { ExternalLinkComponent } from "@/shared/components/ExternalLink";
+import {
+  formatDistanceKm,
+  knownCourseDistance,
+} from "@/shared/course-lift/courseDistance";
 import { getDisplayFormerNames } from "@/shared/utils/displayFormerNames";
 import type { MapSkiResort } from "@/types/skiResorts";
 import { useGoogleMapsLinks } from "../hooks/useGoogleMapsLinks";
@@ -82,6 +86,15 @@ export type ResortFeatureLines = { yukiMagi: boolean; evCharger: boolean };
 const LIST_LABEL_TYPOGRAPHY = "text-xs font-semibold";
 const LIST_VALUE_TYPOGRAPHY = "text-xs font-bold leading-tight tabular-nums";
 
+/** 「不明」だけ薄くし、ほかの数字は青で見せる */
+const UnknownText = () => (
+  <span className="font-semibold text-gray-500">不明</span>
+);
+
+/**
+ * 「ラベル 値」を1つの塊にする。塊の中では折り返さず、値も省略しない
+ * （料金を「¥12,…」のように切らない）。
+ */
 const ListMetric = ({
   label,
   value,
@@ -94,10 +107,10 @@ const ListMetric = ({
   /** 値の見せ方を変えるとき（単位を小さくするなど）。無ければ value を出す */
   children?: ReactNode;
 }) => (
-  <span className="flex min-w-0 flex-col items-start gap-1">
+  <span className="flex shrink-0 items-baseline gap-1 whitespace-nowrap">
     <span
       className={cn(
-        "leading-tight text-muted-foreground",
+        "shrink-0 leading-tight text-muted-foreground",
         LIST_LABEL_TYPOGRAPHY,
       )}
     >
@@ -105,16 +118,13 @@ const ListMetric = ({
     </span>
     <span
       title={description ?? value}
-      className={cn(
-        "max-w-full wrap-break-word text-primary",
-        LIST_VALUE_TYPOGRAPHY,
-      )}
+      className={cn("text-primary", LIST_VALUE_TYPOGRAPHY)}
     >
       {children ??
         (value.startsWith("不明") ? (
           <>
             {/* 「不明/5」は不明だけ薄くし、総数は数字として青で見せる。 */}
-            <span className="font-semibold text-gray-500">不明</span>
+            <UnknownText />
             {value.slice("不明".length)}
           </>
         ) : (
@@ -188,49 +198,55 @@ const DistanceLine = ({
   </p>
 );
 
-/** 一覧の距離は小数1桁（0.0km/41.0km）でそろえる */
-const formatKm = (meters: number) => (meters / 1000).toFixed(1);
+const KmUnit = () => <span className="ml-px font-semibold">km</span>;
 
-/** 単位の km は数字より小さくして、数字を読みやすくする */
-const KmValue = ({ meters }: { meters: number | null }) =>
-  meters === null ? (
-    <span className="font-semibold text-gray-500">不明</span>
-  ) : (
-    <>
-      {formatKm(meters)}
-      <span className="ml-px text-xs font-semibold">km</span>
-    </>
-  );
-
-/** 距離の並び（総滑走距離・滑走可能距離）のとき、コースの欄を「可能/総距離」にする */
+/**
+ * コースの欄の既定。「滑走できる距離/状況が分かる距離km」で出す。
+ * 状況が不明なコース（営業情報と対応付いていない）は分母に入れない。全部開いているのに
+ * 不明の分だけ短く見えないように。不明の距離は詳細の営業状況に添える。
+ */
 const CourseDistanceMetric = ({
   distance,
   isLoading,
 }: {
-  distance: CourseDistanceTotals | null | undefined;
+  distance: CourseDistanceTotals;
   isLoading: boolean;
 }) => {
+  const known = knownCourseDistance(distance);
+  const open = known.open === null ? null : formatDistanceKm(known.open);
+  const total = formatDistanceKm(known.total);
   const value = isLoading
     ? "集計中…"
-    : distance
-      ? `${distance.open === null ? "不明" : `${formatKm(distance.open)}km`}/${formatKm(distance.total)}km`
-      : "不明";
+    : `${open === null ? "不明" : `${open}km`}/${total}km`;
+  const unknownKm =
+    known.total < distance.total
+      ? formatDistanceKm(distance.total - known.total)
+      : null;
   return (
     <ListMetric
       label="コース"
       value={value}
       description={
-        distance && !isLoading
-          ? `コース ${value}：滑走可能なコースの距離／全コースの滑走距離`
-          : undefined
+        isLoading
+          ? undefined
+          : `コース ${value}：滑走できるコースの距離／営業状況が分かるコースの距離${unknownKm ? `（状況が不明な ${unknownKm}km は含めない）` : ""}`
       }
     >
-      {distance && !isLoading ? (
+      {isLoading ? undefined : (
         <>
-          <KmValue meters={distance.open} />/
-          <KmValue meters={distance.total} />
+          {/* 分子にも単位を付け、「何の数か」を分子だけで読めるようにする */}
+          {open === null ? (
+            <UnknownText />
+          ) : (
+            <>
+              {open}
+              <KmUnit />
+            </>
+          )}
+          /{total}
+          <KmUnit />
         </>
-      ) : undefined}
+      )}
     </ListMetric>
   );
 };
@@ -241,22 +257,25 @@ const OperatingMetric = ({
   hasMap,
   isLoading,
   fallbackTotal,
+  unit = "",
 }: {
   label: string;
   count: OperatingCount | null | undefined;
   hasMap: boolean | undefined;
   isLoading: boolean;
   fallbackTotal: number;
+  /** 距離（km）と見分けるための単位。コースを本数で出すときだけ「本」 */
+  unit?: string;
 }) => {
   const total = count?.total ?? fallbackTotal;
   const value = isLoading
     ? "集計中…"
     : count
       ? count.active == null
-        ? `不明/${count.total}`
-        : `${count.active}/${count.total}`
+        ? `不明/${count.total}${unit}`
+        : `${count.active}/${count.total}${unit}`
       : hasMap === false && total > 0
-        ? `不明/${total}`
+        ? `不明/${total}${unit}`
         : "不明";
   return (
     <ListMetric
@@ -396,9 +415,6 @@ export const SkiResortList = ({
       operatingCounts={operatingCounts}
       showYukiMagi={featureLines?.yukiMagi ?? false}
       showEvCharger={featureLines?.evCharger ?? false}
-      showCourseDistance={
-        sortOrder === "openDistance" || sortOrder === "totalDistance"
-      }
       distance={
         sortControls.distanceFrom && hasListCoordinate(resort)
           ? distanceKm(sortControls.distanceFrom, resort)
@@ -533,7 +549,6 @@ const SkiResortListItem = memo(
     operatingCounts,
     showYukiMagi,
     showEvCharger,
-    showCourseDistance,
     distance,
     mapsUrl,
   }: {
@@ -546,7 +561,6 @@ const SkiResortListItem = memo(
     operatingCounts: Record<string, ResortOperatingCounts> | null;
     showYukiMagi: boolean;
     showEvCharger: boolean;
-    showCourseDistance: boolean;
     /** 近い順のときだけ、現在地からの直線距離（km） */
     distance: number | null;
     /** そのスキー場の Google マップ（施設のページ） */
@@ -575,6 +589,7 @@ const SkiResortListItem = memo(
     );
     const liftTicketResortId = resort.liftTicketResortId;
     const operating = operatingCounts?.[resort.id];
+    const courseDistance = operating?.courseDistance;
     const priceSummary =
       liftTicketResortId && liftTicketResults.status === "done"
         ? liftTicketResults.results[liftTicketResortId]
@@ -656,21 +671,18 @@ const SkiResortListItem = memo(
               </div>
             </div>
             <div
-              className={cn(
-                "mt-1 grid min-w-0 gap-x-1 rounded-lg bg-muted px-2 py-2",
-                // 距離（12km/41km）は件数より長い。3等分の並びは保ったまま、
-                // 「期間外」などで短く済む料金の幅をコースへ回す
-                showCourseDistance
-                  ? "grid-cols-[minmax(0,1.3fr)_minmax(0,0.75fr)_minmax(0,1.3fr)]"
-                  : "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)]",
-              )}
+              // コース・リフト・料金は1行に並べ、カードの縦を詰める。
+              // 一番狭いパネルで桁の多い値（128/150km・¥123,400）が並んだときだけ、
+              // 値を切らずに料金を次の行へ送る
+              className="mt-1 flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-1 rounded-lg bg-muted px-2 py-1.5"
               onPointerDown={event => event.stopPropagation()}
               role="group"
               aria-label="営業コース、運行リフト、料金"
             >
-              {showCourseDistance ? (
+              {/* コースは滑走距離で出す。地図のコースが無く距離が出ないときだけ本数 */}
+              {courseDistance ? (
                 <CourseDistanceMetric
-                  distance={operating?.courseDistance}
+                  distance={courseDistance}
                   isLoading={operatingCounts === null}
                 />
               ) : (
@@ -680,6 +692,7 @@ const SkiResortListItem = memo(
                   hasMap={operating?.hasMap}
                   isLoading={operatingCounts === null}
                   fallbackTotal={resort.numberOfCourses}
+                  unit="本"
                 />
               )}
               <OperatingMetric

@@ -11,8 +11,15 @@ export type OperatingCount = {
   total: number;
 };
 
-/** 滑走距離（m）。open は営業状況の出典があるときだけ */
-export type CourseDistanceTotals = { total: number; open: number | null };
+/**
+ * 滑走距離（m）。open は営業状況の出典があるときだけ。
+ * known は状況が分かる（○△×）コースの距離（古い集計・古いAPIでは無い）
+ */
+export type CourseDistanceTotals = {
+  total: number;
+  open: number | null;
+  known?: number | null;
+};
 
 export type ResortOperatingCounts = {
   hasMap: boolean;

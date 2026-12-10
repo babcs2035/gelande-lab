@@ -62,6 +62,8 @@ export type OperationSummaryWrite = {
   courseDistanceTotal: number | null;
   /** ○・△のコースの滑走距離（m）。営業状況の出典が無ければ null */
   courseDistanceOpen: number | null;
+  /** 状況が分かる（○△×）コースの滑走距離（m）。一覧の分母。営業状況の出典が無ければ null */
+  courseDistanceKnown: number | null;
   courseDistanceFallbackLines: number;
   courseDistanceMissingLines: number;
   /** 地図のコースの最高・最低標高（m）。コースに標高が無ければ null */
@@ -85,6 +87,7 @@ export async function writeOperationSummaries(
     ${row.liftTotal}::integer, ${row.liftActive}::integer,
     ${row.courseCountSource}::text, ${row.liftCountSource}::text,
     ${row.courseDistanceTotal}::integer, ${row.courseDistanceOpen}::integer,
+    ${row.courseDistanceKnown}::integer,
     ${row.courseDistanceFallbackLines}::integer, ${row.courseDistanceMissingLines}::integer,
     ${row.mapTopElevation}::integer, ${row.mapBaseElevation}::integer,
     ${row.mapOpenTopElevation}::integer, ${row.mapOpenBaseElevation}::integer,
@@ -95,7 +98,7 @@ export async function writeOperationSummaries(
     INSERT INTO "ski_resort_operation_summaries"
       ("skiResortId", "hasMap", "courseTotal", "courseActive", "liftTotal", "liftActive",
        "courseCountSource", "liftCountSource", "courseDistanceTotal", "courseDistanceOpen",
-       "courseDistanceFallbackLines", "courseDistanceMissingLines", "mapTopElevation", "mapBaseElevation",
+       "courseDistanceKnown", "courseDistanceFallbackLines", "courseDistanceMissingLines", "mapTopElevation", "mapBaseElevation",
        "mapOpenTopElevation", "mapOpenBaseElevation", "calculationVersion", "updatedAt")
     VALUES ${Prisma.join(values)}
     ON CONFLICT ("skiResortId") DO UPDATE SET
@@ -104,6 +107,7 @@ export async function writeOperationSummaries(
       "liftActive" = EXCLUDED."liftActive", "courseCountSource" = EXCLUDED."courseCountSource",
       "liftCountSource" = EXCLUDED."liftCountSource",
       "courseDistanceTotal" = EXCLUDED."courseDistanceTotal", "courseDistanceOpen" = EXCLUDED."courseDistanceOpen",
+      "courseDistanceKnown" = EXCLUDED."courseDistanceKnown",
       "courseDistanceFallbackLines" = EXCLUDED."courseDistanceFallbackLines",
       "courseDistanceMissingLines" = EXCLUDED."courseDistanceMissingLines",
       "mapTopElevation" = EXCLUDED."mapTopElevation", "mapBaseElevation" = EXCLUDED."mapBaseElevation",

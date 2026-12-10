@@ -40,6 +40,7 @@ const operationSummary = (
   liftCountSource: "legacy-count",
   courseDistanceTotal: 15_400,
   courseDistanceOpen: 9_800,
+  courseDistanceKnown: 14_800,
   courseDistanceFallbackLines: 1,
   courseDistanceMissingLines: 0,
   mapTopElevation: 990,

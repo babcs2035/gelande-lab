@@ -32,6 +32,8 @@ const responseSchema = z.object({
         .object({
           total: z.number().int().positive(),
           open: z.number().int().nonnegative().nullable(),
+          // 状況が分かる距離を持たない古いAPIでは、全コースを分母にする
+          known: z.number().int().nonnegative().nullish(),
         })
         .refine(value => value.open === null || value.open <= value.total)
         .nullish()
@@ -118,6 +120,7 @@ export async function findOperatingSummariesDirect(): Promise<
                     : {
                         total: row.courseDistanceTotal,
                         open: row.courseDistanceOpen,
+                        known: row.courseDistanceKnown,
                       },
                 elevation:
                   row.mapTopElevation === null || row.mapBaseElevation === null

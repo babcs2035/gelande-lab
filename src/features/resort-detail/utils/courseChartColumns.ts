@@ -120,8 +120,17 @@ export function buildSlopeColumns(
   };
 }
 
-/** 滑走距離（m）。open は営業状況の出典があるときだけ（○・△のコース） */
-export type CourseDistance = { total: number; open: number | null };
+/**
+ * 滑走距離（m）。open は営業状況の出典があるときだけ（○・△のコース）。
+ * partial は open のうち △ の距離、known は状況が分かる（○△×）コースの距離
+ * （どちらも出典が無いときは null。サーバーの集計からは known だけが届く）
+ */
+export type CourseDistance = {
+  total: number;
+  open: number | null;
+  partial?: number | null;
+  known?: number | null;
+};
 
 /** コースの滑走距離の合計と、そのうち営業中（○・△）の距離 */
 export const createCourseDistance = (
@@ -135,5 +144,12 @@ export const createCourseDistance = (
     })),
     hasSourceUrl(courses?.sourceUrls),
   );
-  return summary && { total: summary.total, open: summary.open };
+  return (
+    summary && {
+      total: summary.total,
+      open: summary.open,
+      partial: summary.partial,
+      known: summary.known,
+    }
+  );
 };

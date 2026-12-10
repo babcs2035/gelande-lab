@@ -24,7 +24,7 @@ test("通常表示は○△×と不明の件数を並べ、本数は出さず、
   assert.doesNotMatch(text, /\d+本/);
   for (const value of [5, 2, 30, 3])
     assert.match(html, new RegExp(`>${value}</span>`));
-  assert.match(html, /コースの記号と集計方法について/);
+  assert.match(html, /コースの記号について/);
   assert.doesNotMatch(text, /未取得|全面滑走|5\/40/);
 });
 

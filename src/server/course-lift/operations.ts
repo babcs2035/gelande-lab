@@ -28,7 +28,8 @@ import { writeMapOperations, writeOperationSummaries } from "./operationWrites";
 
 type Tx = Prisma.TransactionClient;
 // 8: コースの滑走距離（総距離・滑走可能距離）を集計に追加
-export const OPERATION_SUMMARY_VERSION = 10;
+// 11: 状況が分かる（○△×）コースの滑走距離を集計に追加
+export const OPERATION_SUMMARY_VERSION = 11;
 export type OperationEntity = {
   id: string;
   name: string | null;
@@ -499,6 +500,7 @@ export async function calculateMapOperationSummaries(
       liftCountSource: lift.source,
       courseDistanceTotal: distance?.total ?? null,
       courseDistanceOpen: distance?.open ?? null,
+      courseDistanceKnown: distance?.known ?? null,
       courseDistanceFallbackLines: distance?.fallbackLines ?? 0,
       courseDistanceMissingLines:
         distance?.missingLines ?? projectedCourseRows.length,

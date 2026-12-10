@@ -7,10 +7,7 @@ import type { LiftTicketSearchInput } from "@/features/lift-ticket/types";
 import { priceText } from "@/features/lift-ticket/utils/priceText";
 import { summarizeResortPrice } from "@/features/lift-ticket/utils/resortPriceCalculation";
 import { SourceLine } from "@/features/resort-detail/components/CompactInfo";
-import {
-  Fraction,
-  formatKm,
-} from "@/features/resort-detail/components/DistributionChart";
+import { Fraction } from "@/features/resort-detail/components/DistributionChart";
 import {
   ResortFeatureChips,
   resortFeatureDataOf,
@@ -24,6 +21,10 @@ import { ResortNewsLine } from "@/features/resort-news/ResortNewsLine";
 import { getResortLabelName } from "@/lib/resortAliases";
 import { cn } from "@/lib/utils";
 import { CompareResortButton } from "@/shared/components/CompareResortButton";
+import {
+  formatDistanceKm,
+  knownCourseDistance,
+} from "@/shared/course-lift/courseDistance";
 import { CompareResortDetailButton } from "./CompareResortNameCell";
 import {
   getCourseSummary,
@@ -53,11 +54,16 @@ const priceOf = (resort: Resort, input: LiftTicketSearchInput) => {
   return priceText(summarizeResortPrice(resort.liftTickets, input));
 };
 
-/** 地図が届いていればそこから、まだならサーバーで集計した値を使う */
-const courseDistanceOf = (resort: Resort) =>
-  resort.finalizedMapData
+/**
+ * 地図が届いていればそこから、まだならサーバーで集計した値を使う。
+ * 一覧カードと同じく、状況が不明なコースは分母から外す
+ */
+const courseDistanceOf = (resort: Resort) => {
+  const distance = resort.finalizedMapData
     ? createCourseDistance(resort.finalizedMapData.courses)
     : (resort.operationStatus?.courseDistance ?? null);
+  return distance && knownCourseDistance(distance);
+};
 
 /**
  * 2×2 のマスの 1 つ。縦に伸ばさないよう、ラベル・値・補足を必ず 1 行に並べる。
@@ -181,16 +187,17 @@ const ResortCard = ({
           <span className="text-xs font-normal">m</span>
         </MetricCell>
         <MetricCell label="滑走距離">
+          {/* 一覧カードと同じ「滑走できる距離/状況が分かる距離」 */}
           {distance ? (
             distance.open === null ? (
               <>
-                {formatKm(distance.total)}
+                {formatDistanceKm(distance.total)}
                 <span className="text-xs font-normal">km</span>
               </>
             ) : (
               <Fraction
-                open={formatKm(distance.open)}
-                total={formatKm(distance.total)}
+                open={formatDistanceKm(distance.open)}
+                total={formatDistanceKm(distance.total)}
                 unit="km"
               />
             )

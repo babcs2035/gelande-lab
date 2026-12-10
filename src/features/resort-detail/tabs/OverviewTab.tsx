@@ -213,6 +213,7 @@ export function OverviewTab({
               summary={courseStatus}
               distance={courseDistance}
               unavailable={!hasCourseSource}
+              collapsed={!collapsibleOpen.course}
               source={
                 hasCourseSource && (
                   <SourceLine

@@ -1296,6 +1296,8 @@ model SkiResortOperationSummary {
   courseDistanceTotal         Int?
   /// ○・△のコースの滑走距離（m）。営業状況の出典が無ければ null
   courseDistanceOpen          Int?
+  /// 状況が分かる（○△×）コースの滑走距離（m）。一覧の「滑走できる距離/状況が分かる距離」の分母。営業状況の出典が無ければ null
+  courseDistanceKnown         Int?
   /// 斜面距離が無く水平距離で代えた線の本数（点検用）
   courseDistanceFallbackLines Int       @default(0)
   /// 距離が無く合計に入らなかった線の本数（点検用）

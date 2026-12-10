@@ -24,6 +24,13 @@ export const courseLengthMeters = (
 export const isSkiable = (status: string | null | undefined) =>
   Boolean(status && /[○〇◯△]/u.test(status));
 
+/** ○△×のどれか（状況が分かる）。営業情報と対応付いていない・公式に載っていないコースは false */
+const isStatusKnown = (status: string | null | undefined) =>
+  Boolean(status && /[○〇◯△×✕✖]/u.test(status));
+
+const isPartial = (status: string | null | undefined) =>
+  Boolean(status?.includes("△"));
+
 export type CourseDistanceLine = {
   slopeDistance: number | null | undefined;
   horizontalDistance: number | null | undefined;
@@ -35,6 +42,10 @@ export type CourseDistanceSummary = {
   total: number;
   /** ○・△のコースの合計（m）。営業状況の出典が無いときは null */
   open: number | null;
+  /** open のうち △ のコースの合計（m）。営業状況の出典が無いときは null */
+  partial: number | null;
+  /** 状況が分かる（○△×）コースの合計（m）。一覧の分母。営業状況の出典が無いときは null */
+  known: number | null;
   /** 斜面距離が無く、水平距離で代えた線の本数 */
   fallbackLines: number;
   /** 斜面距離も水平距離も無く、合計に入らなかった線の本数 */
@@ -47,6 +58,8 @@ export function summarizeCourseDistance(
 ): CourseDistanceSummary | null {
   let total = 0;
   let open = 0;
+  let partial = 0;
+  let known = 0;
   let fallbackLines = 0;
   let missingLines = 0;
   for (const line of lines) {
@@ -61,12 +74,43 @@ export function summarizeCourseDistance(
     if (!isLength(line.slopeDistance)) fallbackLines++;
     total += length;
     if (isSkiable(line.status)) open += length;
+    if (isPartial(line.status)) partial += length;
+    if (isStatusKnown(line.status)) known += length;
   }
   if (total <= 0) return null;
   return {
     total: Math.round(total),
     open: hasStatusSource ? Math.round(open) : null,
+    partial: hasStatusSource ? Math.round(partial) : null,
+    known: hasStatusSource ? Math.round(known) : null,
     fallbackLines,
     missingLines,
   };
 }
+
+/** 一覧・詳細・比較で使う滑走距離。known は古い集計・古いAPIでは届かない */
+export type CourseDistanceValue = {
+  total: number;
+  open: number | null;
+  known?: number | null;
+};
+
+/**
+ * 「滑走できる距離/状況が分かる距離」。状況が不明なコースは分母から外す
+ * （全部開いているのに、営業情報と対応付いていないコースの分だけ短く見えないように）。
+ * 状況が分かるコースが無ければ open を null にし、分母は全コースの距離にする。
+ */
+export const knownCourseDistance = (
+  distance: CourseDistanceValue,
+): { open: number | null; total: number } => {
+  const known = distance.known ?? distance.total;
+  return distance.open === null || known <= 0
+    ? { open: null, total: distance.total }
+    : { open: Math.min(distance.open, known), total: known };
+};
+
+/** km の数字。10km 未満は小数1桁（4.5）、10km 以上は整数（39）にする */
+export const formatDistanceKm = (meters: number) => {
+  const km = meters / 1000;
+  return km < 9.95 ? km.toFixed(1) : String(Math.round(km));
+};

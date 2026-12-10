@@ -26,7 +26,7 @@ export function StatusLegendDialog({
       trigger={
         <button
           type="button"
-          aria-label={`${name}の記号と集計方法について`}
+          aria-label={`${name}の記号について`}
           className={`flex shrink-0 items-center justify-center rounded-full text-slate-600 hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-blue-600 ${compact ? "size-5 md:size-6" : "size-7"} ${className ?? ""}`}
         >
           <Info
@@ -39,7 +39,7 @@ export function StatusLegendDialog({
       closeLabel="説明を閉じる"
       className="max-w-sm"
     >
-      <dl className="mb-4 grid grid-cols-[2.5rem_1fr] items-center gap-x-3 gap-y-2 rounded-lg bg-slate-50 p-3 text-sm">
+      <dl className="grid grid-cols-[2.5rem_1fr] items-center gap-x-3 gap-y-2 rounded-lg bg-slate-50 p-3 text-sm">
         <dt className="flex items-center justify-center font-semibold text-emerald-700">
           <StatusMark symbol="○" lift={isLift} />
         </dt>
@@ -57,20 +57,6 @@ export function StatusLegendDialog({
         </dt>
         <dd>状況不明（営業状況の情報なし）</dd>
       </dl>
-      {isLift ? (
-        <p className="text-sm leading-relaxed">
-          地図のリフト数を基準に、運行・待機・運休・不明の件数を表示します。営業状況が取得できないリフトは「不明」に含めます。
-        </p>
-      ) : (
-        <p className="text-sm leading-relaxed">
-          地図のコースを基準に数えています。同じコースの複数の区間は1コースにまとめ、一部だけ滑走できる場合は△、営業状況が分からない区間がある場合は「不明」に含めます。
-        </p>
-      )}
-      <p className="mt-2 text-sm leading-relaxed">
-        スキー場一覧の件数は、営業情報と対応付けた
-        {isLift ? "リフト" : "コース"}
-        だけを対象にしています。
-      </p>
     </Modal>
   );
 }
