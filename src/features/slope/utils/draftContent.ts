@@ -14,6 +14,7 @@ export const slopeDraftContentKey = (
     courses: courses.map(course => ({
       skiId: course.skiId,
       name: course.name,
+      ...(course.hidden ? { hidden: true } : {}),
       grouping: course.grouping ?? null,
       groupingReviewed: course.groupingReviewed,
       coordinates: course.coordinates,

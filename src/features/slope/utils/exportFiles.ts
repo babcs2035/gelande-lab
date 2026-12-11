@@ -46,6 +46,8 @@ const buildCourseBeforeProperties = (
   // 識別子・まとめ方は最後に置き、編集後の値が古い値で上書きされないようにする。
   entityId: course.id,
   nameUnknown: course.unnamed,
+  // 「表示しない」は付けたコースだけに書く（slope_detail には書かない）
+  ...(course.hidden ? { hidden: true } : {}),
   courseGrouping: course.grouping ?? null,
   groupingReviewed: course.groupingReviewed ?? null,
   ...(course.skiId !== course.originalSkiId

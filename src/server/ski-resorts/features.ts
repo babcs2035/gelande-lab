@@ -28,11 +28,12 @@ export async function findResortFeatureIdsDirect(): Promise<
     UNION
     SELECT "resortId", 'gondola'
       FROM map_lifts
-      WHERE "archivedAt" IS NULL AND type IN ('ゴンドラ', 'ロープウェイ', 'コンビ')
+      WHERE "archivedAt" IS NULL AND "hiddenAt" IS NULL
+        AND type IN ('ゴンドラ', 'ロープウェイ', 'コンビ')
     UNION
     SELECT "resortId", 'highSpeedLift'
       FROM map_lifts
-      WHERE "archivedAt" IS NULL AND speed = '高速'
+      WHERE "archivedAt" IS NULL AND "hiddenAt" IS NULL AND speed = '高速'
         AND (type IS NULL OR type IN ('リフト', 'コンビ', ''))
     UNION
     SELECT id, 'gondola'

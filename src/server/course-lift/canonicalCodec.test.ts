@@ -118,6 +118,51 @@ test("geometry is kept once and map metrics are extracted into numeric columns",
   }
 });
 
+test("「表示しない」は列で持ち、付けた行の文書にだけ hidden を出す", () => {
+  const feature = (properties: Record<string, unknown>) => ({
+    type: "Feature" as const,
+    properties: { entityId: "a", name: "A", ...properties },
+    geometry: {
+      type: "LineString",
+      coordinates: [
+        [140, 43, 1000],
+        [140.1, 43.1, 970],
+      ],
+    },
+  });
+  const key = "resorts-temporary/slope_before/sample.geojson";
+  const hidden = splitFeature(feature({ hidden: true }), key, 0);
+  assert.equal(hidden.hidden, true);
+  assert.equal(Object.hasOwn(hidden.properties, "hidden"), false);
+  assert.equal(splitFeature(feature({}), key, 0).hidden, false);
+  // true 以外（文字列など）は付けた扱いにしない
+  assert.equal(splitFeature(feature({ hidden: "true" }), key, 0).hidden, false);
+  const derived = splitDerivedFeature(feature({ hidden: true }), 0);
+  assert.equal(Object.hasOwn(derived.derivedProperties, "hidden"), false);
+  const row = (hiddenAt: Date | null) =>
+    ({
+      id: hidden.id,
+      sourceKind: "curated",
+      ...hidden.fields,
+      ...derived,
+      geometry: hidden.geometry,
+      // 古い版が properties に残した hidden は、列が無ければ出さない
+      properties: { ...hidden.properties, hidden: true },
+      featureMetadata: hidden.metadata,
+      hiddenAt,
+    }) as unknown as MapCourse;
+  assert.equal(entityFeature(row(new Date())).properties?.hidden, true);
+  assert.equal(entityFeature(row(new Date()), true).properties?.hidden, true);
+  for (const derivedDocument of [false, true])
+    assert.equal(
+      Object.hasOwn(
+        entityFeature(row(null), derivedDocument).properties ?? {},
+        "hidden",
+      ),
+      false,
+    );
+});
+
 const entity = (id: string, status: string | null, options = {}) => ({
   id,
   name: id,

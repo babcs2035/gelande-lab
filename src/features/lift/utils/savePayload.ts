@@ -29,6 +29,8 @@ export const liftToSavePayload = (lift: EditorLift): SaveLiftPayload => {
     properties.midstation = lift.midstation;
   }
   // 中間駅を削除した場合（変更ありかつ null）はキー自体を書き込まない
+  // 「表示しない」は付けたリフトだけに書く
+  if (lift.hidden) properties.hidden = true;
   for (const key of DETAIL_KEYS) {
     const value = lift.detail[key];
     if (value !== "") properties[key] = toStoredValue(key, value);

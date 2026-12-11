@@ -75,6 +75,8 @@ export async function readCorrectionFeatures(
         );
         if (points.length < 2) return [];
         const properties = feature.properties ?? null;
+        // 管理画面で「表示しない」にした線は、公開の修正画面へ渡さない。
+        if (properties?.hidden === true) return [];
         return [
           {
             id: featureIdentity(properties, key, index),

@@ -34,12 +34,23 @@ async function findCanonicalResortMap(
   revision?: string;
 }> {
   if (!(await canonicalMapsEnabled(tx))) return { enabled: false, data: null };
+  // 管理画面で「表示しない」にした行（hiddenAt）は読まない。公開の応答に入れない。
   const courses = await tx.mapCourse.findMany({
-    where: { resortId, archivedAt: null, geometryType: "LineString" },
+    where: {
+      resortId,
+      archivedAt: null,
+      hiddenAt: null,
+      geometryType: "LineString",
+    },
     orderBy: [{ sourceKind: "asc" }, { sourceIndex: "asc" }],
   });
   const lifts = await tx.mapLift.findMany({
-    where: { resortId, archivedAt: null, geometryType: "LineString" },
+    where: {
+      resortId,
+      archivedAt: null,
+      hiddenAt: null,
+      geometryType: "LineString",
+    },
     orderBy: { sourceIndex: "asc" },
   });
   const adopted = await tx.crawlLatestCurrent.findMany({

@@ -115,6 +115,7 @@ export function splitFeature(
         : null,
   };
   const baseMetrics = splitDerivedFeature(feature, index);
+  const hidden = properties.hidden === true;
   const attributes =
     kind === "lift" ? liftAttributes(properties) : courseAttributes(properties);
   const indexedKeys = Object.keys(columns).filter(key =>
@@ -124,6 +125,7 @@ export function splitFeature(
   );
   for (const key of [
     "entityId",
+    "hidden",
     ...(kind === "course" ? ["distance", "avg", "max"] : []),
     ...indexedKeys,
     ...Object.keys(attributes),
@@ -131,7 +133,8 @@ export function splitFeature(
   ])
     delete properties[key];
   // Unknown source attributes remain round-trippable; geometry and indexed fields do not.
-  return { id, fields, geometry, properties, metadata, baseMetrics };
+  // hidden は列（hiddenAt）で持ち、properties には残さない。
+  return { id, fields, geometry, properties, metadata, baseMetrics, hidden };
 }
 
 /** LineString の座標の3番目（標高）の最低・最高。標高が無ければ null */
@@ -169,6 +172,7 @@ export function splitDerivedFeature(feature: MapFeature, index: number) {
   };
   for (const key of [
     "entityId",
+    "hidden",
     "name",
     "courseGrouping",
     "avg",
@@ -226,6 +230,9 @@ export function entityFeature(
       properties[key] = values[column];
   }
   properties.name = row.name;
+  // 「表示しない」は付けた行だけに出す。付いていない行の文書（とそのハッシュ）は変えない。
+  if (row.hiddenAt) properties.hidden = true;
+  else delete properties.hidden;
   if (derived) {
     const grouping = record(row.properties).courseGrouping;
     if (grouping !== undefined) properties.courseGrouping = grouping;

@@ -41,6 +41,8 @@ export type EditorLift = {
   isNew?: boolean;
   // 既存リフトの削除予定。下書きでも削除状態を維持するため配列には残す
   isDeleted?: boolean;
+  // サイトに表示しない（データは残す）。古い下書きには無いので、無ければ表示する扱い
+  hidden?: boolean;
   name: string;
   // OSM 由来の @id。ユーザーは変更しない
   osmId: string | null;
@@ -72,6 +74,7 @@ export type EditorLift = {
     coordinates: LngLat[];
     midstation: LngLat | null;
     detail: LiftDetail;
+    hidden?: boolean;
   };
 };
 

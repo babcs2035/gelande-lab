@@ -610,3 +610,60 @@ test("map data follows finalized, measured, then before priority", async () => {
     await fs.rm(fixtureRoot, { recursive: true, force: true });
   }
 });
+
+test("「表示しない」の線は、標高付きの線ごと公開用の地図データから外す", async () => {
+  const fixtureRoot = await fs.mkdtemp(
+    path.join(os.tmpdir(), "resort-map-hidden-"),
+  );
+  const temporaryRoot = path.join(fixtureRoot, "temporary");
+  const collection = (
+    names: string[],
+    hidden: string[],
+    elevation: boolean,
+  ) => ({
+    type: "FeatureCollection",
+    features: names.map((name, index) => ({
+      type: "Feature",
+      geometry: {
+        type: "LineString",
+        coordinates: [
+          [140 + index * 0.01, 40, ...(elevation ? [1000] : [])],
+          [140.01 + index * 0.01, 40.01, ...(elevation ? [900] : [])],
+        ],
+      },
+      properties: {
+        entityId: `id-${name}`,
+        name,
+        level: "中級",
+        type: "リフト",
+        ...(hidden.includes(name) ? { hidden: true } : {}),
+      },
+    })),
+  });
+  const write = async (folder: string, value: unknown) => {
+    const filePath = path.join(temporaryRoot, folder, "sample-resort.geojson");
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    await fs.writeFile(filePath, JSON.stringify(value));
+  };
+  try {
+    // 標高付きの線に印が無くても（古い文書）、元の線の印で外す
+    await write("slope_before", collection(["A", "B", "C"], ["B", "C"], false));
+    await write("slope_10m", collection(["A", "B", "C"], ["B"], true));
+    await write("lift_before", collection(["第1", "第2"], ["第2"], false));
+    const data = await getResortMapDataFromRoots("sample-resort", {
+      temporaryRoot,
+      latestStatusLoader: async () => null,
+    });
+    assert.deepEqual(
+      data?.courses?.features.map(feature => feature.name),
+      ["A"],
+    );
+    assert.deepEqual(
+      data?.lifts?.features.map(feature => feature.name),
+      ["第1"],
+    );
+    assert.equal(JSON.stringify(data).includes("hidden"), false);
+  } finally {
+    await fs.rm(fixtureRoot, { recursive: true, force: true });
+  }
+});

@@ -115,6 +115,7 @@ const COURSE_CHANGE_FIELDS: Record<string, (course: EditorCourse) => string> = {
     course.grouping
       ? `${course.grouping.name}（${course.grouping.order}番目）`
       : "",
+  hidden: course => (course.hidden ? "表示しない" : "表示する"),
 };
 
 const STEPS: Array<{ id: EditStep; label: string }> = [

@@ -31,6 +31,8 @@ const EDITABLE_DETAIL_KEYS = new Set([
   "youtubeUrl",
   "searchWord",
   "note",
+  // 「表示しない」は EditorCourse.hidden で持ち、extras には残さない
+  "hidden",
 ]);
 
 const toDetailString = (value: unknown): string => {
@@ -276,6 +278,7 @@ export const sourceDataToCourses = (
       originalSkiId: resortId,
       name,
       unnamed: feature.properties?.nameUnknown === true || name === "",
+      hidden: feature.properties?.hidden === true,
       coordinates,
       rawEndpoints: [
         feature.geometry.coordinates[0],

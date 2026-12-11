@@ -693,6 +693,8 @@ model MapCourse {
   /// status を公式から変えた理由。day = その日の営業を持ち越し
   statusBasis            String?
   archivedAt             DateTime?
+  /// 管理画面で「表示しない」にした日時（null は表示する）。行・形・名寄せは残し、公開の地図・一覧・集計から外す
+  hiddenAt               DateTime?       @db.Timestamptz(3)
   updatedAt              DateTime        @updatedAt
 
   @@index([resortId, sourceKind, archivedAt])
@@ -763,6 +765,8 @@ model MapLift {
   /// status を公式から変えた理由。day = その日の営業を持ち越し
   statusBasis            String?
   archivedAt             DateTime?
+  /// 管理画面で「表示しない」にした日時（null は表示する）。行・形・名寄せは残し、公開の地図・一覧・集計から外す
+  hiddenAt               DateTime? @db.Timestamptz(3)
   updatedAt              DateTime  @updatedAt
 
   @@index([resortId, archivedAt])

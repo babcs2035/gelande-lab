@@ -39,6 +39,7 @@ const FIELD_LABELS: Record<string, string> = {
   name: "名称",
   aerialway: "設備の種類",
   midstation: "中間駅",
+  hidden: "サイトでの表示",
   ...DETAIL_LABELS,
 };
 const AERIALWAY_LABELS: Record<string, string> = {
@@ -51,6 +52,7 @@ const AERIALWAY_LABELS: Record<string, string> = {
 };
 
 function readable(value: unknown, key: string): string {
+  if (key === "hidden") return value === true ? "表示しない" : "表示する";
   if (value === undefined || value === null || value === "") return "未設定";
   if (value === "○") return "あり";
   if (value === "×") return "なし";

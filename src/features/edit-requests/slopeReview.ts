@@ -34,6 +34,7 @@ const INTERNAL_KEYS = new Set([
 const FIELD_LABELS: Record<string, string> = {
   name: "名称",
   courseGrouping: "コースのまとめ方",
+  hidden: "サイトでの表示",
   ...COURSE_DETAIL_LABELS,
 };
 const PISTE_LABELS: Record<string, string> = {
@@ -43,6 +44,7 @@ const PISTE_LABELS: Record<string, string> = {
 };
 
 function readable(value: unknown, key: string): string {
+  if (key === "hidden") return value === true ? "表示しない" : "表示する";
   if (value === undefined || value === null || value === "") return "未設定";
   if (key === "piste" && typeof value === "string")
     return PISTE_LABELS[value] ?? value;

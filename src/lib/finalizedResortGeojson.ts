@@ -332,6 +332,41 @@ const readKindGeometry = async (
   return null;
 };
 
+/**
+ * 管理画面で「表示しない」にした線（properties.hidden）を外す。
+ * 公開用の組み立てだけで使い、統合保存用の読み込みでは外さない（線を失わせない）。
+ */
+const withoutHiddenFeatures = <
+  T extends {
+    features: RawGeoFeature[];
+    beforeFeatures: RawGeoFeature[] | null;
+  },
+>(
+  geometry: T | null,
+): T | null => {
+  if (!geometry) return null;
+  const isHidden = (feature: RawGeoFeature) =>
+    feature.properties?.hidden === true;
+  const hiddenIds = new Set(
+    [...geometry.features, ...(geometry.beforeFeatures ?? [])]
+      .filter(isHidden)
+      .map(feature => feature.properties.entityId)
+      .filter((id): id is string => typeof id === "string"),
+  );
+  if (!hiddenIds.size && !geometry.features.some(isHidden)) return geometry;
+  const visible = (feature: RawGeoFeature) =>
+    !isHidden(feature) &&
+    !(
+      typeof feature.properties?.entityId === "string" &&
+      hiddenIds.has(feature.properties.entityId)
+    );
+  return {
+    ...geometry,
+    features: geometry.features.filter(visible),
+    beforeFeatures: geometry.beforeFeatures?.filter(visible) ?? null,
+  };
+};
+
 /** 統合保存用。元の線と標高付きの線を分け、基本情報だけを埋め込む。 */
 export async function loadResortGeometryForMerge(
   resortId: string,
@@ -405,7 +440,7 @@ const buildCourseSourceSection = async (
   sourceKind: "curated" | "osm",
 ) => {
   const { documentLoader, temporaryRoot } = roots;
-  const geometry =
+  const geometry = withoutHiddenFeatures(
     sourceKind === "curated"
       ? await readKindGeometry(
           resortId,
@@ -420,7 +455,8 @@ const buildCourseSourceSection = async (
           "slope_10m_osm",
           "slope_before_osm",
           documentLoader,
-        );
+        ),
+  );
   if (!geometry) return null;
 
   const isOsm = sourceKind === "osm";
@@ -517,12 +553,14 @@ const buildLiftSection = async (
   statusMapping: ResolvedLatestStatusMapping,
 ) => {
   const { documentLoader, temporaryRoot } = roots;
-  const geometry = await readKindGeometry(
-    resortId,
-    temporaryRoot,
-    "lift_20m",
-    "lift_before",
-    documentLoader,
+  const geometry = withoutHiddenFeatures(
+    await readKindGeometry(
+      resortId,
+      temporaryRoot,
+      "lift_20m",
+      "lift_before",
+      documentLoader,
+    ),
   );
   if (!geometry) return { section: null, issues: [] as MergeIssue[] };
 

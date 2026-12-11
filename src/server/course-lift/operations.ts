@@ -363,10 +363,12 @@ export async function calculateMapOperationSummaries(
       }),
     ),
   ];
+  // 「表示しない」の行（hiddenAt）は本数・営業中の数・距離の集計に入れない。
   const courses = await tx.mapCourse.findMany({
     where: {
       resortId: { in: candidateIds },
       archivedAt: null,
+      hiddenAt: null,
       geometryType: "LineString",
     },
     select: {
@@ -390,6 +392,7 @@ export async function calculateMapOperationSummaries(
     where: {
       resortId: { in: candidateIds },
       archivedAt: null,
+      hiddenAt: null,
       geometryType: "LineString",
     },
     select: {

@@ -329,6 +329,11 @@ export function DetailStep({
               {index + 1}. {liftDisplayName(lift, index)}
             </p>
             <RequestChangeBadge id={lift.id} />
+            {lift.hidden && (
+              <Badge variant="secondary" className="text-xs">
+                非表示
+              </Badge>
+            )}
             {lift.detailMatch && (
               <Badge
                 variant="secondary"
@@ -545,6 +550,22 @@ export function DetailStep({
                     })
                   }
                 />
+              </div>
+
+              <div>
+                <RequestFieldChange id={selectedLift.id} field="hidden" />
+                <Label className="cursor-pointer gap-1.5">
+                  <Checkbox
+                    checked={selectedLift.hidden === true}
+                    onCheckedChange={checked =>
+                      updateSelectedLift(lift => ({
+                        ...lift,
+                        hidden: checked === true,
+                      }))
+                    }
+                  />
+                  サイトに表示しない
+                </Label>
               </div>
 
               <div className="flex gap-2">
