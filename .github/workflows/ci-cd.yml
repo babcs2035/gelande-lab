@@ -256,7 +256,7 @@ jobs:
       APP_DEPLOY_HOST: ${{ secrets[github.ref_name == 'staging' && 'DEPLOY_STA_HOST' || 'DEPLOY_HOST'] }}
       CRAWLER_IMAGE_REF: ghcr.io/babcs2035/gelande-lab-crawler@${{ needs.build-and-push.outputs.crawler_digest }}
       CRAWLER_DEPLOY_TARGET: ${{ secrets.CRAWLER_DEPLOY_TARGET }}
-      API_BASE_URL: ${{ vars[github.ref_name == 'staging' && 'DEPLOY_STA_API_BASE_URL' || 'API_BASE_URL'] }}
+      API_BASE_URL: ${{ github.ref_name == 'main' && vars.API_BASE_URL || '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # main
@@ -279,7 +279,6 @@ jobs:
       - name: Validate deployment destination
         env:
           PRODUCTION_HOST: ${{ secrets.DEPLOY_HOST }}
-          PRODUCTION_API_BASE_URL: ${{ vars.API_BASE_URL }}
         run: |
           if [[ "$GITHUB_REF_NAME" == staging ]]; then
             if [[ -z "$APP_DEPLOY_HOST" || "$APP_DEPLOY_HOST" == "$PRODUCTION_HOST" ]]; then
@@ -288,10 +287,6 @@ jobs:
             fi
             if [[ -z "$DEPLOY_TARGET" || -z "$APP_PORT" ]]; then
               echo 'Set DEPLOY_STA_TARGET and STA_PORT for staging.' >&2
-              exit 1
-            fi
-            if [[ -z "$API_BASE_URL" || "${API_BASE_URL%/}" == "${PRODUCTION_API_BASE_URL%/}" ]]; then
-              echo 'DEPLOY_STA_API_BASE_URL must point to staging.' >&2
               exit 1
             fi
           elif [[ -z "$APP_DEPLOY_HOST" || -z "$DEPLOY_TARGET" || -z "$APP_PORT" ]]; then
@@ -320,8 +315,8 @@ jobs:
       - name: Prepare staging settings from GitHub
         if: github.ref == 'refs/heads/staging'
         env:
-          API_BEARER_TOKEN: ${{ secrets.DEPLOY_STA_API_BEARER_TOKEN }}
-        run: mise exec -- node scripts/ops/production-settings.ts
+          PRODUCTION_API_BASE_URL: ${{ vars.API_BASE_URL }}
+        run: mise exec -- node scripts/ops/production-settings.ts --keep-app-settings
 
       - name: Deploy package via SCP
         uses: appleboy/scp-action@7e85c2e09aa21988492acd66466b5d68bda49e2b # master

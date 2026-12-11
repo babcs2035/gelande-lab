@@ -39,13 +39,6 @@ export function validateSettings(
   if (!settings.API_BASE_URL) {
     throw new Error("GitHub Variable API_BASE_URL is required.");
   }
-  const appPort = settings.APP_PORT || "";
-  if (
-    appPort &&
-    (!/^[1-9]\d{0,4}$/.test(appPort) || Number(appPort) > MAX_TCP_PORT)
-  ) {
-    throw new Error("PRO_PORT or STA_PORT must be an integer from 1 to 65535.");
-  }
   return {
     ...Object.fromEntries(
       [...tokenKeys, ...loginKeys, ...communityKeys].map(key => [
@@ -54,10 +47,21 @@ export function validateSettings(
       ]),
     ),
     API_BASE_URL: publicUrl(settings.API_BASE_URL),
-    APP_PORT: appPort,
+    APP_PORT: validateAppPort(settings.APP_PORT),
     // The crawler token is optional during the staged deployment cutover.
     CRAWLER_API_TOKEN: settings.CRAWLER_API_TOKEN || "",
   };
+}
+
+/** Compose に渡すアプリの公開ポートを検証する． */
+function validateAppPort(value = ""): string {
+  if (
+    value &&
+    (!/^[1-9]\d{0,4}$/.test(value) || Number(value) > MAX_TCP_PORT)
+  ) {
+    throw new Error("PRO_PORT or STA_PORT must be an integer from 1 to 65535.");
+  }
+  return value;
 }
 
 /** 本番の公開 URL を HTTPS に制限し，設定したパスを保つ． */
@@ -89,7 +93,15 @@ if (
 ) {
   try {
     // Secrets enter through env, never through interpolation into shell code.
-    const settings = validateSettings(process.env);
+    const settings =
+      process.argv[2] === "--keep-app-settings"
+        ? {
+            APP_PORT: validateAppPort(process.env.APP_PORT),
+            PRODUCTION_API_BASE_URL: publicUrl(
+              process.env.PRODUCTION_API_BASE_URL ?? "",
+            ),
+          }
+        : validateSettings(process.env);
     const encoded = Buffer.from(JSON.stringify(settings)).toString("base64");
     if (!process.env.GITHUB_ENV) throw new Error("GITHUB_ENV is required.");
     console.log(`::add-mask::${encoded}`);
