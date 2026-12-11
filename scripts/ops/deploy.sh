@@ -13,6 +13,10 @@ fi
 initialize="${INITIALIZE_CANONICAL_DATA:-false}"
 [[ "$initialize" == true || "$initialize" == false ]] || ops_die 'Deployment flags must be true or false.'
 : "${RUSUTSU_SETTINGS_B64:?GitHub API token settings are required}"
+case "${APP_CONTAINER_NAME:-}" in
+  ''|gelande-lab-pro-app|gelande-lab-sta-app) ;;
+  *) ops_die 'Unexpected app container name.' ;;
+esac
 unset APP_IMAGE
 initialize_operations
 worker_stage=''
@@ -133,6 +137,9 @@ image_id="$(docker image inspect --format '{{.Id}}' "$APP_IMAGE")"
 image_digest="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$APP_IMAGE" | awk -v prefix="$image_repository@" 'index($0, prefix) == 1 { print substr($0, length(prefix) + 1); exit }')"
 running_container="$(compose ps -q app)"
 [[ -n "$running_container" ]] || ops_die 'Running Compose app container could not be identified.'
+if [[ -n "${APP_CONTAINER_NAME:-}" && "$(docker inspect --format '{{.Name}}' "$running_container")" != "/$APP_CONTAINER_NAME" ]]; then
+  ops_die 'The running app container does not have the requested name.'
+fi
 running_image_id="$(docker inspect --format '{{.Image}}' "$running_container")"
 [[ "$image_id" =~ ^sha256:[a-f0-9]{64}$ && "$image_digest" =~ ^sha256:[a-f0-9]{64}$ && "$running_image_id" == "$image_id" ]] \
   || ops_die 'Successful deployment image identity could not be verified.'

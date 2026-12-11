@@ -78,6 +78,8 @@ Dockerfile の runner ステージは `check-runtime-files.ts`，`importCanonica
 
 `main` は `API_BEARER_TOKEN` を GitHub から読み，`staging` は配備先の既存アプリから API トークンを引き継ぐ．`staging` のホストには既存のアプリ・DB と，指定ポートへ転送する HTTPS の設定を用意する．SSH の接続ポートは両方で `DEPLOY_PORT` を使う．
 
+アプリコンテナの名前は `main` が `gelande-lab-pro-app`，`staging` が `gelande-lab-sta-app` である．初回は旧名のアプリから設定を引き継ぐ．DB コンテナとボリュームは既存のものを使う．
+
 1. Checkout（submodules）・Tailscale setup・mise setup．
 2. `scripts/ops/production-settings.ts` で GitHub の secrets/vars から本番設定を生成（既存の設定を上書きしない値は保持）．
 3. SCP で `docker-compose.production.yml`，`scripts/ops`，`public/map-sw.js` を転送．

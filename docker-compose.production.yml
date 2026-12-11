@@ -1,7 +1,7 @@
 services:
   app:
     image: ${APP_IMAGE:-ghcr.io/babcs2035/gelande-lab:latest}
-    container_name: gelande-lab-app
+    container_name: ${APP_CONTAINER_NAME:-gelande-lab-app}
     ports:
       - "127.0.0.1:${APP_PORT:-3000}:3000"
     environment:

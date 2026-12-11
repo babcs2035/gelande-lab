@@ -332,12 +332,13 @@ jobs:
         uses: appleboy/ssh-action@c4f70287fc37c43b14b30b407224bbbc8e8c6327 # master
         env:
           APP_IMAGE_REPOSITORY: ${{ env.RELEASE_IMAGE }}
+          APP_CONTAINER_NAME: ${{ github.ref_name == 'staging' && 'gelande-lab-sta-app' || 'gelande-lab-pro-app' }}
         with:
           host: ${{ env.APP_DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_KEY }}
           port: ${{ secrets.DEPLOY_PORT }}
-          envs: APP_IMAGE_REPOSITORY,DEPLOY_IMAGE_TAG,ROLLBACK_IMAGE_SHA,INITIALIZE_CANONICAL_DATA,GHCR_DEPLOY_TOKEN,GHCR_DEPLOY_USER,DEPLOY_TARGET,RUSUTSU_SETTINGS_B64
+          envs: APP_IMAGE_REPOSITORY,APP_CONTAINER_NAME,DEPLOY_IMAGE_TAG,ROLLBACK_IMAGE_SHA,INITIALIZE_CANONICAL_DATA,GHCR_DEPLOY_TOKEN,GHCR_DEPLOY_USER,DEPLOY_TARGET,RUSUTSU_SETTINGS_B64
           command_timeout: 30m
           script: |
             set -eu

@@ -14,8 +14,21 @@ initialize_operations() {
   if [[ -z "${RUSUTSU_DB_CONTAINER:-}" ]] && ! docker container inspect "$OPS_DB_CONTAINER" >/dev/null 2>&1; then
     OPS_DB_CONTAINER=rusutsu-db
   fi
-  if [[ -z "${RUSUTSU_APP_CONTAINER:-}" ]] && ! docker container inspect "$OPS_APP_CONTAINER" >/dev/null 2>&1; then
-    OPS_APP_CONTAINER=rusutsu-app
+  if [[ -z "${RUSUTSU_APP_CONTAINER:-}" ]]; then
+    if [[ -n "${APP_CONTAINER_NAME:-}" ]] && docker container inspect "$APP_CONTAINER_NAME" >/dev/null 2>&1; then
+      OPS_APP_CONTAINER="$APP_CONTAINER_NAME"
+    elif ! docker container inspect "$OPS_APP_CONTAINER" >/dev/null 2>&1; then
+      OPS_APP_CONTAINER=rusutsu-app
+      if [[ -z "${APP_CONTAINER_NAME:-}" ]]; then
+        local candidate
+        for candidate in gelande-lab-pro-app gelande-lab-sta-app; do
+          if docker container inspect "$candidate" >/dev/null 2>&1; then
+            OPS_APP_CONTAINER="$candidate"
+            break
+          fi
+        done
+      fi
+    fi
   fi
   OPS_PROJECT="$(docker inspect --format '{{ index .Config.Labels "com.docker.compose.project" }}' "$OPS_DB_CONTAINER")" \
     || ops_die 'Existing DB container could not be inspected. No database will be created.'
@@ -65,7 +78,8 @@ ops_node() {
 compose() {
   # Values are passed in the environment, not reparsed as dotenv or shell text.
   # Ignore the old .env file while keeping it untouched for reference.
-  docker compose --env-file /dev/null -p "$COMPOSE_PROJECT_NAME" \
+  APP_CONTAINER_NAME="${APP_CONTAINER_NAME:-$OPS_APP_CONTAINER}" \
+    docker compose --env-file /dev/null -p "$COMPOSE_PROJECT_NAME" \
     -f "${RUSUTSU_COMPOSE_FILE:-docker-compose.production.yml}" "$@"
 }
 
