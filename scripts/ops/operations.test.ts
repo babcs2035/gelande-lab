@@ -400,7 +400,7 @@ test("deployment discovers legacy containers in the existing Compose project", (
     assert.match(calls, /docker pull ghcr\.io\/babcs2035\/gelande-lab:/u);
     assert.match(
       calls,
-      /docker compose --env-file \/dev\/null -p test-project .* up -d --wait db/u,
+      /docker compose --env-file \/dev\/null -p test-project .* up -d --wait --wait-timeout 180 --no-deps app/u,
     );
     assert.match(
       calls,
@@ -463,7 +463,9 @@ test("app deployment completes without crawler profile settings", () => {
     const result = f.run("deploy.sh");
     assert.equal(result.status, 0, result.stderr);
     assert.ok(
-      f.calls().includes("up -d --wait --wait-timeout 180 [profiles=]"),
+      f
+        .calls()
+        .includes("up -d --wait --wait-timeout 180 --no-deps app [profiles=]"),
     );
     const calls = f.calls();
     assert.doesNotMatch(calls, /up.*crawl-latest-scheduler|profiles=crawlers/u);

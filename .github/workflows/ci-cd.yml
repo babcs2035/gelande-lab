@@ -252,11 +252,11 @@ jobs:
       GHCR_DEPLOY_TOKEN: ${{ secrets.GHCR_DEPLOY_TOKEN }}
       GHCR_DEPLOY_USER: ${{ github.actor }}
       DEPLOY_TARGET: ${{ secrets[github.ref_name == 'staging' && 'DEPLOY_STA_TARGET' || 'DEPLOY_PRO_TARGET'] }}
-      APP_PORT: ${{ vars[github.ref_name == 'staging' && 'STA_PORT' || 'PRO_PORT'] || secrets[github.ref_name == 'staging' && 'STA_PORT' || 'PRO_PORT'] }}
-      APP_DEPLOY_HOST: ${{ secrets[github.ref_name == 'staging' && 'DEPLOY_STA_HOST' || 'DEPLOY_HOST'] }}
+      APP_PORT: ${{ secrets[github.ref_name == 'staging' && 'STA_PORT' || 'PRO_PORT'] }}
+      APP_DEPLOY_HOST: ${{ secrets[github.ref_name == 'staging' && 'DEPLOY_STA_HOST' || 'DEPLOY_PRO_HOST'] }}
       CRAWLER_IMAGE_REF: ghcr.io/babcs2035/gelande-lab-crawler@${{ needs.build-and-push.outputs.crawler_digest }}
       CRAWLER_DEPLOY_TARGET: ${{ secrets.CRAWLER_DEPLOY_TARGET }}
-      API_BASE_URL: ${{ vars[github.ref_name == 'staging' && 'STA_API_BASE_URL' || 'PRO_API_BASE_URL'] || secrets[github.ref_name == 'staging' && 'STA_API_BASE_URL' || 'PRO_API_BASE_URL'] }}
+      API_BASE_URL: ${{ secrets[github.ref_name == 'staging' && 'STA_API_BASE_URL' || 'PRO_API_BASE_URL'] }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # main
@@ -278,19 +278,20 @@ jobs:
 
       - name: Validate deployment destination
         env:
-          PRODUCTION_HOST: ${{ secrets.DEPLOY_HOST }}
+          PRO_TARGET: ${{ secrets.DEPLOY_PRO_TARGET }}
+          PRO_PORT: ${{ secrets.PRO_PORT }}
         run: |
           if [[ "$GITHUB_REF_NAME" == staging ]]; then
-            if [[ -z "$APP_DEPLOY_HOST" || "$APP_DEPLOY_HOST" == "$PRODUCTION_HOST" ]]; then
-              echo 'DEPLOY_STA_HOST must point to a separate staging host.' >&2
+            if [[ -z "$APP_DEPLOY_HOST" || -z "$DEPLOY_TARGET" || -z "$APP_PORT" ]]; then
+              echo 'Set DEPLOY_STA_HOST, DEPLOY_STA_TARGET and STA_PORT for staging.' >&2
               exit 1
             fi
-            if [[ -z "$DEPLOY_TARGET" || -z "$APP_PORT" ]]; then
-              echo 'Set DEPLOY_STA_TARGET and STA_PORT for staging.' >&2
+            if [[ "${DEPLOY_TARGET%/}" == "${PRO_TARGET%/}" || "$APP_PORT" == "$PRO_PORT" ]]; then
+              echo 'Set a separate staging directory and port on the shared Docker host.' >&2
               exit 1
             fi
           elif [[ -z "$APP_DEPLOY_HOST" || -z "$DEPLOY_TARGET" || -z "$APP_PORT" ]]; then
-            echo 'Set DEPLOY_HOST, DEPLOY_PRO_TARGET and PRO_PORT for production.' >&2
+            echo 'Set DEPLOY_PRO_HOST, DEPLOY_PRO_TARGET and PRO_PORT for production.' >&2
             exit 1
           fi
 
@@ -299,7 +300,7 @@ jobs:
         env:
           API_BEARER_TOKEN: ${{ secrets.API_BEARER_TOKEN }}
           CRAWLER_API_TOKEN: ${{ secrets.CRAWLER_API_TOKEN }}
-          API_BASE_URL: ${{ vars.PRO_API_BASE_URL || secrets.PRO_API_BASE_URL }}
+          API_BASE_URL: ${{ secrets.PRO_API_BASE_URL }}
           # Optional: otherwise preserve settings from the existing app.
           AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
@@ -315,7 +316,7 @@ jobs:
       - name: Prepare staging settings from GitHub
         if: github.ref == 'refs/heads/staging'
         env:
-          PRODUCTION_API_BASE_URL: ${{ vars.PRO_API_BASE_URL || secrets.PRO_API_BASE_URL }}
+          PRODUCTION_API_BASE_URL: ${{ secrets.PRO_API_BASE_URL }}
         run: mise exec -- node scripts/ops/production-settings.ts --keep-app-settings
 
       - name: Deploy package via SCP
@@ -363,6 +364,7 @@ jobs:
             bash scripts/ops/deploy.sh
 
       - name: Prune Docker images
+        if: github.ref == 'refs/heads/main'
         uses: appleboy/ssh-action@c4f70287fc37c43b14b30b407224bbbc8e8c6327 # master
         with:
           host: ${{ env.APP_DEPLOY_HOST }}
@@ -371,7 +373,8 @@ jobs:
           port: ${{ secrets.DEPLOY_PORT }}
           script: |
             set -eu
-            docker image prune -a -f
+            project=$(docker inspect --format '{{ index .Config.Labels "com.docker.compose.project" }}' gelande-lab-db)
+            flock -w 600 "$HOME/.local/state/rusutsu/$project/deploy.lock" docker image prune -a -f
 
       - name: Derive crawler-scoped API token
         if: github.ref == 'refs/heads/main' && inputs.rollback_image_sha == ''

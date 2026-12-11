@@ -43,7 +43,11 @@ test("production app Compose contains no crawler service or artifact volume", {
   assert.equal(app.environment.API_BASE_URL, undefined);
   assert.equal(compose.volumes.postgres_data.external, true);
   assert.equal(compose.volumes.postgres_data.name, "already-existing-data");
-  assert.deepEqual(Object.keys(compose.services).sort(), ["app", "db"]);
+  assert.deepEqual(Object.keys(compose.services).sort(), [
+    "app",
+    "app-sta",
+    "db",
+  ]);
   assert.equal(app.depends_on.db.condition, "service_healthy");
   assert.deepEqual(Object.keys(compose.volumes).sort(), [
     "crawler_artifacts",
@@ -83,7 +87,7 @@ test("production Compose uses the app image and existing DB alias", {
     services: { app, db },
   } = JSON.parse(result.stdout);
   assert.equal(app.image, "ghcr.io/babcs2035/gelande-lab:latest");
-  assert.equal(app.container_name, "gelande-lab-app");
+  assert.equal(app.container_name, "gelande-lab-pro-app");
   assert.equal(db.container_name, "gelande-lab-db");
   assert.ok(db.networks.default.aliases.includes("rusutsu-db"));
 });

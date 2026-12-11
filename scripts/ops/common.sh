@@ -9,33 +9,41 @@ ops_die() { printf '%s\n' "$*" >&2; exit 1; }
 initialize_operations() {
   OPS_SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   OPS_DB_CONTAINER="${RUSUTSU_DB_CONTAINER:-gelande-lab-db}"
-  OPS_APP_CONTAINER="${RUSUTSU_APP_CONTAINER:-gelande-lab-app}"
+  OPS_APP_CONTAINER="${RUSUTSU_APP_CONTAINER:-${APP_CONTAINER_NAME:-gelande-lab-pro-app}}"
   # 初回配備では Compose が付けた既存のラベルと volume を旧コンテナから回収する．
-  if [[ -z "${RUSUTSU_DB_CONTAINER:-}" ]] && ! docker container inspect "$OPS_DB_CONTAINER" >/dev/null 2>&1; then
+  if [[ -z "${RUSUTSU_DB_CONTAINER:-}${APP_CONTAINER_NAME:-}" ]] && ! docker container inspect "$OPS_DB_CONTAINER" >/dev/null 2>&1; then
     OPS_DB_CONTAINER=rusutsu-db
   fi
-  if [[ -z "${RUSUTSU_APP_CONTAINER:-}" ]]; then
-    if [[ -n "${APP_CONTAINER_NAME:-}" ]] && docker container inspect "$APP_CONTAINER_NAME" >/dev/null 2>&1; then
-      OPS_APP_CONTAINER="$APP_CONTAINER_NAME"
-    elif ! docker container inspect "$OPS_APP_CONTAINER" >/dev/null 2>&1; then
+  if [[ -z "${RUSUTSU_APP_CONTAINER:-}${APP_CONTAINER_NAME:-}" ]] && ! docker container inspect "$OPS_APP_CONTAINER" >/dev/null 2>&1; then
+    OPS_APP_CONTAINER=gelande-lab-app
+    if ! docker container inspect "$OPS_APP_CONTAINER" >/dev/null 2>&1; then
       OPS_APP_CONTAINER=rusutsu-app
-      if [[ -z "${APP_CONTAINER_NAME:-}" ]]; then
-        local candidate
-        for candidate in gelande-lab-pro-app gelande-lab-sta-app; do
-          if docker container inspect "$candidate" >/dev/null 2>&1; then
-            OPS_APP_CONTAINER="$candidate"
-            break
-          fi
-        done
-      fi
     fi
   fi
-  OPS_PROJECT="$(docker inspect --format '{{ index .Config.Labels "com.docker.compose.project" }}' "$OPS_DB_CONTAINER")" \
-    || ops_die 'Existing DB container could not be inspected. No database will be created.'
+  OPS_PROJECT="$(docker inspect --format '{{ index .Config.Labels "com.docker.compose.project" }}' "$OPS_DB_CONTAINER" 2>/dev/null || true)"
+  local saved_state candidate_state
+  if [[ -z "$OPS_PROJECT" ]]; then
+    # DB コンテナを作り直すときは，既存の DB に紐づく保存済み設定から project を復元する．
+    saved_state=''
+    for candidate_state in "$HOME"/.local/state/rusutsu/*/runtime.env.sh; do
+      [[ -f "$candidate_state" && ! -L "$candidate_state" ]] || continue
+      [[ "${candidate_state%/runtime.env.sh}" != *-sta ]] || continue
+      [[ -z "$saved_state" ]] || ops_die 'Multiple saved Compose projects exist.'
+      saved_state="$candidate_state"
+    done
+    [[ -n "$saved_state" ]] || ops_die 'No database container or saved deployment settings found.'
+    OPS_PROJECT="$(source "$saved_state"; printf '%s' "$COMPOSE_PROJECT_NAME")"
+  fi
   [[ "$OPS_PROJECT" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || ops_die 'Existing Compose project is unknown.'
-  OPS_IMAGE="${APP_IMAGE:-$(docker inspect --format '{{.Image}}' "$OPS_APP_CONTAINER")}" \
-    || ops_die 'Existing app image could not be inspected.'
-  OPS_STATE_DIR="${RUSUTSU_OPS_STATE_DIR:-$HOME/.local/state/rusutsu/$OPS_PROJECT}"
+  OPS_IMAGE="${APP_IMAGE:-$(docker inspect --format '{{.Image}}' "$OPS_APP_CONTAINER" 2>/dev/null || true)}"
+  OPS_SHARED_STATE_DIR="$HOME/.local/state/rusutsu/$OPS_PROJECT"
+  OPS_APP_SERVICE=app
+  local state_dir="$OPS_SHARED_STATE_DIR"
+  if [[ "${APP_CONTAINER_NAME:-}" == gelande-lab-sta-app ]]; then
+    OPS_APP_SERVICE=app-sta
+    state_dir="$OPS_SHARED_STATE_DIR-sta"
+  fi
+  OPS_STATE_DIR="${RUSUTSU_OPS_STATE_DIR:-$state_dir}"
   [[ "$OPS_STATE_DIR" == /* && "$OPS_STATE_DIR" != / ]] || ops_die 'Operations directory must be an absolute private path.'
   [[ ! -L "$OPS_STATE_DIR" ]] || ops_die 'Operations directory must not be a symlink.'
   mkdir -p "$OPS_STATE_DIR"
@@ -78,8 +86,7 @@ ops_node() {
 compose() {
   # Values are passed in the environment, not reparsed as dotenv or shell text.
   # Ignore the old .env file while keeping it untouched for reference.
-  APP_CONTAINER_NAME="${APP_CONTAINER_NAME:-$OPS_APP_CONTAINER}" \
-    docker compose --env-file /dev/null -p "$COMPOSE_PROJECT_NAME" \
+  docker compose --env-file /dev/null -p "$COMPOSE_PROJECT_NAME" \
     -f "${RUSUTSU_COMPOSE_FILE:-docker-compose.production.yml}" "$@"
 }
 

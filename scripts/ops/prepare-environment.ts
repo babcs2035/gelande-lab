@@ -38,12 +38,13 @@ export function prepareEnvironment(
   if (!db || !app)
     throw new Error("Both existing DB and app containers are required.");
   const project = db.Config?.Labels?.["com.docker.compose.project"];
+  const appService = settings.PRODUCTION_API_BASE_URL ? "app-sta" : "app";
   if (
     typeof project !== "string" ||
     !/^[a-z0-9][a-z0-9_-]*$/.test(project ?? "") ||
     app.Config?.Labels?.["com.docker.compose.project"] !== project ||
     db.Config?.Labels?.["com.docker.compose.service"] !== "db" ||
-    app.Config?.Labels?.["com.docker.compose.service"] !== "app"
+    app.Config?.Labels?.["com.docker.compose.service"] !== appService
   ) {
     throw new Error(
       "Existing DB/app Compose identities do not match; no new DB will be created.",
@@ -87,7 +88,28 @@ export function prepareEnvironment(
       "Existing app/DB credentials do not match; review the connection without resetting the DB.",
     );
   }
-  // Staging keeps its existing API token and uses the configured public URL.
+  return applyDeploymentSettings(
+    {
+      COMPOSE_PROJECT_NAME: project,
+      POSTGRES_VOLUME: mounts[0].Name,
+      POSTGRES_USER: dbEnv.POSTGRES_USER,
+      POSTGRES_PASSWORD: dbEnv.POSTGRES_PASSWORD,
+      POSTGRES_DB: dbEnv.POSTGRES_DB,
+      PRODUCTION_DATABASE_URL: appEnv.DATABASE_URL,
+      APP_PORT: settings.APP_PORT || publishedPort(app, "3000/tcp"),
+      DB_PORT: publishedPort(db, "5432/tcp"),
+    },
+    appEnv,
+    settings,
+  );
+}
+
+/** Merge environment-specific settings into the existing database identity. */
+function applyDeploymentSettings(
+  baseline: Record<string, string>,
+  appEnv: Record<string, string>,
+  settings: ProductionSettings,
+): Record<string, string> {
   const productionUrl = settings.PRODUCTION_API_BASE_URL;
   const updates = validateSettings(
     productionUrl
@@ -104,16 +126,9 @@ export function prepareEnvironment(
     new URL(baseUrl).origin === new URL(productionUrl).origin
   )
     throw new Error("The staging app must use a different public origin.");
-  /** @type {Record<string, string>} */
   const result: Record<string, string> = {
-    COMPOSE_PROJECT_NAME: project,
-    POSTGRES_VOLUME: mounts[0].Name,
-    POSTGRES_USER: dbEnv.POSTGRES_USER,
-    POSTGRES_PASSWORD: dbEnv.POSTGRES_PASSWORD,
-    POSTGRES_DB: dbEnv.POSTGRES_DB,
-    PRODUCTION_DATABASE_URL: appEnv.DATABASE_URL,
-    APP_PORT: updates.APP_PORT || publishedPort(app, "3000/tcp"),
-    DB_PORT: publishedPort(db, "5432/tcp"),
+    ...baseline,
+    APP_PORT: updates.APP_PORT || baseline.APP_PORT,
     AUTH_URL: new URL(baseUrl).origin,
     AUTH_TRUST_HOST: appEnv.AUTH_TRUST_HOST || "true",
     API_BASE_URL: baseUrl,
@@ -138,6 +153,41 @@ export function prepareEnvironment(
   }))
     result[key] = appEnv[key] || fallback;
   return result;
+}
+
+/** Restore settings saved by a previously successful deployment. */
+function restoreSavedEnvironment(
+  input: string,
+  settings: ProductionSettings,
+): Record<string, string> {
+  const saved = Object.fromEntries(
+    input
+      .split("\0")
+      .filter(Boolean)
+      .map(entry => {
+        const separator = entry.indexOf("=");
+        if (separator < 1)
+          throw new Error("Invalid saved deployment settings.");
+        return [entry.slice(0, separator), entry.slice(separator + 1)];
+      }),
+  );
+  const keys = [
+    "COMPOSE_PROJECT_NAME",
+    "POSTGRES_VOLUME",
+    "POSTGRES_USER",
+    "POSTGRES_PASSWORD",
+    "POSTGRES_DB",
+    "PRODUCTION_DATABASE_URL",
+    "APP_PORT",
+    "DB_PORT",
+  ];
+  if (keys.some(key => !saved[key]))
+    throw new Error("Saved database or port settings are missing.");
+  return applyDeploymentSettings(
+    Object.fromEntries(keys.map(key => [key, saved[key]])),
+    saved,
+    settings,
+  );
 }
 
 /** Finds the existing published host port for a container port. */
@@ -175,7 +225,6 @@ async function main() {
     let input = "";
     for await (const chunk of process.stdin) input += chunk;
     let settings: ProductionSettings;
-    let containers: Container[];
     try {
       settings = JSON.parse(
         Buffer.from(
@@ -183,15 +232,19 @@ async function main() {
           "base64",
         ).toString(),
       );
-      containers = JSON.parse(input);
     } catch {
       throw new Error(
         "Cannot read private deployment settings or container metadata.",
       );
     }
-    const values = prepareEnvironment(containers, settings);
+    const values =
+      process.argv[2] === "--saved-runtime"
+        ? restoreSavedEnvironment(input, settings)
+        : prepareEnvironment(JSON.parse(input), settings);
     const target = path.join(
-      process.argv[2] || "/operations",
+      (process.argv[2] === "--saved-runtime"
+        ? process.argv[3]
+        : process.argv[2]) || "/operations",
       "pending.env.sh",
     );
     const temporary = `${target}.tmp`;

@@ -198,12 +198,19 @@ async function main(): Promise<void> {
       directory,
       repository,
     );
-  } else if (operation === "recorded-image-id" && args[1] === "/operations") {
+  } else if (
+    (operation === "recorded-image-id" || operation === "recorded-image-ref") &&
+    args[1] === "/operations"
+  ) {
     const record = await readJson<DeploymentRecord>(
       path.join(args[1], "deployed-image.json"),
     );
     validateDeploymentImage(record.current, "current");
-    console.log(record.current.imageId);
+    console.log(
+      operation === "recorded-image-id"
+        ? record.current.imageId
+        : `${record.current.repository}:${record.current.tag}`,
+    );
   } else if (operation === "verify-before-switch") {
     const nextSha = args[1];
     const directory = args[2];

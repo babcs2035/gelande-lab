@@ -119,7 +119,7 @@ test("CI/CD uses API_BASE_URL as its sole public URL source", () => {
   assert.ok(prepare);
   assert.match(
     prepare,
-    /^\s*API_BASE_URL: \$\{\{ vars\.PRO_API_BASE_URL \|\| secrets\.PRO_API_BASE_URL \}\}$/mu,
+    /^\s*API_BASE_URL: \$\{\{ secrets\.PRO_API_BASE_URL \}\}$/mu,
   );
 });
 
@@ -134,7 +134,7 @@ test("CI/CD prunes all unused Docker images after a successful deployment", () =
   const prune = deploy.slice(pruneIdx);
   assert.match(
     prune,
-    /script: \|\n {12}set -eu\n {12}docker image prune -a -f\n/u,
+    /flock -w 600 .*\/deploy\.lock" docker image prune -a -f\n/u,
   );
   // The earlier elaborate cleanup (image-cleanup-notification job,
   // image-cleanup-outcome output, continue-on-error) was intentionally

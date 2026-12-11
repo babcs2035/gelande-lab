@@ -15,9 +15,9 @@ Code Quality Checks → Build and Push Image → Deploy Image to VPS
 
 - `Code Quality Checks`（`ci-checks`）：全トリガーで実行．
 - `Build and Push Image`（`build-and-push`）は，両ブランチへの push と，`main` で rollback を指定しない手動実行で動く．
-- `Deploy Image to VPS`（`deploy`）は，検査とビルドが成功した push でアプリをブランチごとのホストに配備する．`main` の通常リリースでは専用クローラーも配備する．rollback は `main` の手動実行で行う．
+- `Deploy Image to VPS`（`deploy`）は，検査とビルドが成功した push でアプリをブランチごとの配備先に配置する．`main` の通常リリースでは専用クローラーも配備する．rollback は `main` の手動実行で行う．
 
-配備の直後に `docker image prune -a -f` を実行し，実行中コンテナが参照しない全イメージを削除する．rollback は `deploy.sh` が毎回 `docker pull <SHA>` で GHCR から再取得するため，ローカルの旧リリースイメージを削除しても rollback に影響しない．
+本番の配備後に，共有ロックを取得して `docker image prune -a -f` を実行し，どのコンテナも参照していないイメージを削除する．rollback では対象を GHCR から SHA 指定で取得する．
 
 ## Code Quality Checks
 
@@ -71,20 +71,20 @@ Dockerfile の runner ステージは `check-runtime-files.ts`，`importCanonica
 
 配備先に応じて以下の GitHub 設定を読む．公開 URL は配備先の疎通確認と認証に使う．ビルドに埋め込む公開オリジンは両ブランチで共通である．
 
-| ブランチ | SSH ホスト（Secret） | 配備ディレクトリ（Secret） | アプリのホスト側ポート（Variable または Secret） | 公開 HTTPS URL（Variable または Secret） |
+| ブランチ | SSH ホスト（Secret） | 配備ディレクトリ（Secret） | アプリのホスト側ポート（Secret） | 公開 HTTPS URL（Secret） |
 | --- | --- | --- | --- | --- |
-| `main` | `DEPLOY_HOST` | `DEPLOY_PRO_TARGET` | `PRO_PORT` | `PRO_API_BASE_URL` |
+| `main` | `DEPLOY_PRO_HOST` | `DEPLOY_PRO_TARGET` | `PRO_PORT` | `PRO_API_BASE_URL` |
 | `staging` | `DEPLOY_STA_HOST` | `DEPLOY_STA_TARGET` | `STA_PORT` | `STA_API_BASE_URL` |
 
-`main` は `API_BEARER_TOKEN` を GitHub から読み，`staging` は配備先の既存アプリから API トークンを引き継ぐ．`staging` のホストには既存のアプリ・DB と，指定ポートへ転送する HTTPS の設定を用意する．SSH の接続ポートは両方で `DEPLOY_PORT` を使う．
+両ブランチを同じ Docker ホストに配備する．配備ディレクトリ，アプリの公開ポート，HTTPS のオリジンは環境ごとに分け，各オリジンから対応するポートへリバースプロキシで転送する．SSH の接続ポートは両方で `DEPLOY_PORT` を使う．`main` は `API_BEARER_TOKEN` を GitHub から読み，`staging` は既存の設定から引き継ぐ．初回のステージング配備は本番の保存済み設定を使う．
 
-アプリコンテナの名前は `main` が `gelande-lab-pro-app`，`staging` が `gelande-lab-sta-app` である．初回は旧名のアプリから設定を引き継ぐ．DB コンテナとボリュームは既存のものを使う．
+アプリコンテナの名前は `main` が `gelande-lab-pro-app`，`staging` が `gelande-lab-sta-app` である．PostgreSQL コンテナ `gelande-lab-db` と既存のボリュームは共有する．DB コンテナがない場合は，保存済みの設定と PostgreSQL 16 のデータを検証してから起動する．マイグレーションは `main` の通常の配備で実行する．
 
 1. Checkout（submodules）・Tailscale setup・mise setup．
 2. `scripts/ops/production-settings.ts` で GitHub の secrets/vars から本番設定を生成（既存の設定を上書きしない値は保持）．
 3. SCP で `docker-compose.production.yml`，`scripts/ops`，`public/map-sw.js` を転送．
 4. SSH で `scripts/ops/deploy.sh` を実行（`DEPLOY_IMAGE_TAG`，`ROLLBACK_IMAGE_SHA`，`INITIALIZE_CANONICAL_DATA` 等を渡す）．
-5. `docker image prune -a -f` で実行中コンテナが参照しない全イメージを削除する．
+5. （`main` のみ）`docker image prune -a -f` でどのコンテナも参照していないイメージを削除する．
 6. （`main` の通常リリースのみ）`scripts/ops/crawler-token.ts` でクローラー用トークンを導出する．
 7. （`main` の通常リリースのみ）SCP で `docker-compose.crawler.yml` を GitHub Environment `crawler` の Secrets で指定した Ubuntu ホストへ転送し，SSH で専用 Compose と検証済みのクローラーイメージを配備する．クローラーの定期実行は専用コンテナ内で設定する．[専用クローラーの配備と実行](d0022_crawler-deployment.md)
 

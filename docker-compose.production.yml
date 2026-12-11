@@ -1,7 +1,5 @@
-services:
-  app:
+x-app: &app
     image: ${APP_IMAGE:-ghcr.io/babcs2035/gelande-lab:latest}
-    container_name: ${APP_CONTAINER_NAME:-gelande-lab-app}
     ports:
       - "127.0.0.1:${APP_PORT:-3000}:3000"
     environment:
@@ -48,6 +46,13 @@ services:
       db:
         condition: service_healthy
 
+services:
+  app:
+    <<: *app
+    container_name: gelande-lab-pro-app
+  app-sta:
+    <<: *app
+    container_name: gelande-lab-sta-app
   db:
     image: postgres:16-alpine@sha256:1d5b02d3a9941fbd52437db4107f8c52d6297dac553ca1e5c299ebb3756b4857
     container_name: gelande-lab-db
