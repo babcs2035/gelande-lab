@@ -37,7 +37,7 @@ export function validateSettings(
     );
   }
   if (!settings.API_BASE_URL) {
-    throw new Error("GitHub Variable API_BASE_URL is required.");
+    throw new Error("The deployment API base URL is required.");
   }
   return {
     ...Object.fromEntries(
@@ -97,6 +97,7 @@ if (
       process.argv[2] === "--keep-app-settings"
         ? {
             APP_PORT: validateAppPort(process.env.APP_PORT),
+            API_BASE_URL: publicUrl(process.env.API_BASE_URL ?? ""),
             PRODUCTION_API_BASE_URL: publicUrl(
               process.env.PRODUCTION_API_BASE_URL ?? "",
             ),

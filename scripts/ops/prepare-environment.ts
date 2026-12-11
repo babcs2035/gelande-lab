@@ -87,16 +87,13 @@ export function prepareEnvironment(
       "Existing app/DB credentials do not match; review the connection without resetting the DB.",
     );
   }
-  // Staging keeps the settings of the app on its own host.
+  // Staging keeps its existing API token and uses the configured public URL.
   const productionUrl = settings.PRODUCTION_API_BASE_URL;
   const updates = validateSettings(
     productionUrl
       ? {
           APP_PORT: settings.APP_PORT,
-          API_BASE_URL:
-            appEnv.PUBLIC_READINESS_URL ||
-            appEnv.API_BASE_URL ||
-            appEnv.AUTH_URL,
+          API_BASE_URL: settings.API_BASE_URL,
           API_BEARER_TOKEN: appEnv.API_BEARER_TOKEN,
         }
       : settings,

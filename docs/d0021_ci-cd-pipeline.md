@@ -71,12 +71,12 @@ Dockerfile の runner ステージは `check-runtime-files.ts`，`importCanonica
 
 配備先に応じて以下の GitHub 設定を読む．公開 URL は配備先の疎通確認と認証に使う．ビルドに埋め込む公開オリジンは両ブランチで共通である．
 
-| ブランチ | SSH ホスト（Secret） | 配備ディレクトリ（Secret） | アプリのホスト側ポート（Variable または Secret） |
-| --- | --- | --- | --- |
-| `main` | `DEPLOY_HOST` | `DEPLOY_PRO_TARGET` | `PRO_PORT` |
-| `staging` | `DEPLOY_STA_HOST` | `DEPLOY_STA_TARGET` | `STA_PORT` |
+| ブランチ | SSH ホスト（Secret） | 配備ディレクトリ（Secret） | アプリのホスト側ポート（Variable または Secret） | 公開 HTTPS URL（Variable） |
+| --- | --- | --- | --- | --- |
+| `main` | `DEPLOY_HOST` | `DEPLOY_PRO_TARGET` | `PRO_PORT` | `PRO_API_BASE_URL` |
+| `staging` | `DEPLOY_STA_HOST` | `DEPLOY_STA_TARGET` | `STA_PORT` | `STA_API_BASE_URL` |
 
-`main` は `API_BASE_URL` と `API_BEARER_TOKEN` を GitHub から読む．`staging` は配備先の既存アプリから公開 HTTPS URL と API トークンを引き継ぐ．`staging` のホストには既存のアプリ・DB と，指定ポートへ転送する HTTPS の設定を用意する．SSH の接続ポートは両方で `DEPLOY_PORT` を使う．
+`main` は `API_BEARER_TOKEN` を GitHub から読み，`staging` は配備先の既存アプリから API トークンを引き継ぐ．`staging` のホストには既存のアプリ・DB と，指定ポートへ転送する HTTPS の設定を用意する．SSH の接続ポートは両方で `DEPLOY_PORT` を使う．
 
 1. Checkout（submodules）・Tailscale setup・mise setup．
 2. `scripts/ops/production-settings.ts` で GitHub の secrets/vars から本番設定を生成（既存の設定を上書きしない値は保持）．

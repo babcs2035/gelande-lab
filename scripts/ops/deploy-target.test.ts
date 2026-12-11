@@ -117,7 +117,10 @@ test("CI/CD uses API_BASE_URL as its sole public URL source", () => {
     .split("- name: Prepare production settings from GitHub")[1]
     ?.split("- name:")[0];
   assert.ok(prepare);
-  assert.match(prepare, /^\s*API_BASE_URL: \$\{\{ vars\.API_BASE_URL \}\}$/mu);
+  assert.match(
+    prepare,
+    /^\s*API_BASE_URL: \$\{\{ vars\.PRO_API_BASE_URL \}\}$/mu,
+  );
 });
 
 test("CI/CD prunes all unused Docker images after a successful deployment", () => {
