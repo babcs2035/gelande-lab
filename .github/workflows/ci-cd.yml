@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - main
+      - staging
   pull_request:
     branches:
       - main
+      - staging
   workflow_dispatch:
     inputs:
       initialize_data:
@@ -20,8 +22,8 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  RELEASE_IMAGE: ghcr.io/babcs2035/gelande-lab
-  CRAWLER_IMAGE: ghcr.io/babcs2035/gelande-lab-crawler
+  RELEASE_IMAGE: ${{ github.ref_name == 'staging' && 'ghcr.io/babcs2035/gelande-lab-staging' || 'ghcr.io/babcs2035/gelande-lab' }}
+  CRAWLER_IMAGE: ${{ github.ref_name == 'staging' && 'ghcr.io/babcs2035/gelande-lab-crawler-staging' || 'ghcr.io/babcs2035/gelande-lab-crawler' }}
 
 concurrency:
   group: gelande-lab-${{ github.ref }}
@@ -152,7 +154,9 @@ jobs:
     outputs:
       crawler_digest: ${{ steps.crawler-image.outputs.digest }}
     runs-on: ubuntu-latest
-    if: (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.rollback_image_sha == '')) && github.ref == 'refs/heads/main'
+    if: >-
+      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging')) ||
+      (github.event_name == 'workflow_dispatch' && inputs.rollback_image_sha == '' && github.ref == 'refs/heads/main')
     permissions:
       contents: read
       packages: write
@@ -231,25 +235,28 @@ jobs:
   deploy:
     name: Deploy Image to VPS
     runs-on: ubuntu-latest
-    environment: crawler
+    environment: ${{ github.ref_name == 'staging' && 'staging' || 'crawler' }}
     permissions:
       contents: read
     needs: [ci-checks, build-and-push]
     if: >-
       !cancelled() && needs.ci-checks.result == 'success' &&
-      ((inputs.rollback_image_sha == '' && needs.build-and-push.result == 'success') ||
-      (inputs.rollback_image_sha != '' && needs.build-and-push.result == 'skipped')) &&
-      github.ref == 'refs/heads/main'
+      ((inputs.rollback_image_sha == '' && needs.build-and-push.result == 'success' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging')) ||
+      (inputs.rollback_image_sha != '' && needs.build-and-push.result == 'skipped' &&
+      github.ref == 'refs/heads/main'))
     env:
       DEPLOY_IMAGE_TAG: ${{ inputs.rollback_image_sha || github.sha }}
       ROLLBACK_IMAGE_SHA: ${{ inputs.rollback_image_sha }}
-      INITIALIZE_CANONICAL_DATA: ${{ inputs.rollback_image_sha != '' && 'false' || (inputs.initialize_data == true || vars.INITIALIZE_CANONICAL_DATA == 'true') }}
+      INITIALIZE_CANONICAL_DATA: ${{ github.ref == 'refs/heads/main' && inputs.rollback_image_sha == '' && (inputs.initialize_data == true || vars.INITIALIZE_CANONICAL_DATA == 'true') }}
       GHCR_DEPLOY_TOKEN: ${{ secrets.GHCR_DEPLOY_TOKEN }}
       GHCR_DEPLOY_USER: ${{ github.actor }}
-      DEPLOY_TARGET: ${{ secrets.DEPLOY_TARGET }}
+      DEPLOY_TARGET: ${{ secrets[github.ref_name == 'staging' && 'DEPLOY_STA_TARGET' || 'DEPLOY_TARGET'] }}
+      APP_PORT: ${{ vars[github.ref_name == 'staging' && 'STA_PORT' || 'PORT'] || secrets[github.ref_name == 'staging' && 'STA_PORT' || 'PORT'] }}
+      APP_DEPLOY_HOST: ${{ secrets[github.ref_name == 'staging' && 'DEPLOY_STA_HOST' || 'DEPLOY_HOST'] }}
       CRAWLER_IMAGE_REF: ghcr.io/babcs2035/gelande-lab-crawler@${{ needs.build-and-push.outputs.crawler_digest }}
       CRAWLER_DEPLOY_TARGET: ${{ secrets.CRAWLER_DEPLOY_TARGET }}
-      API_BASE_URL: ${{ vars.API_BASE_URL }}
+      API_BASE_URL: ${{ vars[github.ref_name == 'staging' && 'DEPLOY_STA_API_BASE_URL' || 'API_BASE_URL'] }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # main
@@ -269,41 +276,61 @@ jobs:
         with:
           install: true
 
+      - name: Validate staging destination
+        if: github.ref == 'refs/heads/staging'
+        env:
+          PRODUCTION_HOST: ${{ secrets.DEPLOY_HOST }}
+          PRODUCTION_API_BASE_URL: ${{ vars.API_BASE_URL }}
+        run: |
+          if [[ -z "$APP_DEPLOY_HOST" || "$APP_DEPLOY_HOST" == "$PRODUCTION_HOST" ]]; then
+            echo 'DEPLOY_STA_HOST must point to a separate staging host.' >&2
+            exit 1
+          fi
+          if [[ -z "$DEPLOY_TARGET" || -z "$APP_PORT" ]]; then
+            echo 'Set DEPLOY_STA_TARGET and STA_PORT for staging.' >&2
+            exit 1
+          fi
+          if [[ -z "$API_BASE_URL" || "${API_BASE_URL%/}" == "${PRODUCTION_API_BASE_URL%/}" ]]; then
+            echo 'DEPLOY_STA_API_BASE_URL must point to staging.' >&2
+            exit 1
+          fi
+
       - name: Prepare production settings from GitHub
         env:
-          API_BEARER_TOKEN: ${{ secrets.API_BEARER_TOKEN }}
-          CRAWLER_API_TOKEN: ${{ secrets.CRAWLER_API_TOKEN }}
-          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          API_BEARER_TOKEN: ${{ secrets[github.ref_name == 'staging' && 'DEPLOY_STA_API_BEARER_TOKEN' || 'API_BEARER_TOKEN'] }}
+          CRAWLER_API_TOKEN: ${{ github.ref_name == 'main' && secrets.CRAWLER_API_TOKEN || '' }}
           # Optional: otherwise preserve settings from the existing app.
-          AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
-          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
-          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
-          ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          COMMUNITY_MODERATION_URL: ${{ vars.COMMUNITY_MODERATION_URL }}
-          COMMUNITY_MODERATION_TOKEN: ${{ secrets.COMMUNITY_MODERATION_TOKEN }}
-          COMMUNITY_MODERATION_MODEL: ${{ vars.COMMUNITY_MODERATION_MODEL }}
-          CONTRIBUTION_TRUST_PROXY: ${{ vars.CONTRIBUTION_TRUST_PROXY }}
+          AUTH_SECRET: ${{ github.ref_name == 'main' && secrets.AUTH_SECRET || '' }}
+          GOOGLE_CLIENT_ID: ${{ github.ref_name == 'main' && secrets.GOOGLE_CLIENT_ID || '' }}
+          GOOGLE_CLIENT_SECRET: ${{ github.ref_name == 'main' && secrets.GOOGLE_CLIENT_SECRET || '' }}
+          ADMIN_EMAILS: ${{ github.ref_name == 'main' && secrets.ADMIN_EMAILS || '' }}
+          OPENAI_API_KEY: ${{ github.ref_name == 'main' && secrets.OPENAI_API_KEY || '' }}
+          COMMUNITY_MODERATION_URL: ${{ github.ref_name == 'main' && vars.COMMUNITY_MODERATION_URL || '' }}
+          COMMUNITY_MODERATION_TOKEN: ${{ github.ref_name == 'main' && secrets.COMMUNITY_MODERATION_TOKEN || '' }}
+          COMMUNITY_MODERATION_MODEL: ${{ github.ref_name == 'main' && vars.COMMUNITY_MODERATION_MODEL || '' }}
+          CONTRIBUTION_TRUST_PROXY: ${{ github.ref_name == 'main' && vars.CONTRIBUTION_TRUST_PROXY || '' }}
         run: mise exec -- node scripts/ops/production-settings.ts
 
       - name: Deploy package via SCP
         uses: appleboy/scp-action@7e85c2e09aa21988492acd66466b5d68bda49e2b # master
         with:
-          host: ${{ secrets.DEPLOY_HOST }}
+          host: ${{ env.APP_DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_KEY }}
           port: ${{ secrets.DEPLOY_PORT }}
-          target: ${{ secrets.DEPLOY_TARGET }}
+          target: ${{ env.DEPLOY_TARGET }}
           source: "docker-compose.production.yml,scripts/ops,public/map-sw.js"
 
       - name: Deploy via SSH
         uses: appleboy/ssh-action@c4f70287fc37c43b14b30b407224bbbc8e8c6327 # master
+        env:
+          APP_IMAGE_REPOSITORY: ${{ env.RELEASE_IMAGE }}
         with:
-          host: ${{ secrets.DEPLOY_HOST }}
+          host: ${{ env.APP_DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_KEY }}
           port: ${{ secrets.DEPLOY_PORT }}
-          envs: DEPLOY_IMAGE_TAG,ROLLBACK_IMAGE_SHA,INITIALIZE_CANONICAL_DATA,GHCR_DEPLOY_TOKEN,GHCR_DEPLOY_USER,DEPLOY_TARGET,RUSUTSU_SETTINGS_B64
+          envs: APP_IMAGE_REPOSITORY,DEPLOY_IMAGE_TAG,ROLLBACK_IMAGE_SHA,INITIALIZE_CANONICAL_DATA,GHCR_DEPLOY_TOKEN,GHCR_DEPLOY_USER,DEPLOY_TARGET,RUSUTSU_SETTINGS_B64
           command_timeout: 30m
           script: |
             set -eu
@@ -330,7 +357,7 @@ jobs:
       - name: Prune Docker images
         uses: appleboy/ssh-action@c4f70287fc37c43b14b30b407224bbbc8e8c6327 # master
         with:
-          host: ${{ secrets.DEPLOY_HOST }}
+          host: ${{ env.APP_DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_KEY }}
           port: ${{ secrets.DEPLOY_PORT }}
@@ -339,14 +366,14 @@ jobs:
             docker image prune -a -f
 
       - name: Derive crawler-scoped API token
-        if: inputs.rollback_image_sha == ''
+        if: github.ref == 'refs/heads/main' && inputs.rollback_image_sha == ''
         env:
           API_BEARER_TOKEN: ${{ secrets.API_BEARER_TOKEN }}
           CRAWLER_API_TOKEN: ${{ secrets.CRAWLER_API_TOKEN }}
         run: mise exec -- node scripts/ops/crawler-token.ts
 
       - name: Deploy crawler Compose file via SCP
-        if: inputs.rollback_image_sha == ''
+        if: github.ref == 'refs/heads/main' && inputs.rollback_image_sha == ''
         uses: appleboy/scp-action@7e85c2e09aa21988492acd66466b5d68bda49e2b # master
         with:
           host: ${{ secrets.CRAWLER_DEPLOY_HOST }}
@@ -357,7 +384,7 @@ jobs:
           source: "docker-compose.crawler.yml"
 
       - name: Deploy crawler image via SSH
-        if: inputs.rollback_image_sha == ''
+        if: github.ref == 'refs/heads/main' && inputs.rollback_image_sha == ''
         uses: appleboy/ssh-action@c4f70287fc37c43b14b30b407224bbbc8e8c6327 # master
         with:
           host: ${{ secrets.CRAWLER_DEPLOY_HOST }}

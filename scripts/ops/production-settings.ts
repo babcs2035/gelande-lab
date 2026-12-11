@@ -17,6 +17,7 @@ export const communityKeys = [
 ];
 
 export type ProductionSettings = Record<string, string | undefined>;
+const MAX_TCP_PORT = 65_535;
 
 /** Validates deploy secrets and returns only supported production settings. */
 export function validateSettings(
@@ -38,6 +39,13 @@ export function validateSettings(
   if (!settings.API_BASE_URL) {
     throw new Error("GitHub Variable API_BASE_URL is required.");
   }
+  const appPort = settings.APP_PORT || "";
+  if (
+    appPort &&
+    (!/^[1-9]\d{0,4}$/.test(appPort) || Number(appPort) > MAX_TCP_PORT)
+  ) {
+    throw new Error("PORT or STA_PORT must be an integer from 1 to 65535.");
+  }
   return {
     ...Object.fromEntries(
       [...tokenKeys, ...loginKeys, ...communityKeys].map(key => [
@@ -46,6 +54,7 @@ export function validateSettings(
       ]),
     ),
     API_BASE_URL: publicUrl(settings.API_BASE_URL),
+    APP_PORT: appPort,
     // The crawler token is optional during the staged deployment cutover.
     CRAWLER_API_TOKEN: settings.CRAWLER_API_TOKEN || "",
   };

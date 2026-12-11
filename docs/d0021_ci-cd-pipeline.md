@@ -3,8 +3,8 @@
 
 ワークフローは `.github/workflows/ci-cd.yml` 単体である．トリガーは次の 3 通り．
 
-- `push` to `main`：全ジョブ（検査 → ビルド → 配備）
-- `pull_request` to `main`：`Code Quality Checks` のみ（ビルド・配備はしない）
+- `main` または `staging` への push で，同じ検査・ビルド・配備ジョブを実行する．
+- `main` または既定ブランチの `staging` を対象にした pull request では，`Code Quality Checks` を実行する．
 - `workflow_dispatch`（手動）：入力 `initialize_data`（初回正規文書・shortName の import 実行）と `rollback_image_sha`（過去に成功したイメージ SHA へのロールバック）を受け取る
 
 ## ジョブ構成と依存
@@ -14,8 +14,8 @@ Code Quality Checks → Build and Push Image → Deploy Image to VPS
 ```
 
 - `Code Quality Checks`（`ci-checks`）：全トリガーで実行．
-- `Build and Push Image`（`build-and-push`）：`main` への push，または `rollback_image_sha` を指定しない workflow_dispatch のみ．
-- `Deploy Image to VPS`（`deploy`）：`main` かつ `ci-checks` 成功，かつ（`build-and-push` 成功，または rollback 指定で `build-and-push` が skipped）．アプリを VPS に配備した後に，クローラーを専用ホストへ配備する（通常リリース時のみ，rollback ではクローラーは配備しない）．
+- `Build and Push Image`（`build-and-push`）は，両ブランチへの push と，`main` で rollback を指定しない手動実行で動く．
+- `Deploy Image to VPS`（`deploy`）は，検査とビルドが成功した push でアプリをブランチごとのホストに配備する．`main` の通常リリースでは専用クローラーも配備する．rollback は `main` の手動実行で行う．
 
 配備の直後に `docker image prune -a -f` を実行し，実行中コンテナが参照しない全イメージを削除する．rollback は `deploy.sh` が毎回 `docker pull <SHA>` で GHCR から再取得するため，ローカルの旧リリースイメージを削除しても rollback に影響しない．
 
@@ -58,8 +58,7 @@ pnpm ストアのパスは実行時に `pnpm store path` で取得し，mise 管
 
 ## Build and Push Image
 
-`main` のみで実行され，アプリの `linux/arm64` イメージとクローラーの `linux/amd64` イメージを GHCR に push する．
-GitHub リポジトリは `gelande-lab`，GHCR の公開先は `ghcr.io/babcs2035/gelande-lab` である．
+両ブランチで，アプリの `linux/arm64` イメージとクローラーの `linux/amd64` イメージを同じ手順でビルドし，GHCR に push する．同じコミットを両方でビルドした場合にタグが上書きされないよう，`staging` の公開先には `-staging` を付ける．
 
 1. Checkout（submodules）・mise setup・QEMU・Buildx setup・GHCR login（`GITHUB_TOKEN`）．
 2. `docker buildx build` で `latest` と `${{ github.sha }}` の 2 タグを付与してビルド（GHA キャッシュ使用，`RUSUTSU_CSP_ENFORCE` はリポジトリ変数から）．公開オリジンは `NEXT_PUBLIC_APP_ORIGIN` から渡す．ルート配信では `NEXT_PUBLIC_BASE_PATH` に `/` を指定し，ビルド時に空のベースパスへ正規化する．
@@ -70,15 +69,22 @@ Dockerfile の runner ステージは `check-runtime-files.ts`，`importCanonica
 
 ## Deploy Image to VPS
 
-`main` かつ検査・ビルド成功時に実行される．アプリを Tailscale 経由の VPS に配備した後に，クローラーを専用ホストへ配備する（通常リリース時のみ）．
+配備先に応じて以下の GitHub 設定を読む．公開 URL は配備先の疎通確認と認証に使う．ビルドに埋め込む公開オリジンは両ブランチで共通である．
+
+| ブランチ | SSH ホスト（Secret） | 配備ディレクトリ（Secret） | アプリのホスト側ポート（Variable または Secret） | 公開 HTTPS URL（Variable） | API トークン（Secret） |
+| --- | --- | --- | --- | --- | --- |
+| `main` | `DEPLOY_HOST` | `DEPLOY_TARGET` | `PORT` | `API_BASE_URL` | `API_BEARER_TOKEN` |
+| `staging` | `DEPLOY_STA_HOST` | `DEPLOY_STA_TARGET` | `STA_PORT` | `DEPLOY_STA_API_BASE_URL` | `DEPLOY_STA_API_BEARER_TOKEN` |
+
+`main` で `PORT` が未設定の場合は既存のバインドポートを引き継ぐ．`staging` のホストには既存のアプリ・DB と，指定ポートへ転送する HTTPS の設定を用意する．SSH の接続ポートは両方で `DEPLOY_PORT` を使う．
 
 1. Checkout（submodules）・Tailscale setup・mise setup．
 2. `scripts/ops/production-settings.ts` で GitHub の secrets/vars から本番設定を生成（既存の設定を上書きしない値は保持）．
 3. SCP で `docker-compose.production.yml`，`scripts/ops`，`public/map-sw.js` を転送．
 4. SSH で `scripts/ops/deploy.sh` を実行（`DEPLOY_IMAGE_TAG`，`ROLLBACK_IMAGE_SHA`，`INITIALIZE_CANONICAL_DATA` 等を渡す）．
 5. `docker image prune -a -f` で実行中コンテナが参照しない全イメージを削除する．
-6. （通常リリースのみ）`scripts/ops/crawler-token.ts` でクローラー用トークンを導出する．
-7. （通常リリースのみ）SCP で `docker-compose.crawler.yml` を GitHub Environment `crawler` の Secrets で指定した Ubuntu ホストへ転送し，SSH で専用 Compose と検証済みのクローラーイメージを配備する．クローラーの定期実行は専用コンテナ内で設定する．[専用クローラーの配備と実行](d0022_crawler-deployment.md)
+6. （`main` の通常リリースのみ）`scripts/ops/crawler-token.ts` でクローラー用トークンを導出する．
+7. （`main` の通常リリースのみ）SCP で `docker-compose.crawler.yml` を GitHub Environment `crawler` の Secrets で指定した Ubuntu ホストへ転送し，SSH で専用 Compose と検証済みのクローラーイメージを配備する．クローラーの定期実行は専用コンテナ内で設定する．[専用クローラーの配備と実行](d0022_crawler-deployment.md)
 
 rollback（`rollback_image_sha` 指定）では 6〜7 を実行しない（アプリのみを再配備する）．
 

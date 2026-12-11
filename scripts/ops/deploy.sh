@@ -39,7 +39,11 @@ else
   install -m 0644 -- "$uploaded_worker" "$worker_stage"
   export RUSUTSU_MAP_SW_OVERRIDE="$worker_stage"
 fi
-image_repository=ghcr.io/babcs2035/gelande-lab
+image_repository="${APP_IMAGE_REPOSITORY:-ghcr.io/babcs2035/gelande-lab}"
+case "$image_repository" in
+  ghcr.io/babcs2035/gelande-lab|ghcr.io/babcs2035/gelande-lab-staging) ;;
+  *) ops_die 'Unexpected app image repository.' ;;
+esac
 if [[ -n "$rollback_sha" ]]; then
   image_repository="$(ops_node deployment-image.ts rollback-repository "$rollback_sha" /operations)"
 fi

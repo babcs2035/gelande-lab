@@ -97,7 +97,7 @@ export function prepareEnvironment(
     POSTGRES_PASSWORD: dbEnv.POSTGRES_PASSWORD,
     POSTGRES_DB: dbEnv.POSTGRES_DB,
     PRODUCTION_DATABASE_URL: appEnv.DATABASE_URL,
-    APP_PORT: publishedPort(app, "3000/tcp"),
+    APP_PORT: updates.APP_PORT || publishedPort(app, "3000/tcp"),
     DB_PORT: publishedPort(db, "5432/tcp"),
     AUTH_URL: new URL(baseUrl).origin,
     AUTH_TRUST_HOST: appEnv.AUTH_TRUST_HOST || "true",

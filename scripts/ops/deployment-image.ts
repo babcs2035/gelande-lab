@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 
 const CLEANUP_LABELS = {
   "ghcr.io/babcs2035/gelande-lab": "com.gelande-lab.image-cleanup",
+  "ghcr.io/babcs2035/gelande-lab-staging": "com.gelande-lab.image-cleanup",
   "ghcr.io/babcs2035/rusutsu": "com.rusutsu.image-cleanup",
 } as const;
 type AppRepository = keyof typeof CLEANUP_LABELS;
