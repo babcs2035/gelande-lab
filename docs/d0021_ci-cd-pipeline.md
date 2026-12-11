@@ -71,7 +71,7 @@ Dockerfile の runner ステージは `check-runtime-files.ts`，`importCanonica
 
 配備先に応じて以下の GitHub 設定を読む．公開 URL は配備先の疎通確認と認証に使う．ビルドに埋め込む公開オリジンは両ブランチで共通である．
 
-| ブランチ | SSH ホスト（Secret） | 配備ディレクトリ（Secret） | アプリのホスト側ポート（Variable または Secret） | 公開 HTTPS URL（Variable） |
+| ブランチ | SSH ホスト（Secret） | 配備ディレクトリ（Secret） | アプリのホスト側ポート（Variable または Secret） | 公開 HTTPS URL（Variable または Secret） |
 | --- | --- | --- | --- | --- |
 | `main` | `DEPLOY_HOST` | `DEPLOY_PRO_TARGET` | `PRO_PORT` | `PRO_API_BASE_URL` |
 | `staging` | `DEPLOY_STA_HOST` | `DEPLOY_STA_TARGET` | `STA_PORT` | `STA_API_BASE_URL` |

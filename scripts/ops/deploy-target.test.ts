@@ -119,7 +119,7 @@ test("CI/CD uses API_BASE_URL as its sole public URL source", () => {
   assert.ok(prepare);
   assert.match(
     prepare,
-    /^\s*API_BASE_URL: \$\{\{ vars\.PRO_API_BASE_URL \}\}$/mu,
+    /^\s*API_BASE_URL: \$\{\{ vars\.PRO_API_BASE_URL \|\| secrets\.PRO_API_BASE_URL \}\}$/mu,
   );
 });
 

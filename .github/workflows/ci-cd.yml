@@ -256,7 +256,7 @@ jobs:
       APP_DEPLOY_HOST: ${{ secrets[github.ref_name == 'staging' && 'DEPLOY_STA_HOST' || 'DEPLOY_HOST'] }}
       CRAWLER_IMAGE_REF: ghcr.io/babcs2035/gelande-lab-crawler@${{ needs.build-and-push.outputs.crawler_digest }}
       CRAWLER_DEPLOY_TARGET: ${{ secrets.CRAWLER_DEPLOY_TARGET }}
-      API_BASE_URL: ${{ vars[github.ref_name == 'staging' && 'STA_API_BASE_URL' || 'PRO_API_BASE_URL'] }}
+      API_BASE_URL: ${{ vars[github.ref_name == 'staging' && 'STA_API_BASE_URL' || 'PRO_API_BASE_URL'] || secrets[github.ref_name == 'staging' && 'STA_API_BASE_URL' || 'PRO_API_BASE_URL'] }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # main
@@ -299,7 +299,7 @@ jobs:
         env:
           API_BEARER_TOKEN: ${{ secrets.API_BEARER_TOKEN }}
           CRAWLER_API_TOKEN: ${{ secrets.CRAWLER_API_TOKEN }}
-          API_BASE_URL: ${{ vars.PRO_API_BASE_URL }}
+          API_BASE_URL: ${{ vars.PRO_API_BASE_URL || secrets.PRO_API_BASE_URL }}
           # Optional: otherwise preserve settings from the existing app.
           AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
@@ -315,7 +315,7 @@ jobs:
       - name: Prepare staging settings from GitHub
         if: github.ref == 'refs/heads/staging'
         env:
-          PRODUCTION_API_BASE_URL: ${{ vars.PRO_API_BASE_URL }}
+          PRODUCTION_API_BASE_URL: ${{ vars.PRO_API_BASE_URL || secrets.PRO_API_BASE_URL }}
         run: mise exec -- node scripts/ops/production-settings.ts --keep-app-settings
 
       - name: Deploy package via SCP
