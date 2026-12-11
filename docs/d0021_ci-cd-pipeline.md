@@ -73,10 +73,10 @@ Dockerfile の runner ステージは `check-runtime-files.ts`，`importCanonica
 
 | ブランチ | SSH ホスト（Secret） | 配備ディレクトリ（Secret） | アプリのホスト側ポート（Variable または Secret） | 公開 HTTPS URL（Variable） | API トークン（Secret） |
 | --- | --- | --- | --- | --- | --- |
-| `main` | `DEPLOY_HOST` | `DEPLOY_TARGET` | `PORT` | `API_BASE_URL` | `API_BEARER_TOKEN` |
+| `main` | `DEPLOY_HOST` | `DEPLOY_PRO_TARGET` | `PRO_PORT` | `API_BASE_URL` | `API_BEARER_TOKEN` |
 | `staging` | `DEPLOY_STA_HOST` | `DEPLOY_STA_TARGET` | `STA_PORT` | `DEPLOY_STA_API_BASE_URL` | `DEPLOY_STA_API_BEARER_TOKEN` |
 
-`main` で `PORT` が未設定の場合は既存のバインドポートを引き継ぐ．`staging` のホストには既存のアプリ・DB と，指定ポートへ転送する HTTPS の設定を用意する．SSH の接続ポートは両方で `DEPLOY_PORT` を使う．
+`staging` のホストには既存のアプリ・DB と，指定ポートへ転送する HTTPS の設定を用意する．SSH の接続ポートは両方で `DEPLOY_PORT` を使う．
 
 1. Checkout（submodules）・Tailscale setup・mise setup．
 2. `scripts/ops/production-settings.ts` で GitHub の secrets/vars から本番設定を生成（既存の設定を上書きしない値は保持）．

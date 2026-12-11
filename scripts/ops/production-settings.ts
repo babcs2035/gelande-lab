@@ -44,7 +44,7 @@ export function validateSettings(
     appPort &&
     (!/^[1-9]\d{0,4}$/.test(appPort) || Number(appPort) > MAX_TCP_PORT)
   ) {
-    throw new Error("PORT or STA_PORT must be an integer from 1 to 65535.");
+    throw new Error("PRO_PORT or STA_PORT must be an integer from 1 to 65535.");
   }
   return {
     ...Object.fromEntries(

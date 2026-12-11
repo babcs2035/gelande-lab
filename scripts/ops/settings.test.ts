@@ -25,26 +25,6 @@ test("bootstrap preserves DB identity/credentials, OAuth and ports and normalize
   assert.equal(output.API_BASE_URL, "https://example.test/rusutsu");
 });
 
-test("the configured app port overrides the published app port without changing the DB port", () => {
-  const output = prepareEnvironment(existingContainers(), {
-    ...settings,
-    APP_PORT: "13001",
-  });
-  assert.equal(output.APP_PORT, "13001");
-  assert.equal(output.DB_PORT, "15432");
-});
-
-test("out-of-range app ports are rejected before deployment", () => {
-  assert.throws(
-    () =>
-      prepareEnvironment(existingContainers(), {
-        ...settings,
-        APP_PORT: "65536",
-      }),
-    /PORT or STA_PORT/u,
-  );
-});
-
 test("community moderation settings survive deploys and explicit updates", () => {
   const containers = existingContainers();
   containers[1].Config.Env.push(

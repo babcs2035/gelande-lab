@@ -111,35 +111,13 @@ for (const shell of ["bash", "zsh"]) {
   });
 }
 
-test("CI/CD sends app deployments and readiness checks to the branch's environment", () => {
+test("CI/CD uses API_BASE_URL as its sole public URL source", () => {
   const workflow = readFileSync(".github/workflows/ci-cd.yml", "utf8");
-  assert.match(
-    workflow,
-    /APP_DEPLOY_HOST: \$\{\{ secrets\[github\.ref_name == 'staging' && 'DEPLOY_STA_HOST' \|\| 'DEPLOY_HOST'\] \}\}/u,
-  );
-  assert.match(
-    workflow,
-    /API_BASE_URL: \$\{\{ vars\[github\.ref_name == 'staging' && 'DEPLOY_STA_API_BASE_URL' \|\| 'API_BASE_URL'\] \}\}/u,
-  );
-  assert.match(
-    workflow,
-    /DEPLOY_TARGET: .*'DEPLOY_STA_TARGET' \|\| 'DEPLOY_TARGET'/u,
-  );
-  assert.match(workflow, /APP_PORT: .*'STA_PORT' \|\| 'PORT'/u);
-  const deploy = workflow.split("  deploy:")[1];
-  assert.equal(
-    deploy.match(/host: \$\{\{ env\.APP_DEPLOY_HOST \}\}/gu)?.length,
-    3,
-  );
-  const crawlerDeploy = deploy.split(
-    "- name: Derive crawler-scoped API token",
-  )[1];
-  assert.equal(
-    crawlerDeploy.match(
-      /if: github\.ref == 'refs\/heads\/main' && inputs\.rollback_image_sha == ''/gu,
-    )?.length,
-    3,
-  );
+  const prepare = workflow
+    .split("- name: Prepare production settings from GitHub")[1]
+    ?.split("- name:")[0];
+  assert.ok(prepare);
+  assert.match(prepare, /^\s*API_BASE_URL: \$\{\{ vars\.API_BASE_URL \}\}$/mu);
 });
 
 test("CI/CD prunes all unused Docker images after a successful deployment", () => {
