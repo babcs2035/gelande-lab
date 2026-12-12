@@ -160,3 +160,48 @@ test("同名の別ルートの詳細を entityId で取り違えずに読む", (
   );
   assert.deepEqual(result.preservedDetails, []);
 });
+
+test("「表示しない」を読み込み、付けたコースの slope_before だけに書き戻す", () => {
+  const feature = (entityId: string, hidden?: boolean) => ({
+    type: "Feature" as const,
+    properties: {
+      entityId,
+      name: entityId,
+      ...(hidden ? { hidden: true } : {}),
+    },
+    geometry: {
+      type: "LineString",
+      coordinates: [
+        [140, 40],
+        [140.01, 40.01],
+      ],
+    },
+  });
+  const source: SlopeSourceData = {
+    sourceKind: "curated",
+    geojson: {
+      type: "FeatureCollection",
+      features: [feature("shown"), feature("hidden", true)],
+    },
+    details: null,
+    fileHash: null,
+    detailFileHash: null,
+  };
+  const { courses } = sourceDataToCourses("test", source);
+  assert.deepEqual(
+    courses.map(course => course.hidden),
+    [false, true],
+  );
+  const [shown, hidden] = courses.map(courseToSavePayload);
+  assert.equal(Object.hasOwn(shown.properties, "hidden"), false);
+  assert.equal(hidden.properties.hidden, true);
+  assert.equal(Object.hasOwn(hidden.detail, "hidden"), false);
+  // 外したら、読み込んだときの値を引きずらない
+  const shownAgain = courseToSavePayload({ ...courses[1], hidden: false });
+  assert.equal(Object.hasOwn(shownAgain.properties, "hidden"), false);
+  // 付けたら、付いていなかったコースにも書く
+  assert.equal(
+    courseToSavePayload({ ...courses[0], hidden: true }).properties.hidden,
+    true,
+  );
+});

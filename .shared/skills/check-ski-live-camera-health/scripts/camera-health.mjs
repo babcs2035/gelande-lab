@@ -148,7 +148,9 @@ async function checkImage(camera, state) {
     const viaPage = await fetchImage(camera.url, `${new URL(camera.pageUrl).origin}/`);
     if (isImage(viaPage)) {
       probe = viaPage;
-      hotlinkBlocked = true;
+      // 空の応答がときどき混じるだけの配信元（webaccel の show.php など）を、断られたと取り違えない。
+      // 参照元なしでもう一度取り、それでも画像にならないときだけ「断る」とする
+      hotlinkBlocked = !isImage(await fetchImage(camera.url));
     }
   }
   if (probe.type === "image/svg+xml") return result("gone", "画像の代わりに図（SVG）が返る");

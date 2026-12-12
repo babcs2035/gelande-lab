@@ -301,6 +301,9 @@ export function DetailEditStep({
             {course.splitGroupId && (
               <span className="shrink-0 text-xs text-purple-900">分割</span>
             )}
+            {course.hidden && (
+              <span className="shrink-0 text-xs text-gray-500">非表示</span>
+            )}
             <span className="shrink-0 text-xs text-gray-500">
               {course.detail.level || "難易度未設定"}
             </span>
@@ -382,6 +385,22 @@ export function DetailEditStep({
                   })
                 }
               />
+            </div>
+
+            <div>
+              <RequestFieldChange id={selectedCourse.id} field="hidden" />
+              <Label className="cursor-pointer gap-1.5">
+                <Checkbox
+                  checked={selectedCourse.hidden === true}
+                  onCheckedChange={checked =>
+                    updateSelectedCourse(course => ({
+                      ...course,
+                      hidden: checked === true,
+                    }))
+                  }
+                />
+                サイトに表示しない
+              </Label>
             </div>
 
             <div>

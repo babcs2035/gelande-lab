@@ -1,10 +1,14 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { FinalizedResortMapData } from "@/lib/finalizedResortGeojsonShared";
 import { cn } from "@/lib/utils";
+import {
+  dismissTopNotice,
+  SwipeUpToDismiss,
+  showTopNotice,
+} from "@/shared/components/TopNotice";
 import {
   getHeldOperation,
   hideHeldNotice,
@@ -60,15 +64,7 @@ export function OperationViewToggle({
   );
 }
 
-/** お知らせを出しておく時間。読んでボタンを押すまでの余裕を持たせる */
-const HELD_NOTICE_DURATION_MS = 20_000;
-/** 上へこれだけ動かしたら、お知らせを消す */
-const SWIPE_UP_DISMISS_PX = 24;
-
-/**
- * お知らせの中身。上へ払うとすぐ消える。
- * トースト（sonner）の払う操作はボタンの上から始めると働かないので、ボタンの上から払っても消えるようにここで見る。
- */
+/** お知らせの中身。上へ払うとすぐ消える */
 function HeldNotice({
   resortId,
   message,
@@ -76,56 +72,41 @@ function HeldNotice({
   resortId: string;
   message: string;
 }) {
-  const startYRef = useRef<number | null>(null);
-  const swipedRef = useRef(false);
-  const dismiss = () => toast.dismiss(HELD_NOTICE_ID);
+  const dismiss = () => dismissTopNotice(HELD_NOTICE_ID);
   return (
-    <div
+    <SwipeUpToDismiss
+      id={HELD_NOTICE_ID}
       className="flex min-w-0 flex-col gap-1.5"
-      onPointerDown={event => {
-        startYRef.current = event.clientY;
-        swipedRef.current = false;
-      }}
-      onPointerMove={event => {
-        if (startYRef.current === null) return;
-        if (event.clientY - startYRef.current > -SWIPE_UP_DISMISS_PX) return;
-        startYRef.current = null;
-        swipedRef.current = true;
-        dismiss();
-      }}
-      onPointerUp={() => {
-        startYRef.current = null;
-      }}
-      onPointerCancel={() => {
-        startYRef.current = null;
-      }}
     >
-      <span>{message}</span>
-      <span className="flex flex-wrap gap-1.5">
-        <Button
-          size="sm"
-          onClick={() => {
-            // 払って消したときに、指を離した先のボタンが押された扱いにならないようにする
-            if (swipedRef.current) return;
-            setLiveOperationResort(resortId);
-            dismiss();
-          }}
-        >
-          現在の状況を見る
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => {
-            if (swipedRef.current) return;
-            hideHeldNotice();
-            dismiss();
-          }}
-        >
-          今後表示しない
-        </Button>
-      </span>
-    </div>
+      {wasSwiped => (
+        <>
+          <span>{message}</span>
+          <span className="flex flex-wrap gap-1.5">
+            <Button
+              size="sm"
+              onClick={() => {
+                if (wasSwiped()) return;
+                setLiveOperationResort(resortId);
+                dismiss();
+              }}
+            >
+              現在の状況を見る
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                if (wasSwiped()) return;
+                hideHeldNotice();
+                dismiss();
+              }}
+            >
+              今後表示しない
+            </Button>
+          </span>
+        </>
+      )}
+    </SwipeUpToDismiss>
   );
 }
 
@@ -145,7 +126,7 @@ export function useHeldOperationNotice(
     setLiveOperationResort(null);
     if (!resortId) {
       noticedResortRef.current = null;
-      toast.dismiss(HELD_NOTICE_ID);
+      dismissTopNotice(HELD_NOTICE_ID);
     }
   }, [resortId]);
   useEffect(() => {
@@ -154,10 +135,9 @@ export function useHeldOperationNotice(
     // 読み込みの途中で前のスキー場のデータが一瞬残っても出さないよう、少し待つ
     const timer = window.setTimeout(() => {
       noticedResortRef.current = resortId;
-      toast(<HeldNotice resortId={resortId} message={message} />, {
+      showTopNotice({
         id: HELD_NOTICE_ID,
-        position: "top-center",
-        duration: HELD_NOTICE_DURATION_MS,
+        content: <HeldNotice resortId={resortId} message={message} />,
       });
     }, 300);
     return () => window.clearTimeout(timer);

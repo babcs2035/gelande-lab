@@ -12,6 +12,8 @@ const PROPERTY_KEYS_HANDLED = new Set<string>([
   "@id",
   "name",
   "midstation",
+  // 「表示しない」は EditorLift.hidden で持ち、extras には残さない
+  "hidden",
   ...DETAIL_KEYS,
 ]);
 
@@ -73,6 +75,7 @@ export const sourceDataToLifts = (
     const osmId =
       typeof properties["@id"] === "string" ? properties["@id"] : null;
     const midstation = parseMidstation(properties.midstation);
+    const hidden = properties.hidden === true;
 
     // 過去にこのツールで保存した詳細フィールドを properties から復元する
     const detail = createEmptyLiftDetail();
@@ -94,6 +97,7 @@ export const sourceDataToLifts = (
         index,
       ),
       sourceIndex: index,
+      hidden,
       name,
       osmId,
       skiId: resortId,
@@ -110,6 +114,7 @@ export const sourceDataToLifts = (
         coordinates: coordinates.map(pair => [...pair] as LngLat),
         midstation: midstation ? ([...midstation] as LngLat) : null,
         detail: { ...detail },
+        hidden,
       },
     });
   });

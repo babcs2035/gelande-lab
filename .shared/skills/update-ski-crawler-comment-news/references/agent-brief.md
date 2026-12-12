@@ -29,6 +29,7 @@ node --import tsx .claude/skills/update-ski-crawler-comment-news/scripts/comment
 - お知らせ一覧の先頭の記事をコメントにしない。画像の中の文字は読まない（image_only）。
 - 当日のコース・リフト・天気の情報を新しく見つけたら、実装せず statusInfo に書く。
 - 本番へ送らない（--remote-api を使わない）。コミットしない。再委任しない。
+- クローラーのファイルを単体で直接実行しない（`.env.local` の設定で実行結果が本番のAPIへ送られる）。実行して確かめるのは `check --ids <id> --run <run> --crawl` だけにする。
 - 作業ファイルは <run>/ の下だけに置く。
 
 返すもの（スキー場ごとに数行）:

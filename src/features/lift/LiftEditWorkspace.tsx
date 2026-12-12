@@ -77,6 +77,7 @@ const LIFT_CHANGE_FIELDS: Record<string, (lift: EditorLift) => string> = {
     DETAIL_KEYS.map(key => [key, (lift: EditorLift) => lift.detail[key]]),
   ),
   midstation: lift => (lift.midstation ? "あり" : ""),
+  hidden: lift => (lift.hidden ? "表示しない" : "表示する"),
 };
 
 const STEPS: Array<{ id: EditStep; label: string }> = [

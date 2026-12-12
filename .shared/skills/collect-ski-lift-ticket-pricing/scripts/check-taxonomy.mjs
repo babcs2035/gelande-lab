@@ -1091,18 +1091,22 @@ function checkProductValidity(reporter, data) {
       );
     }
 
-    // covers_hours_types は1日券・複数日券、または時間帯固定券（fixed_time_window）
-    // にのみ設定する。回数券・ポイント券・初回利用からN時間券は validity の
-    // 時間数だけで完結し「営業区分」という概念自体が無いので設定しない
+    // covers_hours_types は1日券・複数日券、時間帯固定券（fixed_time_window）に
+    // 設定する。初回利用からN時間券（hours_from_first_use）には、公式が
+    // 「日中のみ」「ナイターのみ」と使える営業区分を限っているときだけ設定する
+    // （無ければ日中・ナイターのどちらでも使える券として計算する）。
+    // 回数券・ポイント券・時間の持ち分の券（hours_pool）は設定しない
     const DAY_MODES = ["calendar_day", "consecutive_days", "selectable_days"];
     const COVERS_HOURS_TYPES_MODES = [...DAY_MODES, "fixed_time_window"];
+    const COVERS_HOURS_TYPES_OPTIONAL_MODES = ["hours_from_first_use"];
     if (
       product.covers_hours_types != null &&
-      !COVERS_HOURS_TYPES_MODES.includes(v.mode)
+      !COVERS_HOURS_TYPES_MODES.includes(v.mode) &&
+      !COVERS_HOURS_TYPES_OPTIONAL_MODES.includes(v.mode)
     ) {
       reporter.error(
         `${path}/covers_hours_types`,
-        `covers_hours_types は1日券・複数日券・時間帯固定券にのみ設定します（mode "${v.mode}" には営業区分という概念が無いため不要）`,
+        `covers_hours_types は1日券・複数日券・時間帯固定券と、使える営業区分を公式が限っている初回利用からN時間券にのみ設定します（mode "${v.mode}" には営業区分という概念が無いため不要）`,
       );
     }
 

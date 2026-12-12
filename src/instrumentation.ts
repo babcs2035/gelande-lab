@@ -8,5 +8,9 @@ export async function register() {
       "@/server/community/moderation"
     );
     startCommunityModerationScheduler();
+    const { startNewsWatchScheduler } = await import(
+      "@/server/news-watch/scheduler"
+    );
+    startNewsWatchScheduler();
   }
 }

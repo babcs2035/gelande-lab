@@ -27,7 +27,7 @@ const SOURCE_NAMES = new Map(
  * 天気タブのリンクと同じデザイン（細い枠線＋背景色＋ホバーで muted）。
  * 数十個並ぶのでサイズだけ小さく (text-xs) し、太さ (600) は天気に揃える
  */
-const chipClassName =
+export const resortLinkChipClassName =
   "inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-md border border-border bg-background px-2.5 py-1.5 text-xs font-semibold leading-4 text-primary transition-colors duration-150 hover:bg-muted hover:no-underline";
 
 /** 外部サイト（ツアー会社など）のリンクか。公式と、種類そのものがサイト名のもの（tenki.jp など）は違う */
@@ -89,7 +89,7 @@ function LinkChip({
     <ExternalLinkComponent
       {...appLink}
       tooltip={tooltip}
-      className={cn(chipClassName, className)}
+      className={cn(resortLinkChipClassName, className)}
     >
       {icon}
       <span className="truncate">{text}</span>
@@ -316,7 +316,7 @@ export function ResortQuickLinks({ resort }: { resort: Resort }) {
             aria-label={name}
             // ロゴだけで外部サイトと分かるので、矢印は省いて1行に収める
             iconClassName="hidden"
-            className={cn(chipClassName, "px-1.5")}
+            className={cn(resortLinkChipClassName, "px-1.5")}
           >
             <TypeIcon type={type} />
           </ExternalLinkComponent>

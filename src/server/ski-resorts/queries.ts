@@ -37,25 +37,42 @@ import {
 } from "@/server/ski-resorts/detail";
 import { combineResortMaps } from "@/server/ski-resorts/displayGroupMap";
 import { readPublicResortAccess } from "@/server/ski-resorts/publicAccess";
-import { normalizeResortFeatureIds } from "@/shared/resortFeatures";
+import {
+  normalizeResortFeatureIds,
+  type ResortFeatureLinks,
+} from "@/shared/resortFeatures";
 import { withMapElevation } from "@/shared/utils/resortElevation";
 
 type LegacyLinksMap = Awaited<ReturnType<typeof readLegacyResortLinksMap>>;
-// リンク文書は版が変わるまで同じオブジェクトを返すので、スクールのあるスキー場は版ごとに1回だけ数える
-const schoolResortIdsByLinks = new WeakMap<LegacyLinksMap, Set<string>>();
-const schoolResortIdsOf = (linksMap: LegacyLinksMap): Set<string> => {
-  let ids = schoolResortIdsByLinks.get(linksMap);
-  if (!ids) {
-    ids = new Set(
-      Object.entries(linksMap).flatMap(([id, links]) =>
-        links.skiSchoolUrls.length + links.snowboardSchoolUrls.length > 0
-          ? [id]
-          : [],
-      ),
+// リンク文書は版が変わるまで同じオブジェクトを返すので、スクールのページは版ごとに1回だけ選ぶ。
+// 絞り込みの「スクール」はページのあるスキー場で、一覧カード・詳細からはこのページを開く
+type SchoolLinks = Pick<ResortFeatureLinks, "skiSchool" | "snowboardSchool">;
+const schoolLinksByLinks = new WeakMap<
+  LegacyLinksMap,
+  Map<string, SchoolLinks>
+>();
+const schoolLinksOf = (linksMap: LegacyLinksMap): Map<string, SchoolLinks> => {
+  let byResort = schoolLinksByLinks.get(linksMap);
+  if (!byResort) {
+    byResort = new Map(
+      Object.entries(linksMap).flatMap(([id, links]) => {
+        const skiSchool = links.skiSchoolUrls[0]?.url;
+        const snowboardSchool = links.snowboardSchoolUrls[0]?.url;
+        if (!skiSchool && !snowboardSchool) return [];
+        return [
+          [
+            id,
+            {
+              ...(skiSchool ? { skiSchool } : {}),
+              ...(snowboardSchool ? { snowboardSchool } : {}),
+            },
+          ] as const,
+        ];
+      }),
     );
-    schoolResortIdsByLinks.set(linksMap, ids);
+    schoolLinksByLinks.set(linksMap, byResort);
   }
-  return ids;
+  return byResort;
 };
 
 // スキーリゾート一覧を地図表示用に軽量取得
@@ -67,7 +84,7 @@ export async function getSkiResortsForMap() {
     liftTicketSeasons,
     operatingSummaries,
     newsByResort,
-    schoolResortIds,
+    schoolLinks,
   ] = await Promise.all([
     readSkiResortsForMap(),
     // 料金は付加情報なので、取得できなくても地図と一覧は表示する。
@@ -88,10 +105,10 @@ export async function getSkiResortsForMap() {
     }),
     // スクールの有無は絞り込みの付加情報なので、読めなくても地図と一覧は表示する。
     readLegacyResortLinksMap()
-      .then(schoolResortIdsOf)
+      .then(schoolLinksOf)
       .catch(error => {
         console.warn("リンク文書を取得できませんでした:", error);
-        return new Set<string>();
+        return new Map<string, SchoolLinks>();
       }),
   ]);
   const resortIdsWithTickets = new Set(
@@ -110,46 +127,57 @@ export async function getSkiResortsForMap() {
   };
 
   const today = operatingToday(new Date());
-  return resorts.map(({ operatingPeriods, featureIds, ...resort }) => ({
-    ...withMapElevation(resort, operatingSummaries[resort.id]?.elevation),
-    ...getResortReadingInfo(resort),
-    liftTicketResortId: liftTicketResortIdOf(resort),
-    // 対象サービスを返す前のデータAPIでは欄が無い
-    passProgramIds: resort.passProgramIds ?? [],
-    /** 絞り込みの「施設」の項目。施設を返す前のデータAPIでは、スクールだけになる */
-    featureIds: normalizeResortFeatureIds([
-      ...(featureIds ?? []),
-      ...([resort.id, ...resort.sourceResortIds].some(id =>
-        schoolResortIds.has(id),
-      )
-        ? ["school"]
-        : []),
-    ]),
-    /** 今季のナイター・早朝営業の実施日。実施日を返す前のデータAPIでは欄が無い */
-    sessionDays: resort.sessionDays ?? null,
-    /** 掲載中の一言ニュース。先頭を一覧のカードに出す */
-    news: resortNewsOf(newsByResort, resort),
-    /**
-     * operating: 営業しているか（期間の指定があればそれ、無ければクローラーの本数）。
-     * operatingCounts: 期間の指定で休業のときは、動いている本数を0にしてある。
-     * 期間を返す前のデータAPIでは欄が無く、クローラーの本数だけで決まる。
-     */
-    ...applyOperatingState(
-      operatingPeriods ?? [],
-      operatingSummaries[resort.id] ?? {
-        hasMap: false,
-        courses:
-          resort.numberOfCourses > 0
-            ? { active: null, total: resort.numberOfCourses }
-            : null,
-        lifts:
-          resort.numberOfLifts > 0
-            ? { active: null, total: resort.numberOfLifts }
-            : null,
-      },
-      today,
-    ),
-  }));
+  return resorts.map(
+    ({ operatingPeriods, featureIds, featureLinks, ...resort }) => {
+      const school = [resort.id, ...resort.sourceResortIds]
+        .map(id => schoolLinks.get(id))
+        .find(Boolean);
+      return {
+        ...withMapElevation(resort, operatingSummaries[resort.id]?.elevation),
+        ...getResortReadingInfo(resort),
+        liftTicketResortId: liftTicketResortIdOf(resort),
+        // 対象サービスを返す前のデータAPIでは欄が無い
+        passProgramIds: resort.passProgramIds ?? [],
+        /** 絞り込みの「施設」の項目。施設を返す前のデータAPIでは、スクールだけになる */
+        featureIds: normalizeResortFeatureIds([
+          ...(featureIds ?? []),
+          ...(school ? ["school"] : []),
+        ]),
+        /**
+         * 施設の案内ページ（絞り込みで施設を選んだとき、一覧カードから開く）。
+         * ページを返す前のデータAPIでは欄が無く、スクールだけになる
+         */
+        featureLinks: {
+          ...featureLinks,
+          ...school,
+        } satisfies ResortFeatureLinks,
+        /** 今季のナイター・早朝営業の実施日。実施日を返す前のデータAPIでは欄が無い */
+        sessionDays: resort.sessionDays ?? null,
+        /** 掲載中の一言ニュース。先頭を一覧のカードに出す */
+        news: resortNewsOf(newsByResort, resort),
+        /**
+         * operating: 営業しているか（期間の指定があればそれ、無ければクローラーの本数）。
+         * operatingCounts: 期間の指定で休業のときは、動いている本数を0にしてある。
+         * 期間を返す前のデータAPIでは欄が無く、クローラーの本数だけで決まる。
+         */
+        ...applyOperatingState(
+          operatingPeriods ?? [],
+          operatingSummaries[resort.id] ?? {
+            hasMap: false,
+            courses:
+              resort.numberOfCourses > 0
+                ? { active: null, total: resort.numberOfCourses }
+                : null,
+            lifts:
+              resort.numberOfLifts > 0
+                ? { active: null, total: resort.numberOfLifts }
+                : null,
+          },
+          today,
+        ),
+      };
+    },
+  );
 }
 
 const RESORT_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;

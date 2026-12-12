@@ -67,8 +67,14 @@ export async function readCanonicalMapDocument(
           ? row.id === item.entityId
           : raw.name && row.name === raw.name,
       );
+      // 「表示しない」は線の文書（slope_before / lift_before）だけが持つ。
       if (matches.length)
-        return matches.map(row => entityFeature(row).properties);
+        return matches.map(row => {
+          const { hidden: _hidden, ...properties } = record(
+            entityFeature(row).properties,
+          );
+          return properties;
+        });
       return item.entityId
         ? []
         : [
@@ -499,6 +505,8 @@ export async function writeCanonicalMapDocument(
         feature: Prisma.DbNull,
         derivedFeature: Prisma.DbNull,
         archivedAt: null,
+        // 付けた日時は、外すまで保つ。
+        hiddenAt: split.hidden ? (old?.hiddenAt ?? new Date()) : null,
       };
       if (kind.kind === "course") {
         const group =

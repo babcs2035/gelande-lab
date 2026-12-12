@@ -1122,6 +1122,162 @@ test("canonical maps: document-free edits, crawler adoption, summaries and concu
         assert.equal(curatedDocument.features[0].properties.entityId, "osm-1");
       },
     );
+    await t.test(
+      "hidden lines stay in the editor documents and leave the public map, filters and summaries",
+      async () => {
+        type Line = { properties: Record<string, unknown> };
+        const summaries = async () =>
+          (
+            await db.$transaction((tx: unknown) =>
+              api.calculateMapOperationSummaries(tx, ["sample"]),
+            )
+          )[0];
+        const publicIds = async () => {
+          const map = await api.readCanonicalResortMapDirect("sample");
+          return {
+            courses: (map.data?.courses?.features ?? []).length,
+            lifts: (map.data?.lifts?.features ?? []).length,
+            text: JSON.stringify(map),
+            revision: map.revision,
+          };
+        };
+        const setHidden = async (key: string, id: string, hidden: boolean) => {
+          const current = await api.getDataDocumentDirect(key);
+          const features = JSON.parse(current.content).features as Line[];
+          assert.ok(features.some(line => line.properties.entityId === id));
+          await api.writeDataDocumentsDirect([
+            write(
+              key,
+              collection(
+                features.map(line => {
+                  if (line.properties.entityId !== id) return line;
+                  const { hidden: _hidden, ...properties } = line.properties;
+                  return {
+                    ...line,
+                    properties: {
+                      ...properties,
+                      ...(hidden ? { hidden: true } : {}),
+                    },
+                  };
+                }),
+              ),
+              current.hash,
+            ),
+          ]);
+        };
+        const hiddenFlags = async (key: string) =>
+          (
+            JSON.parse((await api.getDataDocumentDirect(key)).content)
+              .features as Line[]
+          )
+            .filter(line => line.properties.hidden === true)
+            .map(line => line.properties.entityId);
+
+        const before = { ...(await publicIds()), summary: await summaries() };
+        const baseHash = (await api.getDataDocumentDirect(baseKey)).hash;
+        const courseId = (
+          await db.mapCourse.findFirstOrThrow({
+            where: {
+              documentKey: baseKey,
+              archivedAt: null,
+              geometryType: "LineString",
+              derivedIndex: { not: null },
+            },
+            orderBy: { sourceIndex: "asc" },
+          })
+        ).id;
+        await db.mapLift.update({
+          where: { id: "l1" },
+          data: { type: "ゴンドラ" },
+        });
+        const gondola = async () =>
+          (
+            await db.$queryRawUnsafe(
+              `SELECT count(*)::int AS count FROM map_lifts WHERE "resortId" = 'sample' AND "archivedAt" IS NULL AND "hiddenAt" IS NULL AND type = 'ゴンドラ'`,
+            )
+          )[0].count;
+        assert.equal(await gondola(), 1);
+
+        await setHidden(liftKey, "l1", true);
+        await setHidden(baseKey, courseId, true);
+
+        // 行・形・名寄せは残り、印は列で持つ
+        const lift = await db.mapLift.findUniqueOrThrow({
+          where: { id: "l1" },
+        });
+        const course = await db.mapCourse.findUniqueOrThrow({
+          where: { id: courseId },
+        });
+        for (const row of [lift, course]) {
+          assert.ok(row.hiddenAt);
+          assert.equal(row.archivedAt, null);
+          assert.ok(row.geometry);
+          assert.equal(row.properties.hidden, undefined);
+        }
+        assert.deepEqual(lift.crawledNames, ["第1リフト"]);
+        assert.ok(course.derivedGeometry);
+        // 編集画面の文書には、付けた行にだけ出る（標高付きの文書にも出る）
+        assert.deepEqual(await hiddenFlags(liftKey), ["l1"]);
+        assert.deepEqual(await hiddenFlags(baseKey), [courseId]);
+        assert.deepEqual(await hiddenFlags(derivedKey), [courseId]);
+        assert.notEqual(
+          (await api.getDataDocumentDirect(baseKey)).hash,
+          baseHash,
+        );
+        const mappingRows = JSON.parse(
+          (await api.getDataDocumentDirect(mappingKey)).content,
+        ).lifts.rows;
+        assert.ok(
+          mappingRows.some(
+            (row: { geometryId?: string }) => row.geometryId === "l1",
+          ),
+        );
+        // 公開の地図・絞り込み・集計からは外れ、版も変わる
+        const hidden = { ...(await publicIds()), summary: await summaries() };
+        assert.equal(hidden.lifts, before.lifts - 1);
+        assert.equal(hidden.courses, before.courses - 1);
+        assert.equal(hidden.text.includes(courseId), false);
+        assert.equal(hidden.text.includes("第1リフト"), false);
+        assert.equal(hidden.text.includes('"hidden"'), false);
+        assert.notEqual(hidden.revision, before.revision);
+        assert.equal(hidden.summary.liftTotal, before.summary.liftTotal - 1);
+        assert.equal(await gondola(), 0);
+        const stored = await db.skiResortOperationSummary.findUniqueOrThrow({
+          where: { skiResortId: "sample" },
+        });
+        assert.equal(stored.liftTotal, hidden.summary.liftTotal);
+        assert.equal(stored.courseTotal, hidden.summary.courseTotal);
+        const finalized = await api.getFinalizedResortMapData("sample");
+        assert.equal(JSON.stringify(finalized).includes(courseId), false);
+
+        // 付けたまま保存し直しても、付けた日時は変わらない
+        await setHidden(liftKey, "l1", true);
+        assert.deepEqual(
+          (await db.mapLift.findUniqueOrThrow({ where: { id: "l1" } }))
+            .hiddenAt,
+          lift.hiddenAt,
+        );
+
+        // 外せば元どおり出る
+        await setHidden(liftKey, "l1", false);
+        await setHidden(baseKey, courseId, false);
+        assert.deepEqual(await hiddenFlags(liftKey), []);
+        assert.deepEqual(await hiddenFlags(baseKey), []);
+        assert.deepEqual(await hiddenFlags(derivedKey), []);
+        assert.equal(
+          (await db.mapLift.findUniqueOrThrow({ where: { id: "l1" } }))
+            .hiddenAt,
+          null,
+        );
+        assert.equal((await api.getDataDocumentDirect(baseKey)).hash, baseHash);
+        const shown = { ...(await publicIds()), summary: await summaries() };
+        assert.equal(shown.lifts, before.lifts);
+        assert.equal(shown.courses, before.courses);
+        assert.equal(shown.summary.liftTotal, before.summary.liftTotal);
+        assert.equal(shown.summary.courseTotal, before.summary.courseTotal);
+        assert.equal(await gondola(), 1);
+      },
+    );
   } finally {
     await api.disconnectPrisma();
   }

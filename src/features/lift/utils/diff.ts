@@ -83,6 +83,15 @@ export const collectLiftChanges = (lift: EditorLift): LiftChanges => {
     }
   }
 
+  if (Boolean(lift.hidden) !== Boolean(lift.original.hidden)) {
+    fieldChanges.push({
+      key: "hidden",
+      label: "サイトでの表示",
+      before: lift.original.hidden ? "表示しない" : "表示する",
+      after: lift.hidden ? "表示しない" : "表示する",
+    });
+  }
+
   const mergedFields: FieldChange[] = Object.entries(
     lift.detailMatch?.mergedFields ?? {},
   ).map(([key, value]) => ({

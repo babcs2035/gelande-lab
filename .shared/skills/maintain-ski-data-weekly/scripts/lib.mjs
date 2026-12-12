@@ -19,6 +19,7 @@ export const PATHS = {
   /** 1回の点検の作業領域（Git管理外） */
   runs: "src/private/data/resorts-temporary/tmp/maintenance",
   known: "src/private/data/maintenance/known-issues.json",
+  followUps: "src/private/data/maintenance/follow-ups.json",
   reports: "src/private/data/maintenance/reports",
   liftTicket: "src/private/data/lift-ticket",
   liftTicketSource: "src/private/data/lift-ticket-source",
@@ -392,6 +393,17 @@ export function markKnown(findings, known) {
     if (hit) f.known = hit.reason;
   }
   return findings;
+}
+
+/**
+ * 持ち越し（今回は直せず、次の見回りで確かめ直すと決めたもの）。毎週の報告の「前回からの持ち越し」に出す。
+ * 形: { items: [{ area, id, name?, todo, reason, url?, addedAt, recheckAfter? }] }。
+ * recheckAfter（YYYY-MM-DD）が今日以前、または無いものは due（今回確かめる）。片づいたら行を消す
+ */
+export async function loadFollowUps() {
+  const { items = [] } = await readJson(PATHS.followUps, { items: [] });
+  const now = today();
+  return items.map(item => ({ ...item, due: !item.recheckAfter || item.recheckAfter <= now }));
 }
 
 export const SEVERITY = { high: 3, medium: 2, low: 1, info: 0 };

@@ -1,8 +1,10 @@
 import "server-only";
 
 import {
+  isResortNewsBriefTone,
   isResortNewsKind,
   type ResortNewsView,
+  resortNewsHeadline,
   sortResortNews,
 } from "@/features/resort-news/model";
 import { findActiveResortNews } from "./client";
@@ -23,6 +25,7 @@ export async function readActiveResortNewsByResort(): Promise<
       kind: record.kind,
       text: record.text,
       body: record.body,
+      briefTone: isResortNewsBriefTone(record.tone) ? record.tone : null,
       sourceUrl: record.sourceUrl,
       publishedAt: record.publishedAt,
     });
@@ -34,10 +37,25 @@ export async function readActiveResortNewsByResort(): Promise<
 /** 結合先のスキー場には、結合元のニュースもまとめて出す */
 export const resortNewsOf = (
   byResort: ReadonlyMap<string, ResortNewsView[]>,
-  resort: { id: string; sourceResortIds?: readonly string[] | null },
+  resort: {
+    id: string;
+    sourceResortIds?: readonly string[] | null;
+    nameJa?: string | null;
+    shortName?: string | null;
+  },
 ): ResortNewsView[] =>
   sortResortNews(
     [...new Set([resort.id, ...(resort.sourceResortIds ?? [])])].flatMap(
       id => byResort.get(id) ?? [],
     ),
+  ).map(item =>
+    item.briefTone
+      ? {
+          ...item,
+          text: resortNewsHeadline(item.text, [
+            resort.shortName,
+            resort.nameJa,
+          ]),
+        }
+      : item,
   );

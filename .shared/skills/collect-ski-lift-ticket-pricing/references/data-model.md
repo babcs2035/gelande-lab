@@ -364,8 +364,10 @@ capture-sources が保存した証拠へのポインタ。料金計算に影響�
 ### covers_hours_types — この券がどの営業区分の券か（ナイター券の判定を含む）
 
 **1日券・複数日券（`calendar_day` / `consecutive_days` / `selectable_days`）と、
-時間帯固定券（`fixed_time_window`）に設定する。** それ以外（回数券・ポイント券・
-初回利用からN時間券）は「営業区分」という概念自体が無いので設定しない。
+時間帯固定券（`fixed_time_window`）に設定する。** 初回利用からN時間券
+（`hours_from_first_use`）には、公式が「日中のみ」「ナイターのみ」と使える営業区分を
+限っているときだけ設定する。それ以外（回数券・ポイント券・`hours_pool`）は
+「営業区分」という概念自体が無いので設定しない。
 
 役割はモードによって少し違う:
 
@@ -377,13 +379,19 @@ capture-sources が保存した証拠へのポインタ。料金計算に影響�
   （`operating_hours` の時間帯と突き合わせて判定しようとすると、資料が別ページ・
   別形式で取れることが多く、時間表記が微妙にズレて機能しないことがある）ため、
   券自体にラベルを持たせて直接判定できるようにする
+- **初回利用からN時間券（`hours_from_first_use`）**: 「その券を使える営業区分」という
+  **制限**。設定が無い（`null`）時間券は日中・ナイターのどちらでも使える券として
+  計算されるので、公式が「日中のみ」「ナイター不可」と書く4時間券は `["regular"]`、
+  「ナイターのみ」と書く時間券は `["night"]` にする。公式に制限の記載が無ければ
+  付けない（推測で付けない）
 
 ```json
 "covers_hours_types": ["regular"]           // ナイターなし1日券
 "covers_hours_types": ["regular", "night"]  // ナイター込み1日券
 "covers_hours_types": ["night"]             // ナイター単独券（fixed_time_window）
 "covers_hours_types": ["regular"]           // 平日ゴゴイチ券（fixed_time_window、通常営業内）
-"covers_hours_types": null                  // 資料に記載なし（推測しない。1日券・複数日券のみ許可）
+"covers_hours_types": ["regular"]           // 日中のみ使える4時間券（hours_from_first_use、公式が「日中のみ」と明記）
+"covers_hours_types": null                  // 資料に記載なし（推測しない。1日券・複数日券・初回利用からN時間券で許可）
 ```
 
 **これは導出できない事実なのでフィールドとして持つ**（付帯品・事前購入等は
@@ -422,7 +430,7 @@ products / offers / party_rules のいずれにも記録しない。
 
 | 概念 | 表す場所 |
 | --- | --- |
-| ナイターに使えるか / ナイター券かどうか | `covers_hours_types`（**1日券・複数日券・時間帯固定券のみ**） |
+| ナイターに使えるか / ナイター券かどうか | `covers_hours_types`（**1日券・複数日券・時間帯固定券。初回利用からN時間券は公式が営業区分を限るときだけ**） |
 | 複数スキー場の共通券 | `shared_with_resorts` |
 | 食事・温泉・レンタル付き | `included_items` |
 | 利用可能エリアの限定 | `area_ids` |

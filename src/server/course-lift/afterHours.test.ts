@@ -4,6 +4,7 @@ import {
   businessDay,
   businessDayStart,
   collectOpenedNames,
+  hasScheduledRows,
   isAfterHoursWindow,
   projectAfterHoursStatus,
 } from "./afterHours";
@@ -58,13 +59,53 @@ test("names that were open in any crawl of the day are remembered", () => {
   assert.deepEqual([...opened].sort(), ["a", "b"]);
 });
 
+test("a scheduled open row is a plan, not something that ran", () => {
+  // ルスツの朝: 運行待ち（○・scheduled）のまま、強風で1日動かなかったリフトは数えない。
+  const opened = collectOpenedNames(
+    [
+      [
+        { name: "A", status: "○", scheduled: true },
+        { name: "B", status: "○" },
+      ],
+      [
+        { name: "A", status: "△" },
+        { name: "B", status: "○" },
+      ],
+    ],
+    name => name.toLowerCase(),
+  );
+  assert.deepEqual([...opened], ["b"]);
+});
+
+test("a crawl that shows the next plan is recognized by its scheduled rows", () => {
+  assert.equal(
+    hasScheduledRows([
+      { name: "A", status: "○", scheduled: true },
+      { name: "B", status: "×" },
+    ]),
+    true,
+  );
+  // 運行中・待機・運休だけの取得は、予定が出ていない。
+  assert.equal(
+    hasScheduledRows([
+      { name: "A", status: "○" },
+      { name: "B", status: "△" },
+      { name: "C", status: "×" },
+    ]),
+    false,
+  );
+  assert.equal(hasScheduledRows([]), false);
+  assert.equal(hasScheduledRows(null), false);
+  assert.equal(hasScheduledRows("broken"), false);
+});
+
 test("what ran that day stays open after hours", () => {
   const project = (
     kind: "course" | "lift",
     officialStatus: "○" | "△" | "×" | null,
     openedToday: boolean,
   ) => projectAfterHoursStatus({ kind, officialStatus, openedToday });
-  // 運休・本日営業終了（×）、運行待ち・準備中（△）、不明のどれでも、今日動いたリフトは ○。
+  // 運休・本日営業終了（×）、待機・準備中（△）、不明のどれでも、今日動いたリフトは ○。
   assert.deepEqual(project("lift", "×", true), { status: "○", basis: "day" });
   assert.deepEqual(project("lift", "△", true), { status: "○", basis: "day" });
   assert.deepEqual(project("lift", null, true), { status: "○", basis: "day" });

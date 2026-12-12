@@ -93,7 +93,24 @@ const operationItemSchema = z.strictObject({
   note: nullableTextSchema(10_000),
   /** この行を読んだページ。カテゴリの sourceUrls の1つで、出典が2つ以上のときだけ付く */
   sourceUrl: httpUrlSchema.optional(),
+  /**
+   * この ○ は「いま動いている」ではなく「動かすと決まっている」（運行待ちなど）。
+   * 営業時間外の持ち越しを決めるときだけ読む。○ の行にだけ付く。
+   */
+  scheduled: z.literal(true).optional(),
 });
+function refineScheduled(
+  item: { status: string | null; scheduled?: true },
+  context: z.RefinementCtx,
+) {
+  if (item.scheduled && item.status !== "○") {
+    context.addIssue({
+      code: "custom",
+      message: "scheduled is only allowed on an open (○) item",
+      path: ["scheduled"],
+    });
+  }
+}
 function refinePublishedTime(
   item: { update: string | null; updateTime?: unknown },
   context: z.RefinementCtx,
@@ -132,8 +149,9 @@ function refinePublishedTime(
 }
 const checkedWeatherPointSchema =
   weatherPointSchema.superRefine(refinePublishedTime);
-const checkedOperationItemSchema =
-  operationItemSchema.superRefine(refinePublishedTime);
+const checkedOperationItemSchema = operationItemSchema
+  .superRefine(refinePublishedTime)
+  .superRefine(refineScheduled);
 const operationItemsSchema = z.array(checkedOperationItemSchema).max(2_000);
 const weatherDataSchema = z
   .record(z.string().min(1).max(200), checkedWeatherPointSchema)

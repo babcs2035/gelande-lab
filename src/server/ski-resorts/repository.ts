@@ -25,6 +25,7 @@ import { isPassProgramId } from "@/shared/passPrograms";
 import {
   normalizeResortFeatureIds,
   type ResortFeatureId,
+  type ResortFeatureLinks,
 } from "@/shared/resortFeatures";
 import {
   parseEvChargers,
@@ -35,7 +36,10 @@ import {
   type YukimajiDocument,
 } from "@/shared/utils/yukimajiSummary";
 import { projectResort } from "./detailProjection";
-import { findResortFeatureIdsDirect } from "./features";
+import {
+  findResortFeatureIdsDirect,
+  findResortFeatureLinksDirect,
+} from "./features";
 import {
   mergeResortSummary,
   type ResortMergeRequest,
@@ -212,6 +216,7 @@ const projectMapResort = (
   { evChargers, yukiMagi, passPrograms, ...resort }: MapResortRow,
   yukimajiByResortId: Map<string, string>,
   featureIdsByResortId: Map<string, ResortFeatureId[]>,
+  featureLinksByResortId: Map<string, ResortFeatureLinks>,
   operatingPeriodsByResortId: Map<string, OperatingPeriodRange[]>,
   sessionDaysByResortId: Map<string, ResortSessionDays>,
 ) => ({
@@ -225,6 +230,13 @@ const projectMapResort = (
   featureIds: normalizeResortFeatureIds(
     withSourceResorts(featureIdsByResortId, resort),
   ),
+  /** 施設の案内ページ。結合先に無い種類は結合元のページを使う。スクールは一覧を組み立てる側で足す */
+  featureLinks: Object.assign(
+    {},
+    ...[resort.id, ...resort.sourceResortIds]
+      .map(id => featureLinksByResortId.get(id))
+      .reverse(),
+  ) as ResortFeatureLinks,
   /** 人またはAIが入れた、今季の営業する期間。無ければクローラーの本数で営業を決める */
   operatingPeriods: withSourceResorts(operatingPeriodsByResortId, resort),
   /** 対象スキー場一覧に載っているシーズン券・キッズパス（src/shared/passPrograms.ts の id） */
@@ -297,22 +309,29 @@ async function findLatestTicketSeasonExtrasDirect() {
 
 export async function findSkiResortsForMapDirect() {
   // 絞り込みに使う集計は、一覧と同じ読み出しに載せる（画面からの問い合わせを増やさない）
-  const [rows, ticketExtras, featureIdsByResortId, operatingPeriods] =
-    await Promise.all([
-      prisma.skiResort.findMany({
-        where: publicResortWhere,
-        select: mapResortSelect,
-        orderBy: { nameJa: "asc" },
-      }),
-      findLatestTicketSeasonExtrasDirect(),
-      findResortFeatureIdsDirect(),
-      findCurrentOperatingPeriodsDirect(),
-    ]);
+  const [
+    rows,
+    ticketExtras,
+    featureIdsByResortId,
+    featureLinksByResortId,
+    operatingPeriods,
+  ] = await Promise.all([
+    prisma.skiResort.findMany({
+      where: publicResortWhere,
+      select: mapResortSelect,
+      orderBy: { nameJa: "asc" },
+    }),
+    findLatestTicketSeasonExtrasDirect(),
+    findResortFeatureIdsDirect(),
+    findResortFeatureLinksDirect(),
+    findCurrentOperatingPeriodsDirect(),
+  ]);
   return rows.map(row =>
     projectMapResort(
       row,
       ticketExtras.yukimajiByResortId,
       featureIdsByResortId,
+      featureLinksByResortId,
       operatingPeriods,
       ticketExtras.sessionDaysByResortId,
     ),

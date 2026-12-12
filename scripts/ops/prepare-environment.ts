@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import {
   communityKeys,
   loginKeys,
+  newsWatchKeys,
   type ProductionSettings,
   tokenKeys,
   validateSettings,
@@ -146,7 +147,7 @@ function applyDeploymentSettings(
       (key === "CRAWLER_API_TOKEN" ? appEnv.CRAWLER_API_TOKEN : "") ||
       "";
   }
-  for (const key of communityKeys)
+  for (const key of [...communityKeys, ...newsWatchKeys])
     result[key] = updates[key] || appEnv[key] || "";
   for (const [key, fallback] of Object.entries({
     CRAWLER_ARTIFACT_RETENTION_DAYS: "30",

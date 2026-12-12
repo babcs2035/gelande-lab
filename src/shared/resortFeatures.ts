@@ -33,3 +33,15 @@ export const normalizeResortFeatureIds = (
     feature => feature.id,
   );
 };
+
+/**
+ * 施設の案内ページ。絞り込みで施設を選んだとき、一覧カード・詳細からすぐ開けるようにする。
+ * キッズパーク・スノーパークは公式リンク（resort_links）、スクールはリンク文書から1件ずつ選ぶ。
+ * スクールはスキーとスノーボードで別のページのことがあるので分けて持つ。
+ */
+export type ResortFeatureLinks = {
+  kidsPark?: string;
+  snowPark?: string;
+  skiSchool?: string;
+  snowboardSchool?: string;
+};

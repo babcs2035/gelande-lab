@@ -1942,7 +1942,7 @@ console.log("== 分類フィールドの廃止（product_type / offer_type） ==
     JSON.stringify(byLabel("ナイター")),
   );
   assert(
-    "covers_hours_types は1日券・複数日券・時間帯固定券にのみ付く",
+    "covers_hours_types は1日券・複数日券・時間帯固定券・初回利用からN時間券にのみ付く",
     data.products.every(
       (p) =>
         p.covers_hours_types == null ||
@@ -1951,6 +1951,7 @@ console.log("== 分類フィールドの廃止（product_type / offer_type） ==
           "consecutive_days",
           "selectable_days",
           "fixed_time_window",
+          "hours_from_first_use",
         ].includes(p.validity.mode),
     ),
     JSON.stringify(
@@ -1986,6 +1987,39 @@ console.log("== 分類フィールドの廃止（product_type / offer_type） ==
       result.status !== 0 &&
         /fixed_time_window.*covers_hours_types が必須/.test(output),
       output,
+    );
+
+    // 日中のみ・ナイターのみと公式が書く時間券には営業区分を付けられる。
+    // 回数券には付けられない（fixture の1日券の validity を書き換えて確かめる）
+    const coversRuleOutput = (name, validity) => {
+      const copy = JSON.parse(JSON.stringify(data));
+      const product = copy.products.find(
+        (p) => p.validity?.mode === "calendar_day",
+      );
+      product.validity = { ...product.validity, ...validity };
+      product.covers_hours_types = ["regular"];
+      const file = path.join(hoursBandDir, name);
+      fs.writeFileSync(file, JSON.stringify(copy));
+      const ruleResult = run(SCRIPTS.taxonomy, [file]);
+      return `${ruleResult.stdout}${ruleResult.stderr}`;
+    };
+    const hoursOutput = coversRuleOutput("hours-daytime-only.json", {
+      mode: "hours_from_first_use",
+      hours: 4,
+    });
+    assert(
+      "初回利用からN時間券には covers_hours_types を付けられる（日中のみの4時間券）",
+      !/営業区分という概念が無い/.test(hoursOutput),
+      hoursOutput,
+    );
+    const ridesOutput = coversRuleOutput("rides-with-covers.json", {
+      mode: "rides",
+      rides: 11,
+    });
+    assert(
+      "回数券には covers_hours_types を付けられない",
+      /営業区分という概念が無い/.test(ridesOutput),
+      ridesOutput,
     );
   } finally {
     fs.rmSync(hoursBandDir, { recursive: true, force: true });

@@ -127,6 +127,7 @@ jobs:
           DISABLE_CRAWLER_SCHEDULER: 'true'
           DISABLE_EDIT_REQUEST_JOBS: 'true'
           DISABLE_COMMUNITY_MODERATION: 'true'
+          DISABLE_NEWS_WATCH: 'true'
           RUSUTSU_DIST_DIR: .next-qa
           RUSUTSU_CSP_ENFORCE: 'true'
           OFFLINE_TEST_URL: http://127.0.0.1:3001/rusutsu
@@ -311,6 +312,13 @@ jobs:
           COMMUNITY_MODERATION_TOKEN: ${{ secrets.COMMUNITY_MODERATION_TOKEN }}
           COMMUNITY_MODERATION_MODEL: ${{ vars.COMMUNITY_MODERATION_MODEL }}
           CONTRIBUTION_TRUST_PROXY: ${{ vars.CONTRIBUTION_TRUST_PROXY }}
+          INSTAGRAM_GRAPH_USER_ID: ${{ secrets.INSTAGRAM_GRAPH_USER_ID }}
+          INSTAGRAM_GRAPH_TOKEN: ${{ secrets.INSTAGRAM_GRAPH_TOKEN }}
+          INSTAGRAM_GRAPH_CALLS_PER_HOUR: ${{ vars.INSTAGRAM_GRAPH_CALLS_PER_HOUR }}
+          FACEBOOK_GRAPH_TOKEN: ${{ secrets.FACEBOOK_GRAPH_TOKEN }}
+          FACEBOOK_GRAPH_CALLS_PER_HOUR: ${{ vars.FACEBOOK_GRAPH_CALLS_PER_HOUR }}
+          THREADS_GRAPH_TOKEN: ${{ secrets.THREADS_GRAPH_TOKEN }}
+          THREADS_GRAPH_CALLS_PER_HOUR: ${{ vars.THREADS_GRAPH_CALLS_PER_HOUR }}
         run: mise exec -- node scripts/ops/production-settings.ts
 
       - name: Prepare staging settings from GitHub

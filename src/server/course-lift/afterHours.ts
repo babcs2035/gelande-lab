@@ -15,6 +15,9 @@ export {
  * 台帳（latest_status_after_hours.json）に「戻す」と登録したスキー場だけ、
  * 15時から翌朝9時までの取得で、その日（朝9時から）に一度でも ○ だった行を ○ のまま出す
  * （basis: "day"）。登録していないスキー場には何もしない。
+ *
+ * 公式が次の営業の予定を出しているとき（運行待ちなど。クローラーが ○ の行に scheduled を付ける）は、
+ * その取得を持ち越さず、公式のまま出す。予定の ○ は「その日に動いた」にも数えない。
  */
 
 type LedgerEntry = { afterHours?: unknown };
@@ -30,7 +33,17 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isOpen = (status: unknown) =>
   typeof status === "string" && ["○", "〇", "◯"].includes(status.trim());
 
-/** その日に ○ だった行の名前（正規化済み）を、取得結果の並びから集める。 */
+/** 動かすと決まっているだけで、いまは動いていない行か（クローラーが付ける印）。 */
+const isScheduled = (item: Record<string, unknown>) => item.scheduled === true;
+
+/** 取得結果に、次の営業の予定の行（scheduled）が1つでもあるか。 */
+export const hasScheduledRows = (data: unknown): boolean =>
+  Array.isArray(data) && data.some(item => isRecord(item) && isScheduled(item));
+
+/**
+ * その日に ○ だった行の名前（正規化済み）を、取得結果の並びから集める。
+ * 予定の ○（scheduled）は動いた実績ではないので数えない。
+ */
 export const collectOpenedNames = (
   snapshots: readonly unknown[],
   normalizeName: (name: string) => string,
@@ -40,7 +53,9 @@ export const collectOpenedNames = (
     if (!Array.isArray(data)) continue;
     for (const item of data) {
       if (!isRecord(item) || typeof item.name !== "string") continue;
-      if (isOpen(item.status)) names.add(normalizeName(item.name));
+      if (isOpen(item.status) && !isScheduled(item)) {
+        names.add(normalizeName(item.name));
+      }
     }
   }
   return names;
@@ -49,7 +64,7 @@ export const collectOpenedNames = (
 /**
  * 1行ぶんの表示用の状態。公式の状態を変えたときだけ basis が付く。
  *
- * その日に動いたリフトは、夜に公式が ×（運休・本日営業終了）でも △（運行待ち・準備中）でも ○ で出す。
+ * その日に動いたリフトは、夜に公式が ×（運休・本日営業終了）でも △（待機・準備中）でも ○ で出す。
  * コースの △ は「一部滑走可」で滑れる状態なので、そのまま出す。
  */
 export const projectAfterHoursStatus = (input: {

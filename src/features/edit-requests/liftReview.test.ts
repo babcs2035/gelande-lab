@@ -107,3 +107,28 @@ test("固定IDで同じリフトの設備と位置の変更をまとめる", () 
     "ゴンドラ",
   );
 });
+
+test("「表示しない」の付け外しを、確認画面で読める言葉で出す", () => {
+  const next = structuredClone(plan);
+  const hidden = feature("A杉ノ原ゴンドラ", 138.2, idB);
+  hidden.properties = {
+    ...hidden.properties,
+    hidden: true,
+  } as typeof hidden.properties;
+  next.documents[0].content = document([
+    hidden,
+    feature("三田原第3高速リフト", 138.1, idA),
+  ]);
+  const item = buildLiftReview(next).items.find(row => row.id === idB);
+  assert.equal(item?.status, "changed");
+  assert.deepEqual(
+    item?.fields.find(field => field.key === "hidden"),
+    {
+      key: "hidden",
+      label: "サイトでの表示",
+      before: "表示する",
+      after: "表示しない",
+      changed: true,
+    },
+  );
+});

@@ -28,6 +28,8 @@ export type EditorCourse = {
   originalSkiId: string;
   name: string;
   unnamed: boolean;
+  // サイトに表示しない（データは残す）。古い下書きには無いので、無ければ表示する扱い
+  hidden?: boolean;
   grouping?: CourseGrouping | null;
   groupingReviewed?: string;
   coordinates: LngLat[];

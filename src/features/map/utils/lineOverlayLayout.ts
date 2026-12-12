@@ -27,14 +27,21 @@ import {
 
 export type OverlayKind = "course" | "lift";
 
-/** 名前の前に添える営業状況の印。tone は一覧の ○△× と同じ色分けに使う */
+/**
+ * 名前の前に添える営業状況の印。白い丸の下地に形（○△×?）だけで描き、
+ * 色は名前と同じにする（線が難易度・斜度で色分けされているので、印まで
+ * 色を変えると読み分けにくい）
+ */
 export type LabelMark = {
   symbol: "○" | "△" | "×" | "?";
   tone: "open" | "limited" | "closed" | "unknown";
 };
 
-/** 印と名前の間の空き（文字の大きさに対する割合） */
-export const LABEL_MARK_GAP_EM = 0.25;
+/** 印の白い丸の直径（文字の大きさに対する割合）。CSS の .finalized-line-label-mark と揃える */
+export const LABEL_MARK_SIZE_EM = 1.6;
+
+/** 印と名前の間の空き（文字の大きさに対する割合）。CSS と揃える */
+export const LABEL_MARK_GAP_EM = 0.3;
 
 export type LabelSource = {
   kind: OverlayKind;
@@ -131,10 +138,17 @@ const shiftAwayFromPoints = ({
   return options[0] ?? null;
 };
 
-/** コース名・リフト名の文字サイズ。globals.css の --map-label-font-size と揃える */
+/**
+ * コース名・リフト名の文字サイズの既定（文字サイズ設定が最大・PC のとき）。
+ * 実際の大きさは globals.css の --map-label-font-size が端末の文字サイズ設定で
+ * 決めるので、地図側はそれを読んで labelFontSize に渡す
+ */
 export const MAP_LABEL_FONT_SIZE = 14;
 
-export const getLabelFontSize = (_zoom: number) => MAP_LABEL_FONT_SIZE;
+export const getLabelFontSize = (
+  _zoom: number,
+  labelFontSize = MAP_LABEL_FONT_SIZE,
+) => labelFontSize;
 
 export const getLabelFont = (fontSize: number) =>
   `700 ${fontSize}px "Murecho", sans-serif`;
@@ -166,14 +180,17 @@ export const collectLabelCandidates = ({
   zoom,
   twoLabelMinLength,
   measureWidth,
+  labelFontSize,
 }: {
   sources: LabelSource[];
   zoom: number;
   /** これ以上長い線だけ 2 箇所に名前を出す */
   twoLabelMinLength: number;
   measureWidth: (text: string, fontSize: number) => number;
+  /** 画面での文字の大きさ（--map-label-font-size）。省くと既定 */
+  labelFontSize?: number;
 }): LabelCandidate[] => {
-  const fontSize = getLabelFontSize(zoom);
+  const fontSize = getLabelFontSize(zoom, labelFontSize);
   const labelHeight = fontSize + 3;
   const candidates: LabelCandidate[] = [];
 
@@ -182,8 +199,7 @@ export const collectLabelCandidates = ({
     if (!line) continue;
 
     const markWidth = source.mark
-      ? measureWidth(source.mark.symbol, fontSize) +
-        fontSize * LABEL_MARK_GAP_EM
+      ? fontSize * (LABEL_MARK_SIZE_EM + LABEL_MARK_GAP_EM)
       : 0;
     const labelWidth = measureWidth(source.name, fontSize) + markWidth + 2;
     if (labelWidth > line.length * MAX_LABEL_LINE_RATIO) continue;
@@ -245,7 +261,10 @@ export const collectLabelCandidates = ({
       // 天地が逆になることがあるので、そこだけ 180° 折り返す。
       const angle = toUprightAngle(anchor.angle);
       const boxWidth = labelWidth;
-      const boxHeight = labelHeight;
+      // 印の白い丸は文字より高いので、重なりの判定はその高さで取る
+      const boxHeight = source.mark
+        ? Math.max(labelHeight, fontSize * LABEL_MARK_SIZE_EM)
+        : labelHeight;
 
       candidates.push({
         score,
@@ -304,6 +323,150 @@ export const placeLabelCandidates = (
 
     placedRects.push(rect);
     placements.push(candidate.placement);
+  }
+
+  return placements;
+};
+
+/** 印だけの丸の直径（px）。縮小時は小さく、寄せるにつれて名前の横の印と同じ大きさまで育てる */
+const MARK_ONLY_MIN_SIZE_PX = 12;
+const MARK_GROW_FROM_ZOOM = 12;
+const MARK_GROW_TO_ZOOM = 14.5;
+
+/**
+ * 縮小時の 0 から、寄せた時の 1 まで。地図の上の印（営業状況の印・ライブカメラの印）を
+ * 同じ調子で大きくするのに使う
+ */
+export const getMapMarkGrowth = (zoom: number) =>
+  Math.max(
+    0,
+    Math.min(
+      1,
+      (zoom - MARK_GROW_FROM_ZOOM) / (MARK_GROW_TO_ZOOM - MARK_GROW_FROM_ZOOM),
+    ),
+  );
+
+export const getMarkOnlySize = (
+  zoom: number,
+  labelFontSize = MAP_LABEL_FONT_SIZE,
+) => {
+  const max = getLabelFontSize(zoom, labelFontSize) * LABEL_MARK_SIZE_EM;
+  return (
+    MARK_ONLY_MIN_SIZE_PX +
+    (max - MARK_ONLY_MIN_SIZE_PX) * getMapMarkGrowth(zoom)
+  );
+};
+
+/** 印だけを置くときに、他の線から空ける距離（px）。線の太さの半分と縁を含む */
+export const MARK_ONLY_LINE_CLEARANCE_PX = 4;
+
+/** 印だけを置く線。positions は良い順の置き場所（courseMarkPlan で前もって決める） */
+export type MarkOnlyTarget = {
+  id: string;
+  kind: OverlayKind;
+  primaryId: string;
+  mark: LabelMark;
+  /** 画面上の点列 */
+  points: LayoutPoint[];
+  /** 線の実際の長さ（m）。画面の 1px が何 m かを出すのに使う */
+  lengthM: number;
+  positions: { fraction: number; clearanceM: number }[];
+};
+
+/**
+ * 営業状況の印だけを置く。どの線にも 1 つずつ必ず置く。
+ * 長い線から順に、前もって決めた良い順の位置で試す。
+ * 1 巡目: 他の線から丸 1 つぶん離れていて、置いた名前・印と重ならない位置
+ * 2 巡目: 他の線にはかかってよいが、名前・印とは重ならない位置
+ * 3 巡目: いちばん良い位置に重ねて置く（印の有る無しがまだらにならないように）
+ * 印は回さない（△を傾けない）。
+ */
+export const placeMarkOnlyLabels = ({
+  targets,
+  zoom,
+  placedRects,
+  padding,
+  labelFontSize,
+}: {
+  targets: MarkOnlyTarget[];
+  zoom: number;
+  placedRects: OrientedRect[];
+  padding: number;
+  /** 画面での文字の大きさ（--map-label-font-size）。省くと既定 */
+  labelFontSize?: number;
+}): LabelPlacement[] => {
+  const size = getMarkOnlySize(zoom, labelFontSize);
+  // 要素の文字の大きさから丸の大きさ（1.4em）が決まるので、逆算して渡す
+  const fontSize = size / LABEL_MARK_SIZE_EM;
+  const clearancePx = size / 2 + MARK_ONLY_LINE_CLEARANCE_PX;
+  const placements: LabelPlacement[] = [];
+
+  const lines = targets
+    .flatMap(target => {
+      const line = createProjectedLine(target.points);
+      return line && target.positions.length > 0 ? [{ target, line }] : [];
+    })
+    .sort((a, b) => b.line.length - a.line.length);
+
+  const toRect = (point: LayoutPoint): OrientedRect => ({
+    cx: point.x,
+    cy: point.y,
+    halfWidth: size / 2 + padding,
+    halfHeight: size / 2 + padding,
+    angle: 0,
+  });
+  const place = (
+    { target }: (typeof lines)[number],
+    point: LayoutPoint,
+    rect: OrientedRect,
+  ) => {
+    placedRects.push(rect);
+    placements.push({
+      id: `${target.kind}:${target.id}:mark`,
+      kind: target.kind,
+      selectId: target.primaryId,
+      name: "",
+      mark: target.mark,
+      x: point.x,
+      y: point.y,
+      angle: 0,
+      isSelected: false,
+      isMuted: false,
+      fontSize,
+      boxWidth: size,
+      boxHeight: size,
+    });
+  };
+  const tryPlace = (entry: (typeof lines)[number], avoidLines: boolean) => {
+    const metersPerPixel = entry.target.lengthM / entry.line.length;
+    for (const position of entry.target.positions) {
+      if (avoidLines && position.clearanceM / metersPerPixel < clearancePx) {
+        continue;
+      }
+      const point = getPointAtDistance(
+        entry.line,
+        entry.line.length * position.fraction,
+      );
+      const rect = toRect(point);
+      if (placedRects.some(placed => orientedRectsOverlap(rect, placed))) {
+        continue;
+      }
+      place(entry, point, rect);
+      return true;
+    }
+    return false;
+  };
+
+  const second = lines.filter(entry => !tryPlace(entry, true));
+  const third = second.filter(entry => !tryPlace(entry, false));
+  for (const entry of third) {
+    const best = entry.target.positions[0];
+    if (!best) continue;
+    const point = getPointAtDistance(
+      entry.line,
+      entry.line.length * best.fraction,
+    );
+    place(entry, point, toRect(point));
   }
 
   return placements;

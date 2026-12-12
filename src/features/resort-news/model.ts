@@ -324,15 +324,48 @@ export const resortNewsReplacedKinds = (
       );
 };
 
+/** AIが書いた一言の明暗 */
+export const RESORT_NEWS_BRIEF_TONES = ["bright", "dark", "neutral"] as const;
+export type ResortNewsBriefTone = (typeof RESORT_NEWS_BRIEF_TONES)[number];
+
+export const isResortNewsBriefTone = (
+  value: string | null | undefined,
+): value is ResortNewsBriefTone =>
+  RESORT_NEWS_BRIEF_TONES.some(tone => tone === value);
+
 /** 画面へ渡す1件 */
 export type ResortNewsView = {
   id: string;
   kind: ResortNewsKind;
+  /** 一言。briefTone があるときは題名 */
   text: string;
+  /** 補足。briefTone があるときは一文のまとめ */
   body: string | null;
+  /**
+   * AIが書いた一言（題名＋一文）の明暗。あるときは種類のラベルを出さず、題名をそのまま出す。
+   * 無いとき（管理画面の投稿）は、種類のラベル＋一言で出す
+   */
+  briefTone?: ResortNewsBriefTone | null;
   sourceUrl: string | null;
   /** 掲載した日時（ISO 8601） */
   publishedAt: string;
+};
+
+/**
+ * AIの一言の題名は「呼び名＋空白＋要点」（例: 野沢 28日オープン延期）。
+ * スキー場の名前の下に出す画面（一覧のカード・詳細）では、先頭の呼び名を外して要点だけにする。
+ * 先頭の語がそのスキー場の名前の一部でなければ、そのまま出す。
+ */
+export const resortNewsHeadline = (
+  title: string,
+  names: readonly (string | null | undefined)[],
+): string => {
+  const match = /^(\S{2,})[ 　]+(\S.*)$/u.exec(title.trim());
+  if (!match) return title;
+  const [, head, rest] = match;
+  return names.some(name => name && (name === head || name.includes(head)))
+    ? rest
+    : title;
 };
 
 /** 優先順（休止・延期が先），同じ種類なら新しい順に並べる．先頭を一覧のカードに出す */

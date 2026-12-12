@@ -111,6 +111,7 @@ node --import tsx .claude/skills/update-ski-crawler-comment-news/scripts/comment
    親が目で確かめたスキー場と `check` だけのスキー場の区別。
 
 本番へは送らない。コミットとクローラーの配備のあと、定期実行で入る。
+クローラーのファイルを単体で直接実行しない（`node --import tsx src/private/scripts/crawl_latest/resorts/<id>.ts`）。`.env.local` の `API_BASE_URL` が本番を指していると、実行結果が本番のAPIへ送られる。実行して確かめるのは `check … --crawl`（手元保存で走る）か、`node --import tsx scripts/runCrawlLatestBatch.ts --local-files --resort <id>` にする。
 お知らせの項目は、本番のAPIが受け取れる版になっていれば保存され、古い版なら項目だけを外して送り直すので、コース・リフトの保存は止まらない。
 
 ## 完了条件
