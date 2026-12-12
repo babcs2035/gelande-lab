@@ -479,10 +479,11 @@ try {
     const adminContext = await browser.newContext({
       viewport: { width: 1280, height: 900 },
     });
+    const accountEmail = "browser-test@example.invalid";
     const sessionToken = await encode({
       secret: authSecret,
       salt: "authjs.session-token",
-      token: { id: adminId, sub: adminId },
+      token: { id: adminId, sub: adminId, email: accountEmail },
     });
     await adminContext.addCookies([
       {
@@ -524,7 +525,14 @@ try {
       if (request.url().endsWith("/api/community/queries")) accountQueries++;
     });
     await adminPage.goto(`${baseUrl}/account/community`);
-    await adminPage.getByRole("heading", { name: "公開名" }).waitFor();
+    const accountSettings = adminPage.getByRole("dialog", {
+      name: "アカウント設定",
+    });
+    await accountSettings.getByRole("textbox", { name: "表示名" }).waitFor();
+    await accountSettings
+      .getByRole("heading", { name: "Google アカウント情報" })
+      .waitFor();
+    await accountSettings.getByText(accountEmail, { exact: true }).waitFor();
     await adminPage.goto(`${baseUrl}/account/posts`);
     await adminPage
       .getByText("試験用の現地レポート本文", { exact: true })
