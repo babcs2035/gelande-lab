@@ -13,7 +13,7 @@ import { createWriteStream } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { PATHS, SEVERITY, listArg, readJson, runCli, runDir, today, writeJson, writeText } from "./lib.mjs";
+import { PATHS, SEVERITY, listArg, loadFollowUps, loadKnown, markKnown, readJson, runCli, runDir, today, writeJson, writeText } from "./lib.mjs";
 
 const SKILLS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const script = (...parts) => path.join(SKILLS, ...parts);
@@ -59,8 +59,8 @@ const fromResult = result => ({
   notes: result.notes ?? [],
 });
 
-/** maintain-ski-trail-maps の report.json */
-function fromTrailMaps(report) {
+/** maintain-ski-trail-maps の report.json。既知の問題（area: "maps"）はここで分ける */
+function fromTrailMaps(report, known = []) {
   const level = { broken: "high", "stale-suspect": "medium", "page-missing": "medium", "display-warn": "low" };
   const findings = report.resorts
     .filter(r => level[r.status])
@@ -68,11 +68,12 @@ function fromTrailMaps(report) {
       const flags = r.flags.filter(f => SEVERITY[f.severity] >= 1);
       return { id: r.id, name: r.name, severity: level[r.status], code: r.status, message: flags.map(f => f.message).slice(0, 3).join(" ／ "), url: r.mapPageUrls?.[0]?.url ?? r.maps?.[0]?.url };
     });
-  const ids = findings.filter(f => f.severity !== "low").map(f => f.id);
+  const open = markKnown(findings, known).filter(f => !f.known);
+  const ids = open.filter(f => f.severity !== "low").map(f => f.id);
   return {
     checked: report.resorts.length,
-    counts: countOf(findings, report.resorts.length),
-    findings,
+    counts: { ...countOf(open, report.resorts.length), known: findings.length - open.length },
+    findings: open,
     handoff: ids.length ? [{ skill: "maintain-ski-trail-maps", what: "表示できない・古い疑いのマップを公式の現行マップへ差し替える（tasks.json）", ids }] : [],
     notes: [`状態: ${Object.entries(report.summary).map(([k, v]) => `${k} ${v}`).join("・")}`],
   };
@@ -102,7 +103,7 @@ function countOf(findings, checked) {
 
 async function loadArea(area, dir) {
   const base = path.join(dir, area.key);
-  if (area.key === "maps") return fromTrailMaps(await readJson(path.join(base, "report.json")));
+  if (area.key === "maps") return fromTrailMaps(await readJson(path.join(base, "report.json")), await loadKnown("maps"));
   if (area.key === "yukimaji") return fromYukimaji(await readJson(path.join(base, "report.json")));
   return fromResult(await readJson(path.join(base, "result.json")));
 }
@@ -142,6 +143,15 @@ async function merge(dir, runs = []) {
   }
   if (!any) lines.push("ありません。", "");
 
+  const followUps = await loadFollowUps();
+  if (followUps.length) {
+    const title = key => AREAS.find(a => a.key === key)?.title ?? key;
+    const sorted = followUps.toSorted((x, y) => Number(y.due) - Number(x.due) || String(x.recheckAfter ?? "").localeCompare(String(y.recheckAfter ?? "")));
+    lines.push(`## 前回からの持ち越し（${followUps.length}件。今回確かめるもの ${followUps.filter(f => f.due).length}件。follow-ups.json）`, "", "| いつ | 種類 | 対象 | すること | 理由 | URL |", "|---|---|---|---|---|---|");
+    for (const f of sorted) lines.push(`| ${f.due ? "今回確かめる" : `${f.recheckAfter} 以降`} | ${title(f.area)} | ${cell(f.name ? `${f.name}（${f.id}）` : f.id)} | ${cell(f.todo)} | ${cell(f.reason)} | ${f.url ? `<${f.url}>` : ""} |`);
+    lines.push("");
+  }
+
   const handoff = done.flatMap(a => a.handoff.map(h => ({ ...h, from: a.title, area: a.key })));
   lines.push("## 次に回す先", "");
   if (!handoff.length) lines.push("ありません。", "");
@@ -160,6 +170,7 @@ async function merge(dir, runs = []) {
     totals,
     areas: areas.map(a => (a.missing ? { key: a.key, title: a.title, missing: true, error: a.error } : { key: a.key, title: a.title, skill: a.skill, checked: a.checked, counts: a.counts, minutes: a.minutes, handoff: a.handoff })),
     handoff,
+    followUps,
   });
   console.log(JSON.stringify({ dir, summary: path.join(dir, "summary.md"), totals, missing: failed.map(a => a.key) }));
   return failed.length;
