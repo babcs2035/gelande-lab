@@ -40,6 +40,7 @@ elif args[0]=='inspect':
     if '--format' not in args: print((root/'containers.json').read_text())
     elif '.State.Running' in args[args.index('--format')+1]: print('false' if mode=='stopped-db' else 'true')
     elif '.Image' in args[args.index('--format')+1]: print('sha256:'+'a'*64)
+    elif '.Name' in args[args.index('--format')+1]: print('/'+os.environ['APP_CONTAINER_NAME'])
     elif 'Labels' in args[args.index('--format')+1]: print('test-project')
 elif args[0:2]==['container','inspect']:
     if mode=='legacy-names': sys.exit(1)
@@ -74,7 +75,7 @@ elif args[0]=='run' and '--workdir' in args:
         sys.exit(0)
     sys.exit(subprocess.run([os.environ['OPS_TEST_NODE']]+script).returncode)
 elif args[0]=='compose':
-    if args[-3:]==['ps','-q','app']: print('new-app-container-id')
+    if args[-3:-1]==['ps','-q'] and args[-1] in ('app','app-sta'): print('new-app-container-id')
     elif any('routes-manifest.json' in a for a in args): print('/build-prefix')
     elif '--format' in args:
         app={k:os.environ.get(k,'') for k in ['AUTH_URL','API_BEARER_TOKEN']}
@@ -187,6 +188,41 @@ test("deployment migrates the DB and requires public readiness without a fingerp
       result.stdout + result.stderr,
       /sentinel-db-password|sentinel-auth-secret/,
     );
+  } finally {
+    f.clean();
+  }
+});
+
+test("staging readiness and map worker verification stay within the deployment host", () => {
+  const f = fixture();
+  try {
+    const containers = existingContainers();
+    const app = containers[1];
+    app.Config.Labels["com.docker.compose.service"] = "app-sta";
+    app.Config.Env.push(`API_BEARER_TOKEN=${settings.API_BEARER_TOKEN}`);
+    writeFileSync(
+      path.join(f.root, "containers.json"),
+      JSON.stringify(containers),
+    );
+    const result = f.run("deploy.sh", {
+      APP_CONTAINER_NAME: "gelande-lab-sta-app",
+      OPS_TEST_FAILURE: "readiness",
+      RUSUTSU_SETTINGS_B64: Buffer.from(
+        JSON.stringify({
+          API_BASE_URL: "https://staging.example.test",
+          PRODUCTION_API_BASE_URL: settings.API_BASE_URL,
+        }),
+      ).toString("base64"),
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const calls = f.calls();
+    assert.match(calls, /up -d --wait --wait-timeout 180 --no-deps app-sta/u);
+    assert.match(
+      calls,
+      /curl http:\/\/127\.0\.0\.1:13000\/build-prefix\/map-sw\.js/u,
+    );
+    assert.doesNotMatch(calls, /(?:check-readiness\.ts|curl) https:\/\//u);
+    assert.match(calls, /deployment-image\.ts record/u);
   } finally {
     f.clean();
   }

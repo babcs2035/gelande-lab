@@ -152,17 +152,19 @@ fi
 # Canonical migration and document writes update their own features transactionally.
 # Recovery rebuilds use the existing CLI only after an operator-directed backup.
 compose up -d --wait --wait-timeout 180 --no-deps "$OPS_APP_SERVICE"
-compose exec -T "$OPS_APP_SERVICE" node scripts/ops/check-readiness.ts "$API_BASE_URL"
 local_base_path="$(compose exec -T "$OPS_APP_SERVICE" node --print 'require("./.next/routes-manifest.json").basePath')"
-for worker_url in \
-  "http://127.0.0.1:${APP_PORT:-3000}${local_base_path}/map-sw.js" \
-  "${API_BASE_URL%/}/map-sw.js"; do
+worker_urls=("http://127.0.0.1:${APP_PORT:-3000}${local_base_path}/map-sw.js")
+# ステージングの公開オリジンは認証で保護されている．
+if [[ "$OPS_APP_SERVICE" == app ]]; then
+  compose exec -T "$OPS_APP_SERVICE" node scripts/ops/check-readiness.ts "$API_BASE_URL"
+  worker_urls+=("${API_BASE_URL%/}/map-sw.js")
+fi
+for worker_url in "${worker_urls[@]}"; do
   curl --fail --silent --show-error --max-time 10 "$worker_url" \
     | cmp -s - "$worker_override" \
     || ops_die 'Served map worker differs from the pinned private override.'
 done
-# Record image identity only after the running container and public readiness
-# both confirm the requested immutable SHA image.
+# Record the requested image only after startup and readiness checks pass.
 image_id="$(docker image inspect --format '{{.Id}}' "$APP_IMAGE")"
 image_digest="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$APP_IMAGE" | awk -v prefix="$image_repository@" 'index($0, prefix) == 1 { print substr($0, length(prefix) + 1); exit }')"
 running_container="$(compose ps -q "$OPS_APP_SERVICE")"
@@ -176,4 +178,4 @@ running_image_id="$(docker inspect --format '{{.Image}}' "$running_container")"
 ops_node deployment-image.ts record "$DEPLOY_IMAGE_TAG" "$image_id" "$image_digest" /operations "$image_repository"
 mv "$OPS_STATE_DIR/pending.env.sh" "$OPS_STATE_DIR/runtime.env.sh"
 printf '%s\n' "$DEPLOY_IMAGE_TAG" > "$OPS_STATE_DIR/deployed-image-sha"
-printf '%s\n' 'Deployment completed; database and public readiness checks passed.'
+printf '%s\n' 'Deployment completed; database and application checks passed.'

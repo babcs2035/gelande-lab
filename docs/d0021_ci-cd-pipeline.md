@@ -69,7 +69,7 @@ Dockerfile の runner ステージは `check-runtime-files.ts`，`importCanonica
 
 ## Deploy Image to VPS
 
-配備先に応じて以下の GitHub 設定を読む．公開 URL は配備先の疎通確認と認証に使う．ビルドに埋め込む公開オリジンは両ブランチで共通である．
+配備先に応じて以下の GitHub 設定を読む．公開 URL は認証に使い，本番では配備後の疎通確認にも使う．ビルドに埋め込む公開オリジンは両ブランチで共通である．
 
 | ブランチ | SSH ホスト（Secret） | 配備ディレクトリ（Secret） | アプリのホスト側ポート（Secret） | 公開 HTTPS URL（Secret） |
 | --- | --- | --- | --- | --- |
@@ -87,6 +87,8 @@ Dockerfile の runner ステージは `check-runtime-files.ts`，`importCanonica
 5. （`main` のみ）`docker image prune -a -f` でどのコンテナも参照していないイメージを削除する．
 6. （`main` の通常リリースのみ）`scripts/ops/crawler-token.ts` でクローラー用トークンを導出する．
 7. （`main` の通常リリースのみ）SCP で `docker-compose.crawler.yml` を GitHub Environment `crawler` の Secrets で指定した Ubuntu ホストへ転送し，SSH で専用 Compose と検証済みのクローラーイメージを配備する．クローラーの定期実行は専用コンテナ内で設定する．[専用クローラーの配備と実行](d0022_crawler-deployment.md)
+
+配備時は両環境でコンテナのヘルスチェックとホスト内の `map-sw.js` の照合を行う．公開 URL の疎通と `map-sw.js` の照合は本番で行う．ステージングの公開 URL は認証で保護されている．
 
 rollback（`rollback_image_sha` 指定）では 6〜7 を実行しない（アプリのみを再配備する）．
 
