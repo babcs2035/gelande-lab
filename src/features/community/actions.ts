@@ -64,12 +64,11 @@ export async function startCommunityLogin(returnTo: string) {
   });
 }
 
-export async function saveCommunityProfile(
-  mode: "GOOGLE" | "NICKNAME" | "ANONYMOUS",
-  nickname: string,
-) {
-  return execute({ operation: "profile", mode, nickname }, () =>
-    direct.saveCommunityProfile(mode, nickname),
+/** 設定に入力された表示名を保存する．空欄の場合は匿名へ戻す． */
+export async function saveCommunityProfile(displayName: string) {
+  return execute(
+    { operation: "profile", mode: "NICKNAME", nickname: displayName },
+    () => direct.saveCommunityProfile("NICKNAME", displayName),
   );
 }
 /**

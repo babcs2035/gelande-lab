@@ -1,10 +1,17 @@
 "use client";
 
-// アカウント設定のセクション（アイコン・公開名・通知・アカウント削除）をまとめた本体。
+// アカウント設定のアイコン，表示名，Google アカウント情報，通知，削除を表示する．
 // 見出し（PanelHeader）を持たないため、アカウントメニューの dialog 内や
 // 単独ページの設定ビューの両方で同じ中身を使える。
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,7 +26,10 @@ import {
   startCommunityLogin,
 } from "@/features/community/actions";
 import {
+  COMMUNITY_NAME_MAX_LENGTH,
+  type CommunityAccount,
   type CommunityNotificationDto,
+  DEFAULT_COMMUNITY_NAME,
   REACTION_LABELS,
   type ReactionKind,
 } from "@/features/community/contract";
@@ -49,20 +59,24 @@ export type CommunitySettingsSection = "profile" | "notifications";
 export function CommunitySettingsSections({
   initial,
   section,
+  email,
+  onAccountChange,
 }: {
   initial?: CommunitySettingsInitial;
   /** 指定時はその項目だけ（アカウント dialog のタブ用）。省略時は全項目（アカウントメニュー用） */
   section?: CommunitySettingsSection;
+  email?: string | null;
+  onAccountChange?: (account: CommunityAccount) => void;
 }) {
   const initialAccount = initial?.[0].ok ? initial[0].data : null;
   const initialNotifications = initial?.[1].ok ? initial[1].data : null;
-  const [mode, setMode] = useState<"GOOGLE" | "NICKNAME" | "ANONYMOUS">(
-    initialAccount?.nameMode ?? "ANONYMOUS",
+  const nameInputId = useId();
+  const [displayName, setDisplayName] = useState(
+    initialAccount?.publicName ?? DEFAULT_COMMUNITY_NAME,
   );
-  const [nickname, setNickname] = useState(initialAccount?.publicName ?? "");
   // 保存済みの公開名とアイコン。アイコンを設定していないときの丸に名前の1文字目を出す
   const [publicName, setPublicName] = useState(
-    initialAccount?.publicName ?? "匿名",
+    initialAccount?.publicName ?? DEFAULT_COMMUNITY_NAME,
   );
   const [avatarId, setAvatarId] = useState(initialAccount?.avatarId ?? null);
   const avatarInput = useRef<HTMLInputElement>(null);
@@ -77,34 +91,41 @@ export function CommunitySettingsSections({
   const [redirecting, setRedirecting] = useState(false);
   const [busy, start] = useTransition();
 
-  const refresh = useCallback(async (prefetched?: CommunitySettingsInitial) => {
-    setLoading(true);
-    setLoadError("");
-    try {
-      const [accountResult, notificationResult] =
-        prefetched ??
-        (await Promise.all([getCommunityAccount(), getNotifications()]));
-      if (!accountResult.ok) throw new Error(accountResult.error);
-      if (!notificationResult.ok) throw new Error(notificationResult.error);
-      if (!accountResult.data) {
-        setRedirecting(true);
-        void startCommunityLogin(`${BASE_PATH}/account/community`);
-        return;
+  const refresh = useCallback(
+    async (prefetched?: CommunitySettingsInitial) => {
+      setLoading(true);
+      setLoadError("");
+      try {
+        const [accountResult, notificationResult] =
+          prefetched ??
+          (await Promise.all([getCommunityAccount(), getNotifications()]));
+        if (!accountResult.ok) throw new Error(accountResult.error);
+        if (!notificationResult.ok) throw new Error(notificationResult.error);
+        if (!accountResult.data) {
+          setRedirecting(true);
+          void startCommunityLogin(`${BASE_PATH}/account/community`);
+          return;
+        }
+        const savedName =
+          accountResult.data.publicName ?? DEFAULT_COMMUNITY_NAME;
+        setDisplayName(savedName);
+        setPublicName(savedName);
+        setAvatarId(accountResult.data.avatarId);
+        onAccountChange?.(accountResult.data);
+        setNotes(notificationResult.data.notifications);
+        setCount(notificationResult.data.unreadCount);
+      } catch (cause) {
+        setLoadError(
+          cause instanceof Error
+            ? cause.message
+            : "設定を読み込めませんでした。",
+        );
+      } finally {
+        setLoading(false);
       }
-      setMode(accountResult.data.nameMode ?? "ANONYMOUS");
-      setNickname(accountResult.data.publicName ?? "");
-      setPublicName(accountResult.data.publicName ?? "匿名");
-      setAvatarId(accountResult.data.avatarId);
-      setNotes(notificationResult.data.notifications);
-      setCount(notificationResult.data.unreadCount);
-    } catch (cause) {
-      setLoadError(
-        cause instanceof Error ? cause.message : "設定を読み込めませんでした。",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    },
+    [onAccountChange],
+  );
   useEffect(() => {
     if (!initialAccount || !initialNotifications) void refresh(initial);
   }, [initial, initialAccount, initialNotifications, refresh]);
@@ -149,6 +170,7 @@ export function CommunitySettingsSections({
           return;
         }
         setAvatarId(result.data.avatarId);
+        onAccountChange?.(result.data);
         toast.success(
           result.data.avatarId
             ? "アイコンを保存しました。"
@@ -209,63 +231,61 @@ export function CommunitySettingsSections({
         </section>
       )}
       {showProfile && (
-        <section className="space-y-2">
-          <h2 className="font-semibold">公開名</h2>
-          <p className="text-xs text-gray-600">
-            Googleの名前は選択した場合だけ表示します。
-          </p>
-          {(
-            [
-              ["GOOGLE", "Googleアカウント名"],
-              ["NICKNAME", "ニックネーム"],
-              ["ANONYMOUS", "匿名"],
-            ] as const
-          ).map(([m, label]) => (
-            <Label key={m} className="gap-2">
-              <input
-                type="radio"
-                disabled={busy}
-                checked={mode === m}
-                onChange={() => setMode(m)}
-              />
-              {label}
-            </Label>
-          ))}
-          {mode === "NICKNAME" && (
-            <Input
-              aria-label="ニックネーム"
-              maxLength={40}
-              disabled={busy}
-              className="text-sm"
-              value={nickname}
-              onChange={e => setNickname(e.target.value)}
-            />
-          )}
-          <Button
-            type="button"
-            variant="default"
-            className="font-semibold"
-            disabled={busy}
-            onClick={() =>
-              start(async () => {
-                try {
-                  const result = await saveCommunityProfile(mode, nickname);
-                  if (result.ok) {
-                    setPublicName(result.data.publicName ?? "匿名");
-                    toast.success("公開名を保存しました。");
-                  } else toast.error(result.error);
-                } catch (cause) {
-                  toast.error(
-                    cause instanceof Error
-                      ? cause.message
-                      : "保存できませんでした。",
-                  );
+        <form
+          className="space-y-2"
+          onSubmit={event => {
+            event.preventDefault();
+            if (busy) return;
+            start(async () => {
+              try {
+                const result = await saveCommunityProfile(displayName);
+                if (!result.ok) {
+                  toast.error(result.error);
+                  return;
                 }
-              })
-            }
-          >
-            公開名を保存
-          </Button>
+                const savedName =
+                  result.data.publicName ?? DEFAULT_COMMUNITY_NAME;
+                setPublicName(savedName);
+                setDisplayName(savedName);
+                onAccountChange?.(result.data);
+                toast.success("表示名を保存しました。");
+              } catch (cause) {
+                toast.error(
+                  cause instanceof Error
+                    ? cause.message
+                    : "保存できませんでした。",
+                );
+              }
+            });
+          }}
+        >
+          <Label htmlFor={nameInputId} className="font-semibold">
+            表示名
+          </Label>
+          <div className="flex items-center gap-2">
+            <Input
+              id={nameInputId}
+              placeholder={DEFAULT_COMMUNITY_NAME}
+              maxLength={COMMUNITY_NAME_MAX_LENGTH}
+              disabled={busy}
+              className="min-w-0 text-sm"
+              value={displayName}
+              onChange={event => setDisplayName(event.target.value)}
+            />
+            <Button
+              type="submit"
+              className="shrink-0 font-semibold"
+              disabled={busy}
+            >
+              保存
+            </Button>
+          </div>
+        </form>
+      )}
+      {showProfile && email && (
+        <section className="space-y-2">
+          <h2 className="font-semibold">Google アカウント情報</h2>
+          <p className="wrap-anywhere text-sm text-gray-600">{email}</p>
         </section>
       )}
       {showNotifications && (

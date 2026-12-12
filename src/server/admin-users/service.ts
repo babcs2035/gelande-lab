@@ -8,10 +8,8 @@ import { isUserRole } from "@/lib/roles";
 
 export type AdminUser = {
   id: string;
-  name: string | null;
   email: string | null;
   role: string;
-  image: string | null;
   isEnvAdmin: boolean;
 };
 
@@ -27,7 +25,7 @@ function isEnvAdmin(email: string | null): boolean {
 export async function readAdminUsers(): Promise<AdminUser[]> {
   await requireAdmin();
   const users = await prisma.user.findMany({
-    select: { id: true, name: true, email: true, role: true, image: true },
+    select: { id: true, email: true, role: true },
     orderBy: { id: "asc" },
   });
   return users.map(user => ({ ...user, isEnvAdmin: isEnvAdmin(user.email) }));

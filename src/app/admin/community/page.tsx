@@ -11,6 +11,7 @@ import {
   reviewCommunityContent,
   setCommunitySuspension,
 } from "@/server/community/admin";
+import { communityDisplayName } from "@/server/community/repository";
 import { BASE_PATH } from "@/shared/utils/basePath";
 
 function ReviewButtons({
@@ -67,7 +68,7 @@ export default async function CommunityAdminPage({
         take: 50,
         skip: (page - 1) * 50,
         include: {
-          author: { select: { id: true, publicName: true } },
+          author: { select: { id: true, publicName: true, nameMode: true } },
           photos: { select: { id: true, width: true, height: true } },
           entries: { orderBy: { position: "asc" } },
         },
@@ -79,7 +80,7 @@ export default async function CommunityAdminPage({
       prisma.communityPost.count({ where: { status: "HIDDEN" } }),
       prisma.user.findMany({
         where: { suspendedAt: { not: null } },
-        select: { id: true, publicName: true },
+        select: { id: true, publicName: true, nameMode: true },
         take: 100,
       }),
     ]);
@@ -159,7 +160,7 @@ export default async function CommunityAdminPage({
             className="space-y-2 rounded border bg-white p-3"
           >
             <div className="flex flex-wrap gap-2">
-              <strong>{post.author.publicName ?? "匿名"}</strong>
+              <strong>{communityDisplayName(post.author)}</strong>
               <span>
                 現地レポート · {post.observedOn} {post.observedTime} ·{" "}
                 {post.status === "HIDDEN" ? "非表示" : "公開中"}
@@ -250,7 +251,7 @@ export default async function CommunityAdminPage({
             action={setCommunitySuspension}
             className="flex flex-wrap gap-2 rounded border bg-white p-3"
           >
-            <span>{user.publicName ?? "匿名"}</span>
+            <span>{communityDisplayName(user)}</span>
             <input type="hidden" name="userId" value={user.id} />
             <input type="hidden" name="suspend" value="false" />
             <Label>

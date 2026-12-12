@@ -5,8 +5,10 @@ import { after } from "next/server";
 import { z } from "zod";
 import {
   type ActionResult,
+  COMMUNITY_NAME_MAX_LENGTH,
   type CommunityMapData,
   type DayReports,
+  DEFAULT_COMMUNITY_NAME,
   EXISTENCE_REACTIONS,
   type FeedInput,
   idSchema,
@@ -32,6 +34,7 @@ import {
 } from "@/server/community/rateLimit";
 import {
   accountDto,
+  communityAccountSelect,
   courseOptions,
   publicAuthor,
   publicAuthorSelect,
@@ -127,12 +130,16 @@ export async function getCommunityAccount() {
     const user = id
       ? await prisma.user.findUnique({
           where: { id },
-          include: { avatar: { select: { id: true } } },
+          select: {
+            ...communityAccountSelect,
+            avatar: { select: { id: true } },
+          },
         })
       : null;
     return user ? accountDto(user, user.avatar?.id ?? null) : null;
   }, "アカウント情報を読み込めませんでした。時間を置いて再度お試しください。");
 }
+/** 表示名が空欄なら匿名へ戻す．旧クライアントからの Google 指定も匿名にする． */
 export async function saveCommunityProfile(
   mode: "GOOGLE" | "NICKNAME" | "ANONYMOUS",
   nickname: string,
@@ -140,21 +147,29 @@ export async function saveCommunityProfile(
   return result(async () => {
     const id = await requireUserId();
     const selected = z.enum(["GOOGLE", "NICKNAME", "ANONYMOUS"]).parse(mode);
-    const name = z.string().trim().max(40).parse(nickname);
+    const name = z
+      .string()
+      .trim()
+      .max(
+        COMMUNITY_NAME_MAX_LENGTH,
+        `表示名は ${COMMUNITY_NAME_MAX_LENGTH} 文字以内で入力してください。`,
+      )
+      .parse(nickname);
+    const customName =
+      selected === "NICKNAME" && name !== DEFAULT_COMMUNITY_NAME ? name : "";
     await consumeWriteLimit("profile", id, 20);
     return prisma.$transaction(async tx => {
-      const user = await writableUser(tx, id, false);
-      const publicName =
-        selected === "ANONYMOUS"
-          ? "匿名"
-          : selected === "GOOGLE"
-            ? (user.name?.trim().slice(0, 40) ?? "")
-            : name;
-      if (!publicName) throw new Error("公開名を入力してください。");
+      await writableUser(tx, id);
       const updated = await tx.user.update({
         where: { id },
-        data: { publicName, nameMode: selected },
-        include: { avatar: { select: { id: true } } },
+        data: {
+          publicName: customName || DEFAULT_COMMUNITY_NAME,
+          nameMode: customName ? "NICKNAME" : "ANONYMOUS",
+        },
+        select: {
+          ...communityAccountSelect,
+          avatar: { select: { id: true } },
+        },
       });
       return accountDto(updated, updated.avatar?.id ?? null);
     });
@@ -177,7 +192,7 @@ export async function saveCommunityAvatar(form: FormData) {
     await consumeWriteLimit("avatar", id, 20);
     const avatar = await normalizeAvatar(file);
     const saved = await prisma.$transaction(async tx => {
-      const user = await writableUser(tx, id, false);
+      const user = await writableUser(tx, id);
       // 変えるたびに id を作り直し、前のアイコンの配信URLを使えなくする
       await tx.userAvatar.deleteMany({ where: { userId: id } });
       const created = await tx.userAvatar.create({
@@ -196,7 +211,7 @@ export async function deleteCommunityAvatar() {
   return result(async () => {
     const id = await requireUserId();
     const saved = await prisma.$transaction(async tx => {
-      const user = await writableUser(tx, id, false);
+      const user = await writableUser(tx, id);
       const removed = await tx.userAvatar.findUnique({
         where: { userId: id },
         select: { id: true },
@@ -487,7 +502,7 @@ export async function setPostReaction(
     if (actor.userId) await consumeWriteLimit("reaction", actor.userId, 100);
     else await limitAnonymous("community-reaction", 30, proof);
     await prisma.$transaction(async tx => {
-      if (actor.userId) await writableUser(tx, actor.userId, false);
+      if (actor.userId) await writableUser(tx, actor.userId);
       const post = await tx.communityPost.findFirst({
         where: { id: postId, status: "VISIBLE" },
         select: {

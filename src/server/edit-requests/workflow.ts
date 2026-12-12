@@ -148,7 +148,7 @@ export async function runEdit<T extends object>(
   const request = await serializable(async tx => {
     const user = await tx.user.findUnique({
       where: { id: actor.id },
-      select: { role: true, name: true },
+      select: { role: true },
     });
     if (user?.role !== "editor")
       throw new Error("編集者権限が変更されました。再読み込みしてください。");
@@ -164,7 +164,7 @@ export async function runEdit<T extends object>(
     return tx.editRequest.create({
       data: {
         authorId: actor.id,
-        authorName: user.name ?? "編集者",
+        authorName: "編集者",
         kind,
         resortId,
         submittedPayload: asJson(payload),

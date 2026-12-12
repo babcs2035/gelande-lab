@@ -1,7 +1,5 @@
-import Image from "next/image";
 import Link from "next/link";
 import { signOut } from "@/auth";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { InternalDataApiError } from "@/lib/internalDataApiClient";
 import { getCurrentActor } from "@/lib/requireEditor";
@@ -50,28 +48,9 @@ export async function AdminHeader() {
         )}
         {user && (
           <div className="hidden min-w-0 items-center gap-2 md:flex">
-            {user.image && (
-              <Avatar className="h-8 w-8 shrink-0 border-2 border-white/30">
-                <Image
-                  src={user.image}
-                  alt="Profile"
-                  fill
-                  sizes="32px"
-                  className="rounded-full object-cover"
-                />
-              </Avatar>
-            )}
-            {!user.image && user.name && (
-              <Avatar className="h-8 w-8 shrink-0 border-2 border-white/30">
-                <AvatarFallback className="bg-white/20 text-white text-sm">
-                  {user.name.charAt(0).toUpperCase()}
-                </AvatarFallback>
-              </Avatar>
-            )}
             <div className="min-w-0">
               <div className="truncate text-sm font-medium text-white">
-                {user.name ||
-                  (user.role === "admin" ? user.email : "ログイン中")}
+                {(user.role === "admin" && user.email) || "ログイン中"}
               </div>
               <div className="text-xs text-white/70">
                 {ROLE_LABELS[user.role]}

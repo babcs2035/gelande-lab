@@ -32,7 +32,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -42,10 +41,7 @@ import {
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  saveCommunityProfile,
-  startCommunityLogin,
-} from "@/features/community/actions";
+import { startCommunityLogin } from "@/features/community/actions";
 import {
   COURSE_STATUSES,
   type CommunityMapData,
@@ -208,14 +204,10 @@ export function CommunityComposer({
   selectedMapTarget = null,
 }: Props) {
   const [step, setStep] = useState<
-    "loading" | "login" | "profile" | "choose" | "edit" | "done"
+    "loading" | "login" | "choose" | "edit" | "done"
   >("loading");
   const [loadingError, setLoadingError] = useState("");
   const [previewOnly, setPreviewOnly] = useState(false);
-  const [nameMode, setNameMode] = useState<"GOOGLE" | "NICKNAME" | "ANONYMOUS">(
-    "ANONYMOUS",
-  );
-  const [nickname, setNickname] = useState("");
   // 写真1枚（または写真なしの1件）ごとの入力。1件ずつ順に送る。
   // 新規の投稿は写真の数だけ並び、編集は1件だけ。
   const [items, setItems] = useState<ComposerItem[]>([]);
@@ -424,11 +416,7 @@ export function CommunityComposer({
           setStep("login");
           return;
         }
-        if (account) {
-          setNameMode(account.nameMode ?? "ANONYMOUS");
-          setNickname(account.publicName ?? "");
-        }
-        setPreviewOnly(canPreview && !account?.publicName);
+        setPreviewOnly(canPreview && !account);
         let initialItems: ComposerItem[] = [];
         const target = initialTargetRef.current;
         let locked: FeatureTarget | null = null;
@@ -583,13 +571,7 @@ export function CommunityComposer({
               : null,
         );
         setActiveIdentity(sessionIdentity);
-        setStep(
-          !account?.publicName && !canPreview
-            ? "profile"
-            : restoredItems.length
-              ? "edit"
-              : "choose",
-        );
+        setStep(restoredItems.length ? "edit" : "choose");
       } catch (cause) {
         if (alive)
           setLoadingError(
@@ -1534,58 +1516,6 @@ export function CommunityComposer({
           }}
         >
           Googleでログイン
-        </Button>
-      </div>,
-    );
-
-  if (step === "profile")
-    return shell(
-      "公開名を設定",
-      <div className="space-y-2 p-3 md:p-4">
-        {(
-          [
-            ["GOOGLE", "Googleアカウントと同じ名前"],
-            ["NICKNAME", "ニックネーム"],
-            ["ANONYMOUS", "匿名"],
-          ] as const
-        ).map(([value, label]) => (
-          <Label
-            key={value}
-            className="rounded-lg border border-gray-200 px-3 py-2 text-sm md:text-base"
-          >
-            <input
-              type="radio"
-              checked={nameMode === value}
-              onChange={() => setNameMode(value)}
-            />
-            {label}
-          </Label>
-        ))}
-        {nameMode === "NICKNAME" && (
-          <Input
-            maxLength={40}
-            value={nickname}
-            onChange={event => setNickname(event.target.value)}
-            placeholder="ニックネーム"
-          />
-        )}
-        {error && <p className="text-sm text-red-700">{error}</p>}
-        <Button
-          className="w-full"
-          disabled={busy || (nameMode === "NICKNAME" && !nickname.trim())}
-          onClick={() =>
-            startTransition(async () => {
-              const result = await saveCommunityProfile(nameMode, nickname);
-              if (!result.ok) {
-                setError(result.error);
-                return;
-              }
-              setError("");
-              setStep(itemsRef.current.length ? "edit" : "choose");
-            })
-          }
-        >
-          保存
         </Button>
       </div>,
     );

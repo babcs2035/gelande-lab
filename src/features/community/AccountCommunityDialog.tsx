@@ -10,6 +10,7 @@ import {
   type AccountCommunityView,
 } from "./AccountCommunityBody";
 import type { CommunitySettingsView } from "./CommunitySettingsView";
+import type { CommunityAccount } from "./contract";
 import type { MyPostsView } from "./MyPostsView";
 
 export function AccountCommunityDialog({
@@ -19,7 +20,8 @@ export function AccountCommunityDialog({
   initialSettings,
   onClose,
   showSkiTracks = false,
-  user,
+  email,
+  onAccountChange,
   onLogout,
 }: {
   /** 制御用。単独ページ版は常に開く（既定 true）。閉じアニメーションを
@@ -31,12 +33,9 @@ export function AccountCommunityDialog({
   onClose: () => void;
   /** ホームのアカウントメニュー版：SkiTracks タブを出す */
   showSkiTracks?: boolean;
-  /** ホームのアカウントメニュー版：ユーザー情報ブロック（名前・メールアドレス・アバター） */
-  user?: {
-    name: string | null;
-    email: string | null;
-    image: string | null;
-  } | null;
+  /** ホームのアカウントタブに表示する本人のメールアドレス． */
+  email?: string | null;
+  onAccountChange?: (account: CommunityAccount) => void;
   /** ホームのアカウントメニュー版：ログアウトボタン */
   onLogout?: () => void;
 }) {
@@ -59,7 +58,8 @@ export function AccountCommunityDialog({
           initialSettings={initialSettings}
           onClose={onClose}
           showSkiTracks={showSkiTracks}
-          user={user}
+          email={email}
+          onAccountChange={onAccountChange}
           onLogout={onLogout}
         />
       </DialogContent>

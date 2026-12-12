@@ -5,8 +5,6 @@
 // （AccountCommunityDialog）の両方で同じ中身を使う。
 // 現地レポートはグローバルの DayReportsModal で開き、投稿編集は詳細の
 // 投稿画面へ移す（戻ってきたら COMPOSER_RETURN_EVENT でこのビューを再開する）。
-import { UserRound } from "lucide-react";
-import Image from "next/image";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SkiTracksHistory } from "@/features/ski-tracks/SkiTracksHistory";
@@ -14,6 +12,7 @@ import { PanelHeader } from "@/shared/components/PanelHeader";
 import { UnderlineTabs } from "@/shared/components/UnderlineTabs";
 import { CommunitySettingsView } from "./CommunitySettingsView";
 import { openResortComposer } from "./composerEvents";
+import type { CommunityAccount } from "./contract";
 import { useDayReportsModal } from "./dayReportsModalContext";
 import { MyPostsView } from "./MyPostsView";
 
@@ -41,7 +40,8 @@ export function AccountCommunityBody({
   initialSettings,
   onClose,
   showSkiTracks = false,
-  user,
+  email,
+  onAccountChange,
   onLogout,
 }: {
   initialView: AccountCommunityView;
@@ -50,12 +50,9 @@ export function AccountCommunityBody({
   onClose: () => void;
   /** 右メニュー版：SkiTracks タブを出す */
   showSkiTracks?: boolean;
-  /** 右メニュー版：ユーザー情報ブロック（名前・メールアドレス・アバター） */
-  user?: {
-    name: string | null;
-    email: string | null;
-    image: string | null;
-  } | null;
+  /** アカウントタブに表示する本人のメールアドレス． */
+  email?: string | null;
+  onAccountChange?: (account: CommunityAccount) => void;
   /** 右メニュー版：ログアウトボタン */
   onLogout?: () => void;
 }) {
@@ -71,29 +68,6 @@ export function AccountCommunityBody({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PanelHeader title="アカウント設定" onClose={onClose} />
-      {user && (
-        <div className="flex shrink-0 items-center gap-2.5 px-4 pt-2.5 pb-1">
-          {user.image ? (
-            <Image
-              src={user.image}
-              alt=""
-              width={32}
-              height={32}
-              className="size-8 shrink-0 rounded-full"
-            />
-          ) : (
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-500">
-              <UserRound size={18} />
-            </span>
-          )}
-          <div className="min-w-0">
-            <p className="text-sm font-semibold break-words">{user.name}</p>
-            {user.email && (
-              <p className="text-xs break-words text-gray-500">{user.email}</p>
-            )}
-          </div>
-        </div>
-      )}
       <UnderlineTabs
         tabs={tabs.map(tab => tab.label)}
         activeTab={tabs.find(tab => tab.view === view)?.label ?? "自分の投稿"}
@@ -127,7 +101,12 @@ export function AccountCommunityBody({
             <SkiTracksHistory />
           </div>
         ) : (
-          <CommunitySettingsView initial={initialSettings} section={view} />
+          <CommunitySettingsView
+            initial={initialSettings}
+            section={view}
+            email={email}
+            onAccountChange={onAccountChange}
+          />
         )}
       </div>
       {onLogout && (

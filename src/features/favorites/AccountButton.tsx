@@ -1,8 +1,8 @@
 "use client";
 import { UserRound } from "lucide-react";
-import Image from "next/image";
 import { useSession } from "next-auth/react";
 import { Button } from "@/components/ui/button";
+import { AuthorAvatar } from "@/features/community/AuthorAvatar";
 import { cn } from "@/lib/utils";
 import { useFavorites } from "./FavoritesProvider";
 export function AccountButton({ compact = false }: { compact?: boolean }) {
@@ -36,14 +36,8 @@ function ConnectedAccountButton({
       }
     >
       {session?.user ? (
-        session.user.image ? (
-          <Image
-            src={session.user.image}
-            alt="プロフィール"
-            width={32}
-            height={32}
-            className="size-8 rounded-full"
-          />
+        favorites.accountAvatar ? (
+          <AuthorAvatar author={favorites.accountAvatar} className="size-8" />
         ) : (
           <UserRound size={20} />
         )

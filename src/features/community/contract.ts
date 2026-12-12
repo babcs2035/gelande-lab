@@ -291,6 +291,10 @@ export type FeedInput = {
 };
 /** まとまり単位の一覧で、1ページに入れるまとまりの数 */
 export const FEED_GROUPS_PER_PAGE = 10;
+
+export const DEFAULT_COMMUNITY_NAME = "匿名";
+export const COMMUNITY_NAME_MAX_LENGTH = 32;
+
 export type CommunityAccount = {
   id: string;
   publicName: string | null;

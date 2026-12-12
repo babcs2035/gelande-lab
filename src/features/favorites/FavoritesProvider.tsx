@@ -24,6 +24,11 @@ import {
 import type { AccountCommunityView } from "@/features/community/AccountCommunityBody";
 import { AccountCommunityDialog } from "@/features/community/AccountCommunityDialog";
 import { COMPOSER_RETURN_EVENT } from "@/features/community/composerEvents";
+import {
+  type CommunityAccount,
+  DEFAULT_COMMUNITY_NAME,
+  type PublicAuthor,
+} from "@/features/community/contract";
 import { ModalHeader } from "@/shared/components/ModalHeader";
 import { getCommunityAccount } from "@/shared/queries/community";
 import { BASE_PATH } from "@/shared/utils/basePath";
@@ -63,6 +68,7 @@ type FavoritesContextValue = {
   /** アカウントボタンから。view を渡すとそのタブで開く */
   openAccount: (view?: AccountCommunityView) => void;
   closeAccount: () => void;
+  accountAvatar: Pick<PublicAuthor, "publicName" | "avatarId"> | null;
 };
 const FavoritesContext = createContext<FavoritesContextValue | null>(null);
 export const useFavorites = () => useContext(FavoritesContext);
@@ -99,6 +105,10 @@ function FavoritesState({
   );
   const { data: session, status, update } = useSession();
   const userId = session?.user?.id ?? null;
+  const [accountAvatar, setAccountAvatar] = useState<{
+    userId: string;
+    author: NonNullable<FavoritesContextValue["accountAvatar"]>;
+  } | null>(null);
   const [snapshot, setSnapshot] = useState<{
     userId: string | null;
     ids: string[];
@@ -134,6 +144,20 @@ function FavoritesState({
   const generation = useRef(0);
   const currentUser = useRef(userId);
   currentUser.current = userId;
+  /** 設定の保存結果を使い，プロフィール画像をその場で更新する． */
+  const updateAccountAvatar = useCallback(
+    (account: CommunityAccount) => {
+      if (!userId || currentUser.current !== userId) return;
+      setAccountAvatar({
+        userId,
+        author: {
+          publicName: account.publicName ?? DEFAULT_COMMUNITY_NAME,
+          avatarId: account.avatarId,
+        },
+      });
+    },
+    [userId],
+  );
   const dismissedInMemory = useRef(false);
   const local = useRef<LocalFavorites>(parseLocalFavorites(null));
   const dismissExpiry = () => {
@@ -153,6 +177,7 @@ function FavoritesState({
   useEffect(() => {
     if (!userId) {
       checkedCommunityUser.current = null;
+      setAccountAvatar(null);
       // ログアウト（セッション消失）で開いたアカウントメニューを閉じる
       setAccountOpen(false);
       return;
@@ -161,14 +186,17 @@ function FavoritesState({
     checkedCommunityUser.current = userId;
     void getCommunityAccount()
       .then(result => {
-        if (!result.ok || result.data?.publicName) return;
-        // 公開名が未設定なら「アカウント」タブでアカウントメニューを開く
+        if (!result.ok || !result.data || currentUser.current !== userId)
+          return;
+        updateAccountAvatar(result.data);
+        if (result.data.nameMode !== null) return;
+        // 表示名が未設定なら「アカウント」タブで入力欄を案内する．
         openAccount("profile");
       })
       .catch(() => {
         /* 取得できないときは表示名設定の画面を開かないだけ。 */
       });
-  }, [openAccount, userId]);
+  }, [openAccount, updateAccountAvatar, userId]);
   const refresh = useCallback(() => {
     if (status === "loading" || busy.current.size) return;
     const request = ++generation.current;
@@ -407,6 +435,8 @@ function FavoritesState({
         accountView,
         openAccount,
         closeAccount,
+        accountAvatar:
+          accountAvatar?.userId === userId ? accountAvatar.author : null,
         add: ids => {
           const added = ids.filter(id => !snapshot.ids.includes(id));
           return edit(
@@ -445,7 +475,7 @@ function FavoritesState({
       {children}
       {/*
         アカウント設定モーダル。ホームのアカウントボタンから開き、
-        公開名が未設定なら「アカウント」タブで自動開く。
+        表示名が未設定なら「アカウント」タブで自動で開く。
         中身は単独ページと同じ AccountCommunityBody。
         閉じアニメーションを走らせるためアンマウントせず open で開閉する。
       */}
@@ -453,15 +483,8 @@ function FavoritesState({
         open={accountOpen && !!session?.user}
         initialView={accountView}
         showSkiTracks
-        user={
-          session?.user
-            ? {
-                name: session.user.name ?? null,
-                email: session.user.email ?? null,
-                image: session.user.image ?? null,
-              }
-            : null
-        }
+        email={session?.user?.email}
+        onAccountChange={updateAccountAvatar}
         onLogout={logout}
         onClose={closeAccount}
       />

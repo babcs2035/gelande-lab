@@ -83,8 +83,17 @@ export const authConfig: AuthConfig = {
       authorization: {
         params: {
           prompt: "select_account",
+          scope: "openid email",
         },
       },
+      /** アカウントの照合には Google の sub を使い，公開プロフィールは使わない． */
+      profile(profile) {
+        if (!profile.sub || !profile.email || !profile.email_verified)
+          throw new Error("Google did not provide a verified email address");
+        return { id: profile.sub, email: profile.email };
+      },
+      /** ログインに使った OAuth トークンをアカウント行に保存しない． */
+      account: () => ({}),
     }),
   ],
   session: {
@@ -111,6 +120,9 @@ export const authConfig: AuthConfig = {
   },
   callbacks: {
     async jwt({ token, user }) {
+      // 以前のログインで発行されたセッションにも名前と画像を返さない．
+      delete token.name;
+      delete token.picture;
       if (user) {
         token.id = user.id;
         // Bind an automatic favorite addition to this successful sign-in only.

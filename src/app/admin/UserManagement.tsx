@@ -1,12 +1,10 @@
 "use client";
 
 import { Trash2 } from "lucide-react";
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { deleteUser, updateUserRole } from "@/app/admin/actions";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -68,7 +66,7 @@ export function UserManagement({ users }: { users: AdminUser[] }) {
   };
 
   const deletingUserLabel = deletingUser
-    ? (deletingUser.email ?? deletingUser.name ?? "このユーザー")
+    ? (deletingUser.email ?? "このユーザー")
     : "";
 
   return (
@@ -82,7 +80,6 @@ export function UserManagement({ users }: { users: AdminUser[] }) {
           >
             <TableHeader>
               <TableRow>
-                <TableHead>名前</TableHead>
                 <TableHead>メールアドレス</TableHead>
                 <TableHead>ロール</TableHead>
                 <TableHead>操作</TableHead>
@@ -91,27 +88,6 @@ export function UserManagement({ users }: { users: AdminUser[] }) {
             <TableBody>
               {users.map(user => (
                 <TableRow key={user.id}>
-                  <TableCell>
-                    <div className="flex items-center gap-2">
-                      <Avatar className="h-6 w-6">
-                        {user.image && (
-                          <Image
-                            src={user.image}
-                            alt=""
-                            fill
-                            sizes="24px"
-                            className="rounded-full object-cover"
-                          />
-                        )}
-                        {user.name && (
-                          <AvatarFallback className="text-xs">
-                            {user.name.charAt(0).toUpperCase()}
-                          </AvatarFallback>
-                        )}
-                      </Avatar>
-                      {user.name || "-"}
-                    </div>
-                  </TableCell>
                   <TableCell>{user.email || "-"}</TableCell>
                   <TableCell>
                     <Select
@@ -122,7 +98,7 @@ export function UserManagement({ users }: { users: AdminUser[] }) {
                       disabled={user.isEnvAdmin}
                     >
                       <SelectTrigger
-                        aria-label={`${user.name || user.email}のロール`}
+                        aria-label={`${user.email ?? "ユーザー"}のロール`}
                         className="w-full md:w-[120px]"
                       >
                         {/* 生の role 値（admin/viewer）ではなく日本語ラベルを表示する */}

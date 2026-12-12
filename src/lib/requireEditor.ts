@@ -8,9 +8,7 @@ import { internalEditActorId } from "@/server/edit-requests/actorContext";
 export type EditorActor = {
   id: string;
   role: UserRole;
-  name: string | null;
   email: string | null;
-  image: string | null;
 };
 
 // JWTは本人の識別だけに使う。権限の正本は毎回DBで確認する。
@@ -21,7 +19,7 @@ export async function getCurrentActor(): Promise<EditorActor | null> {
   if (!id) return null;
   const user = await prisma.user.findUnique({
     where: { id },
-    select: { id: true, role: true, name: true, email: true, image: true },
+    select: { id: true, role: true, email: true },
   });
   if (!user || !isUserRole(user.role)) return null;
   return { ...user, role: user.role };

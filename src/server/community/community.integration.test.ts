@@ -233,7 +233,12 @@ test("community reports: atomic daily report lifecycle and privacy", {
           name: "Private Google Name",
           email: `${owner}@example.invalid`,
         },
-        { id: other, name: "Other Private Name" },
+        {
+          id: other,
+          name: "Other Private Name",
+          publicName: "Other Private Name",
+          nameMode: "GOOGLE",
+        },
         { id: admin, role: "admin" },
       ],
     });
@@ -270,15 +275,29 @@ test("community reports: atomic daily report lifecycle and privacy", {
     assertFailure(
       await publish(g, draft(course(randomUUID(), "test-course-a"))),
     );
+    for (const actor of [a, b]) {
+      const account = assertSuccess(
+        await run(actor, () => api.getCommunityAccount()),
+      );
+      assert.ok(account);
+      assert.equal(account.publicName, "匿名");
+      assert.equal(account.googleName, null);
+    }
     assertFailure(
-      await publish(a, draft(course(randomUUID(), "test-course-a"))),
+      await run(b, () => api.saveCommunityProfile("雪".repeat(33))),
     );
-    assertSuccess(
-      await run(a, () => api.saveCommunityProfile("ANONYMOUS", "")),
+    assert.equal(
+      assertSuccess(
+        await run(b, () => api.saveCommunityProfile("雪".repeat(32))),
+      ).publicName,
+      "雪".repeat(32),
     );
-    assertSuccess(
-      await run(b, () => api.saveCommunityProfile("NICKNAME", "雪だるま")),
+    assert.equal(
+      assertSuccess(await run(b, () => api.saveCommunityProfile("  ")))
+        .publicName,
+      "匿名",
     );
+    assertSuccess(await run(b, () => api.saveCommunityProfile("雪だるま")));
 
     // 投稿者アイコン: 256px の正方形 WebP に作り直し、位置情報などは残さない
     const portrait = await sharp({

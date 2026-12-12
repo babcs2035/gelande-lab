@@ -5,6 +5,7 @@ import {
   type CommunityAccount,
   type CommunityMapData,
   type CommunityMapSummary,
+  DEFAULT_COMMUNITY_NAME,
   FEED_GROUPS_PER_PAGE,
   type FeedInput,
   type MapEntriesInput,
@@ -26,6 +27,22 @@ import { internalCommunityActor } from "./actorContext";
 import { reactionIdentity } from "./rateLimit";
 
 export type Tx = Prisma.TransactionClient;
+
+export const communityAccountSelect = {
+  id: true,
+  publicName: true,
+  nameMode: true,
+  suspendedAt: true,
+} satisfies Prisma.UserSelect;
+
+/** 投稿者の表示名とアイコンの解決に必要な項目だけを読む． */
+export const publicAuthorSelect = {
+  id: true,
+  publicName: true,
+  nameMode: true,
+  avatar: { select: { id: true } },
+} satisfies Prisma.UserSelect;
+
 export async function viewerId() {
   const internal = internalCommunityActor();
   if (internal) return internal.userId;
@@ -47,21 +64,21 @@ export async function reactionActor(create = false) {
   const identity = await reactionIdentity(create);
   return identity ? { key: `a:${identity}`, userId: null } : null;
 }
-export async function writableUser(tx: Tx, id: string, needsProfile = true) {
+/** 投稿や設定を更新できるアカウントか，コミットまでロックして確認する． */
+export async function writableUser(tx: Tx, id: string) {
   // Lock the account until commit, including against a racing suspension or
   // account deletion. JWT claims are never a source of current permissions.
   await tx.$queryRaw`SELECT id FROM users WHERE id = ${id} FOR UPDATE`;
-  const user = await tx.user.findUnique({ where: { id } });
+  const user = await tx.user.findUnique({
+    where: { id },
+    select: communityAccountSelect,
+  });
   if (!user || user.suspendedAt)
     throw new Error("このアカウントでは投稿できません。");
-  if (needsProfile && (!user.publicName || !user.nameMode))
-    throw new Error("はじめに公開名を設定してください。");
   return user;
 }
 export const publicPostInclude = {
-  author: {
-    select: { id: true, publicName: true, avatar: { select: { id: true } } },
-  },
+  author: { select: publicAuthorSelect },
   resort: { select: { nameJa: true } },
   entries: {
     orderBy: { position: "asc" as const },
@@ -90,39 +107,44 @@ export async function courseOptions(
   );
 }
 
-/** 投稿者として公開する項目。名前とアイコンだけで、Googleの名前・画像は出さない */
-export const publicAuthorSelect = {
-  id: true,
-  publicName: true,
-  avatar: { select: { id: true } },
-} satisfies Prisma.UserSelect;
+/** 自分で入力した名前だけを公開する．旧 Google 名と未設定は匿名にする． */
+export function communityDisplayName(user: {
+  publicName: string | null;
+  nameMode: string | null;
+}): string {
+  return (
+    (user.nameMode === "NICKNAME" && user.publicName?.trim()) ||
+    DEFAULT_COMMUNITY_NAME
+  );
+}
+
+/** 本人が設定した表示名とアイコンだけを返す． */
 export function publicAuthor(user: {
   id: string;
   publicName: string | null;
+  nameMode: string | null;
   avatar: { id: string } | null;
 }): PublicAuthor {
   return {
     id: user.id,
-    publicName: user.publicName ?? "匿名",
+    publicName: communityDisplayName(user),
     avatarId: user.avatar?.id ?? null,
   };
 }
 
+/** 旧クライアントが読むフィールドにも Google の名前を返さない． */
 export function accountDto(
-  user: {
-    id: string;
-    publicName: string | null;
-    nameMode: string | null;
-    name: string | null;
-    suspendedAt: Date | null;
-  },
+  user: Prisma.UserGetPayload<{ select: typeof communityAccountSelect }>,
   avatarId: string | null,
 ): CommunityAccount {
   return {
     id: user.id,
-    publicName: user.publicName,
-    nameMode: user.nameMode as CommunityAccount["nameMode"],
-    googleName: user.name,
+    publicName: communityDisplayName(user),
+    nameMode:
+      user.nameMode === "NICKNAME" || user.nameMode === "ANONYMOUS"
+        ? user.nameMode
+        : null,
+    googleName: null,
     suspended: !!user.suspendedAt,
     avatarId,
   };
@@ -416,7 +438,7 @@ export async function readMapEntries(input: MapEntriesInput) {
         select: {
           observedOn: true,
           observedTime: true,
-          author: { select: { publicName: true } },
+          author: { select: { publicName: true, nameMode: true } },
         },
       },
     },
@@ -427,7 +449,7 @@ export async function readMapEntries(input: MapEntriesInput) {
     kind: row.kind as PublicMapEntry["kind"],
     observedOn: row.post.observedOn,
     observedTime: row.post.observedTime,
-    authorName: row.post.author.publicName ?? "匿名",
+    authorName: communityDisplayName(row.post.author),
     latitude: row.latitude,
     longitude: row.longitude,
     courseId: row.courseId,
