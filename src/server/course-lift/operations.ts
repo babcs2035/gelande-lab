@@ -14,6 +14,7 @@ import {
 import {
   businessDayStart,
   collectOpenedNames,
+  hasScheduledRows,
   isAfterHoursWindow,
   projectAfterHoursStatus,
   resetsAfterHours,
@@ -244,11 +245,13 @@ export async function refreshMapOperations(
         }
       }
       // 営業時間が終わると公式が状態を戻すスキー場は、15時から翌朝9時まで
-      // その日の営業を表示用の状態にする。
+      // その日の営業を表示用の状態にする。公式が次の営業の予定を出している取得
+      // （運行待ちなど、scheduled の行がある）は持ち越さず、公式のまま出す。
       const afterHours =
         snapshot?.run.sourceMode === "LIVE" &&
         resetsAfterHours(id) &&
-        isAfterHoursWindow(snapshot.run.observedAt)
+        isAfterHoursWindow(snapshot.run.observedAt) &&
+        !hasScheduledRows(snapshot.data)
           ? {
               opened: collectOpenedNames(
                 (

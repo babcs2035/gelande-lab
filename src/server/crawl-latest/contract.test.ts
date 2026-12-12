@@ -332,3 +332,24 @@ test("accepts a row source only when it is one of the category sources", () => {
     ),
   );
 });
+
+test("accepts the scheduled mark only on an open lift row", () => {
+  const payload = validPayload();
+  const lifts = payload.categories.find(category => category.kind === "LIFTS");
+  assert.ok(lifts);
+  lifts.data = [
+    { name: "A", status: "○", update: null, note: "運行待ち", scheduled: true },
+    { name: "B", status: "×", update: null, note: "運休" },
+  ];
+  assert.equal(crawlLatestRunInputSchema.safeParse(payload).success, true);
+
+  lifts.data = [
+    { name: "A", status: "△", update: null, note: "運行待ち", scheduled: true },
+  ];
+  assert.equal(crawlLatestRunInputSchema.safeParse(payload).success, false);
+
+  lifts.data = [
+    { name: "A", status: "○", update: null, note: null, scheduled: false },
+  ];
+  assert.equal(crawlLatestRunInputSchema.safeParse(payload).success, false);
+});

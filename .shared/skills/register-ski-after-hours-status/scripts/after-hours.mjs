@@ -37,11 +37,16 @@ const businessDay = iso => new Date(Date.parse(iso) + 9 * 3_600_000 - 9 * 3_600_
 /** 日中 = 9〜14時台、夜 = 18時台〜翌8時台。15〜17時台は営業終了の前後なので数えない */
 const slot = hour => (hour >= 9 && hour < 15 ? "day" : hour >= 18 || hour < 9 ? "night" : "edge");
 
+/**
+ * o = いま動いている ○、s = 予定の ○（scheduled。運行待ちなど、動かすと決まっているだけ）。
+ * 夜に戻すかの判定は o だけで数える（予定の ○ を「夜も動いている」と数えない）。
+ */
 const counts = data => {
   if (!Array.isArray(data)) return null;
-  const c = { o: 0, t: 0, x: 0, u: 0, n: 0 };
+  const c = { o: 0, s: 0, t: 0, x: 0, u: 0, n: 0 };
   for (const item of data) {
-    c[symbol(item?.status)]++;
+    const key = symbol(item?.status);
+    c[key === "o" && item?.scheduled === true ? "s" : key]++;
     c.n++;
   }
   return c;
@@ -199,6 +204,15 @@ async function check(args) {
     "|---|---|---|---|---|",
     ...findings.map(line),
     "",
+    "## 予定の文言",
+    "",
+    "| スキー場 | 扱い | 文言 | 記録 |",
+    "|---|---|---|---|",
+    ...Object.entries(ledger)
+      .filter(([, e]) => e.scheduled || e.scheduledPending)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([id, e]) => `| ${id} | ${e.scheduled ? "予定（○＋印）" : "判断待ち（△のまま）"} | ${e.scheduled ?? e.scheduledPending} | ${e.evidence ?? ""} |`),
+    "",
     "## 台帳と合っているもの",
     "",
     "| スキー場 | 指摘 | 台帳 | コース | リフト |",
@@ -240,7 +254,7 @@ async function labels(args) {
         if (!Array.isArray(data)) continue;
         const tally = new Map();
         for (const item of data) {
-          const label = `${item.status ?? "不明"} ${args.raw ? String(item.note ?? "").replace(/\s+/gu, " ").slice(0, 60) : clean(item.note)}`.trim();
+          const label = `${item.status ?? "不明"}${item.scheduled === true ? "(予定)" : ""} ${args.raw ? String(item.note ?? "").replace(/\s+/gu, " ").slice(0, 60) : clean(item.note)}`.trim();
           tally.set(label, [...(tally.get(label) ?? []), item.name]);
         }
         lines.push(
