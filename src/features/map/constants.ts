@@ -121,6 +121,8 @@ export const LABEL_MEASURE_ELEMENT_ATTRIBUTE =
 // 少し寄るとリフト名だけ、さらに寄るとコース名も出す。
 export const LIFT_LABEL_MIN_ZOOM = 12.5;
 export const COURSE_LABEL_MIN_ZOOM = 13.5;
+/** 営業状況の印だけを置き始めるズーム。ここから先は全コースに印を出す（縮小時は小さい印） */
+export const COURSE_MARK_ONLY_MIN_ZOOM = 12;
 // 同上の理由で 1 引いてある（元は 12）
 export const FINALIZED_RESORT_LABEL_HIDE_MIN_ZOOM = 11;
 

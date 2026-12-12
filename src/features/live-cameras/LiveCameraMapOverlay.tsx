@@ -6,6 +6,7 @@ import { COMMUNITY_CLUSTER_DISTANCE } from "@/features/community/mapOverlay";
 import { openCommunityMapPosts } from "@/features/community/mapPostStore";
 import { FINALIZED_RESORT_LABEL_HIDE_MIN_ZOOM } from "@/features/map/constants";
 import { getDetailPanelOverlapRightWidth } from "@/features/map/maplibre/viewport";
+import { getMapMarkGrowth } from "@/features/map/utils/lineOverlayLayout";
 import {
   getMapSheetInset,
   subscribeMapSheetInset,
@@ -45,9 +46,18 @@ const SPREAD_DISTANCE = COMMUNITY_CLUSTER_DISTANCE * 1.5;
 // MapLibre が付ける position: absolute を上書きしない（relative を付けない）。
 // 台数の数字は、その absolute の印を基準に右上へ置く
 const MARKER_CLASSES =
-  "flex size-8 cursor-pointer items-center justify-center rounded-full border-2 shadow-md".split(
+  "live-camera-marker flex cursor-pointer items-center justify-center rounded-full border-2 shadow-md".split(
     " ",
   );
+/**
+ * 印の直径（px）。縮小時は小さく、寄せると 32px。コースの営業状況の印と
+ * 同じ調子（getMapMarkGrowth）で大きくし、大きさの釣り合いを保つ
+ */
+const MARKER_MIN_SIZE = 24;
+const MARKER_MAX_SIZE = 32;
+const getMarkerSize = (zoom: number) =>
+  MARKER_MIN_SIZE +
+  (MARKER_MAX_SIZE - MARKER_MIN_SIZE) * getMapMarkGrowth(zoom);
 const OPENED_CLASSES = "border-white bg-sky-600 text-white".split(" ");
 const CLOSED_CLASSES = "border-sky-600 bg-white text-sky-700".split(" ");
 
@@ -345,18 +355,29 @@ export function LiveCameraMapOverlay({
     };
     // 地図の何もない所を押したら閉じる（投稿1件と同じ）
     const close = () => openLiveCameras(resortId, null);
+    // 印の大きさは拡大・縮小の途中も追わせる（変数 1 つを書き換えるだけ）
+    const container = map.getContainer();
+    const resize = () =>
+      container.style.setProperty(
+        "--live-camera-marker-size",
+        `${getMarkerSize(map.getZoom()).toFixed(1)}px`,
+      );
     refreshRef.current = render;
+    resize();
     render();
     map.on("moveend", render);
     map.on("resize", render);
+    map.on("zoom", resize);
     map.on("rotate", rotateGlyphs);
     map.on("click", close);
     return () => {
       refreshRef.current = () => {};
       map.off("moveend", render);
       map.off("resize", render);
+      map.off("zoom", resize);
       map.off("rotate", rotateGlyphs);
       map.off("click", close);
+      container.style.removeProperty("--live-camera-marker-size");
       for (const { marker } of markers.values()) marker.remove();
       markers.clear();
     };

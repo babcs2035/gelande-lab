@@ -19,9 +19,13 @@ import {
   getCourseLabelName,
   getDirectionMarkPath,
   getLabelFontSize,
+  getMarkOnlySize,
+  LABEL_MARK_SIZE_EM,
   type LabelSource,
   LINE_POINT_CLEARANCE_PX,
+  type MarkOnlyTarget,
   placeLabelCandidates,
+  placeMarkOnlyLabels,
   shouldSkipCourseLabel,
 } from "./lineOverlayLayout";
 
@@ -365,6 +369,97 @@ test("collectLabelCandidates は線の半分を超える名前を出さない", 
 
   assert.equal(collect(171).length, 0);
   assert.equal(collect(172).length, 1);
+});
+
+const markTarget = (
+  overrides: Partial<MarkOnlyTarget> = {},
+): MarkOnlyTarget => ({
+  id: "a",
+  kind: "course",
+  primaryId: "a",
+  mark: { symbol: "○", tone: "open" },
+  points: horizontalPoints(120),
+  lengthM: 120,
+  positions: [
+    { fraction: 0.5, clearanceM: 120 },
+    { fraction: 0.25, clearanceM: 120 },
+  ],
+  ...overrides,
+});
+
+test("collectLabelCandidates と印は、画面の文字の大きさ（labelFontSize）に合わせる", () => {
+  const [candidate] = collectLabelCandidates({
+    sources: [
+      createSource({ name: "ダイナミック", points: horizontalPoints(400) }),
+    ],
+    zoom: 16,
+    twoLabelMinLength: 640,
+    measureWidth,
+    labelFontSize: 12,
+  });
+  assert.equal(candidate?.placement.fontSize, 12);
+  assert.equal(candidate?.placement.boxWidth, 6 * 12 + 2);
+  assert.equal(getMarkOnlySize(16, 12), 12 * LABEL_MARK_SIZE_EM);
+});
+
+test("placeMarkOnlyLabels は前もって決めた良い順の位置に、上向きで置く", () => {
+  const [placement] = placeMarkOnlyLabels({
+    targets: [markTarget()],
+    zoom: 16,
+    placedRects: [],
+    padding: 3,
+  });
+  assert.ok(placement);
+  assert.equal(placement.x, 60);
+  assert.equal(placement.angle, 0);
+  assert.equal(placement.name, "");
+});
+
+test("placeMarkOnlyLabels は他の線に近い位置を後回しにする", () => {
+  // 1px = 1m。丸の半径 11.2px + 4px より近い位置は 1 巡目で使わない
+  const [placement] = placeMarkOnlyLabels({
+    targets: [
+      markTarget({
+        positions: [
+          { fraction: 0.5, clearanceM: 5 },
+          { fraction: 0.25, clearanceM: 40 },
+        ],
+      }),
+    ],
+    zoom: 16,
+    placedRects: [],
+    padding: 3,
+  });
+  assert.equal(placement?.x, 30);
+});
+
+test("placeMarkOnlyLabels は名前・印を避け、避けきれなければ重ねてでも置く", () => {
+  const nameRect = { cx: 60, cy: 0, halfWidth: 8, halfHeight: 8, angle: 0 };
+  const [avoided] = placeMarkOnlyLabels({
+    targets: [markTarget()],
+    zoom: 16,
+    placedRects: [nameRect],
+    padding: 3,
+  });
+  assert.equal(avoided?.x, 30);
+
+  const [forced] = placeMarkOnlyLabels({
+    targets: [markTarget()],
+    zoom: 16,
+    placedRects: [{ ...nameRect, halfWidth: 200 }],
+    padding: 3,
+  });
+  assert.equal(forced?.x, 60);
+});
+
+test("getMarkOnlySize は縮小時に小さく、寄せると名前の横の印の大きさで止まる", () => {
+  assert.equal(getMarkOnlySize(11), 12);
+  assert.equal(getMarkOnlySize(12), 12);
+  assert.ok(
+    getMarkOnlySize(13) > 12 && getMarkOnlySize(13) < 14 * LABEL_MARK_SIZE_EM,
+  );
+  assert.equal(getMarkOnlySize(14.5), 14 * LABEL_MARK_SIZE_EM);
+  assert.equal(getMarkOnlySize(17), 14 * LABEL_MARK_SIZE_EM);
 });
 
 test("collectLabelCandidates は曲がった区間に名前を出さない", () => {

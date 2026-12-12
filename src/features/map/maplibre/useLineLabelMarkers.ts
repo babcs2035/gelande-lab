@@ -5,7 +5,7 @@ import {
   type Map as MapLibreMap,
   Marker,
 } from "maplibre-gl";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
   type FinalizedCourseFeature,
   type FinalizedLiftFeature,
@@ -14,10 +14,15 @@ import {
 } from "@/lib/finalizedResortGeojsonShared";
 import {
   COURSE_LABEL_MIN_ZOOM,
+  COURSE_MARK_ONLY_MIN_ZOOM,
   LIFT_LABEL_MIN_ZOOM,
   LINE_LABEL_TWO_LABEL_MIN_LENGTH_PX,
 } from "../constants";
 import type { SelectedMapFeature } from "../types";
+import {
+  buildCourseLabelPlans,
+  type CourseStatusKind,
+} from "../utils/courseMarkPlan";
 import {
   getFeatureStatusKind,
   getLiftDisplayCoordinates,
@@ -27,15 +32,16 @@ import type { LayoutPoint, OrientedRect } from "../utils/lineLayout";
 import {
   collectLabelCandidates,
   collectLiftArrowMarks,
-  getCourseLabelName,
   getLabelCollisionPadding,
   getLabelFont,
   type LabelMark,
   type LabelPlacement,
   type LabelSource,
   LINE_POINT_CLEARANCE_PX,
+  MAP_LABEL_FONT_SIZE,
+  type MarkOnlyTarget,
   placeLabelCandidates,
-  shouldSkipCourseLabel,
+  placeMarkOnlyLabels,
 } from "../utils/lineOverlayLayout";
 import { FINALIZED_SOURCE, LIFT_STATION_MIN_ZOOM } from "./finalizedLayers";
 import { getLiftFlowSpeed } from "./sources";
@@ -64,17 +70,17 @@ const getSelectedLineRects = (lines: LayoutPoint[][]): OrientedRect[] =>
   );
 
 /**
- * コース名の前に添える営業状況の印。一覧の ○△× と同じ記号・色にする。
+ * コース名の前に添える営業状況の印。一覧の ○△× と同じ記号にする。
  * 地図の線は難易度・斜度の色だけなので、○ と △ の違いは名前の印で見せる。
+ * 不明は何も付けない。
  */
 const COURSE_STATUS_MARK: Record<
-  ReturnType<typeof getFeatureStatusKind>,
+  Exclude<CourseStatusKind, "unknown">,
   LabelMark
 > = {
   open: { symbol: "○", tone: "open" },
   limited: { symbol: "△", tone: "limited" },
   closed: { symbol: "×", tone: "closed" },
-  unknown: { symbol: "?", tone: "unknown" },
 };
 
 /** 山形を出し始めるズーム。これより引くとリフトが短すぎて山形が線を隠す */
@@ -90,9 +96,57 @@ const EMPTY_POINTS = { type: "FeatureCollection", features: [] } as const;
 const measureWidth = (text: string, fontSize: number) =>
   measureCanvasTextWidth(text, getLabelFont(fontSize));
 
+/**
+ * 画面でのコース名・リフト名の文字の大きさ。端末の文字サイズ設定で変わる
+ * --map-label-font-size（globals.css）を、測る要素を一瞬置いて読む
+ */
+const readMapLabelFontSize = () => {
+  const probe = document.createElement("span");
+  probe.style.cssText =
+    "position:absolute;visibility:hidden;font-size:var(--map-label-font-size)";
+  document.body.append(probe);
+  const size = Number.parseFloat(getComputedStyle(probe).fontSize);
+  probe.remove();
+  return Number.isFinite(size) && size > 0 ? size : MAP_LABEL_FONT_SIZE;
+};
+
 type ManagedMarker = {
   marker: Marker;
   element: HTMLDivElement;
+};
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+/** 印の形（24 四方）。一覧の StatusMark（lucide の Circle・Triangle・X）と同じ形 */
+const MARK_SHAPES: Record<LabelMark["tone"], string[]> = {
+  open: ["M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z"],
+  limited: ["M12 3.5 21.5 20h-19z"],
+  closed: ["M18 6 6 18", "M6 6l12 12"],
+  unknown: ["M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3", "M12 17.5h.01"],
+};
+
+const MARK_LABELS: Record<LabelMark["tone"], string> = {
+  open: "全面滑走可",
+  limited: "一部滑走可",
+  closed: "クローズ",
+  unknown: "状況不明",
+};
+
+const createMarkElement = (mark: LabelMark) => {
+  const element = document.createElement("span");
+  element.className = `finalized-line-label-mark is-${mark.tone}`;
+  element.setAttribute("role", "img");
+  element.setAttribute("aria-label", MARK_LABELS[mark.tone]);
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  for (const d of MARK_SHAPES[mark.tone]) {
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", d);
+    svg.append(path);
+  }
+  element.append(svg);
+  return element;
 };
 
 const createLabelElement = (
@@ -105,13 +159,17 @@ const createLabelElement = (
     `finalized-line-label-${placement.kind}`,
     placement.isSelected ? "is-selected" : "",
     placement.isMuted ? "is-muted" : "",
+    placement.mark ? "has-mark" : "",
+    placement.name.length === 0 ? "is-mark-only" : "",
   ]
     .filter(Boolean)
     .join(" ");
   if (placement.mark) {
-    const mark = document.createElement("span");
-    mark.className = `finalized-line-label-mark is-${placement.mark.tone}`;
-    mark.textContent = placement.mark.symbol;
+    const mark = createMarkElement(placement.mark);
+    // 名前は線に沿って傾くが、△・× は画面の上向きのまま見せる
+    if (placement.angle !== 0) {
+      mark.style.transform = `rotate(${-placement.angle}deg)`;
+    }
     element.append(mark, placement.name);
   } else {
     element.textContent = placement.name;
@@ -169,6 +227,19 @@ export const useLineLabelMarkers = ({
   onSelectFeature: (feature: SelectedMapFeature) => void;
 }) => {
   const markersRef = useRef<ManagedMarker[]>([]);
+  // 名前・印を置く線と印の置き場所の順位は、データが変わったときだけ計算する
+  const courseLabelPlans = useMemo(
+    () =>
+      buildCourseLabelPlans({
+        courses,
+        lifts: lifts.map(lift => ({
+          id: lift.id,
+          coordinates: getLiftDisplayCoordinates(lift) as number[][],
+        })),
+        getStatus: course => getFeatureStatusKind(course.properties.status),
+      }),
+    [courses, lifts],
+  );
 
   useEffect(() => {
     if (!map || !isReady) return;
@@ -192,6 +263,7 @@ export const useLineLabelMarkers = ({
 
       const zoom = map.getZoom();
       const bearing = map.getBearing();
+      const labelFontSize = readMapLabelFontSize();
       const hasSelection = selectedFeature !== null;
       // 選択中は名前を出さない。名前はパネル側に出ているので、
       // 地図は選択した線そのものを見せることに集中させる。
@@ -265,6 +337,7 @@ export const useLineLabelMarkers = ({
               zoom,
               twoLabelMinLength: LINE_LABEL_TWO_LABEL_MIN_LENGTH_PX,
               measureWidth,
+              labelFontSize,
             }),
             placedRects,
             padding,
@@ -272,75 +345,83 @@ export const useLineLabelMarkers = ({
         );
       }
 
-      if (showsLabels && showCourseNames && zoom >= COURSE_LABEL_MIN_ZOOM) {
-        const groups = new Map<
-          string,
-          { name: string; lines: FinalizedCourseFeature[] }
-        >();
-        for (const course of courses) {
-          if (selectedIds.has(course.id)) continue;
-          const name = getCourseLabelName(course.displayName);
-          if (shouldSkipCourseLabel(name)) continue;
-
-          const group = groups.get(name) ?? { name, lines: [] };
-          group.lines.push(course);
-          groups.set(name, group);
-        }
-
-        const courseSources = [...groups.values()].flatMap<LabelSource>(
-          group => {
-            // 同名のコースが複数線に分かれている場合はもっとも長い線に名前を置く
-            const longest = group.lines
-              .map(course => {
-                const points = project(course.coordinates as number[][]);
-                let length = 0;
-                for (let index = 1; index < points.length; index += 1) {
-                  const previous = points[index - 1];
-                  const current = points[index];
-                  if (!previous || !current) continue;
-                  length += Math.hypot(
-                    current.x - previous.x,
-                    current.y - previous.y,
-                  );
-                }
-                return { course, points, length };
-              })
-              .sort((a, b) => b.length - a.length)[0];
-            if (!longest || longest.length <= 0) return [];
-
-            return [
-              {
-                kind: "course",
-                sourceIds: [longest.course.groupId],
-                primaryId: longest.course.groupId,
-                name: group.name,
-                // 同名で線が分かれているコースは、名前を置く線の状況を出す
-                mark: showCourseStatusMarks
-                  ? COURSE_STATUS_MARK[
-                      getFeatureStatusKind(longest.course.properties.status)
-                    ]
+      const showsCourseNamesNow = zoom >= COURSE_LABEL_MIN_ZOOM;
+      const showsMarkOnly =
+        showCourseStatusMarks && zoom >= COURSE_MARK_ONLY_MIN_ZOOM;
+      if (
+        showsLabels &&
+        showCourseNames &&
+        (showsCourseNamesNow || showsMarkOnly)
+      ) {
+        const visiblePlans = courseLabelPlans.filter(
+          plan => !plan.featureIds.some(id => selectedIds.has(id)),
+        );
+        const courseSources = visiblePlans.flatMap<LabelSource>(plan => {
+          const points = project(plan.nameCoordinates);
+          if (points.length < 2) return [];
+          return [
+            {
+              kind: "course",
+              sourceIds: [plan.primaryId],
+              primaryId: plan.primaryId,
+              name: plan.name,
+              // 区間ごとに状況が違うコースは、名前には印を添えず区間ごとの印で見せる
+              mark:
+                showCourseStatusMarks && plan.uniformStatus
+                  ? COURSE_STATUS_MARK[plan.uniformStatus]
                   : undefined,
-                weight: 1,
-                points: longest.points,
-                isSelected: false,
-                isMuted: false,
-              },
-            ];
-          },
-        );
+              weight: 1,
+              points,
+              isSelected: false,
+              isMuted: false,
+            },
+          ];
+        });
 
-        placements.push(
-          ...placeLabelCandidates(
-            collectLabelCandidates({
-              sources: courseSources,
+        const coursePlacements = showsCourseNamesNow
+          ? placeLabelCandidates(
+              collectLabelCandidates({
+                sources: courseSources,
+                zoom,
+                twoLabelMinLength: LINE_LABEL_TWO_LABEL_MIN_LENGTH_PX,
+                measureWidth,
+                labelFontSize,
+              }),
+              placedRects,
+              padding,
+            )
+          : [];
+        placements.push(...coursePlacements);
+
+        // 名前に印が付かなかったコースには、印だけを置く（重なっても全部置く）。
+        // 不明は印を付けない
+        if (showsMarkOnly) {
+          const namedCourseIds = new Set(
+            coursePlacements.map(placement => placement.selectId),
+          );
+          const targets = visiblePlans.flatMap<MarkOnlyTarget>(plan =>
+            plan.uniformStatus && namedCourseIds.has(plan.primaryId)
+              ? []
+              : plan.runs.map(run => ({
+                  id: run.id,
+                  kind: "course",
+                  primaryId: plan.primaryId,
+                  mark: COURSE_STATUS_MARK[run.status],
+                  points: project(run.coordinates),
+                  lengthM: run.lengthM,
+                  positions: run.positions,
+                })),
+          );
+          placements.push(
+            ...placeMarkOnlyLabels({
+              targets,
               zoom,
-              twoLabelMinLength: LINE_LABEL_TWO_LABEL_MIN_LENGTH_PX,
-              measureWidth,
+              placedRects,
+              padding,
+              labelFontSize,
             }),
-            placedRects,
-            padding,
-          ),
-        );
+          );
+        }
       }
 
       for (const placement of placements) {
@@ -412,7 +493,7 @@ export const useLineLabelMarkers = ({
       setLiftArrows([]);
     };
   }, [
-    courses,
+    courseLabelPlans,
     isReady,
     lifts,
     map,

@@ -233,14 +233,15 @@ html {
    収まるように作ってある．スマホは設定が標準のとき --text-size-reduction（2px）だけ
    小さくし，設定を上げると 0 まで減る．最大より大きくはならない．
    地図の上に描く名前（スキー場名・コース名・リフト名）は --map-label-font-size で
-   別に決める．コース名・リフト名は幅を JS で測るので，lineOverlayLayout.ts の
-   MAP_LABEL_FONT_SIZE と同じ値にする． */
+   別に決める．本文と同じだけ設定で小さくし，最大（iPhone の 135%・PC）で 14px，
+   標準で 12px にする．コース名・リフト名は幅を JS で測るので，地図側がこの値を
+   読んで使う（最大の 14px は lineOverlayLayout.ts の MAP_LABEL_FONT_SIZE）． */
 body {
   --text-size-reduction: clamp(0px, calc((23px - var(--os-text-size)) / 3), 2px);
   --minimum-font-size: calc(15px - var(--text-size-reduction));
   --body-font-size: calc(16px - var(--text-size-reduction));
   --heading-font-size: calc(18px - var(--text-size-reduction));
-  --map-label-font-size: 14px;
+  --map-label-font-size: calc(14px - var(--text-size-reduction));
   font-size: var(--body-font-size);
   padding: 0;
   margin: 0;
@@ -852,23 +853,60 @@ html body .finalized-line-label.is-muted {
   opacity: 0.42;
 }
 
-/* コース名の前の営業状況の印。色は一覧の ○△×（StatusMark）と揃える */
+/* コース名の前の営業状況の印。白い丸の下地に形（○△×）だけを大きめに描き、
+   名前から切り離して読ませる。線が難易度・斜度で色分けされているので、
+   印は色を変えず名前と同じ色（currentColor）にする。
+   大きさ・空きは lineOverlayLayout の LABEL_MARK_SIZE_EM・GAP_EM と揃える */
+html body .finalized-line-label.has-mark {
+  display: flex;
+  align-items: center;
+}
+
 html body .finalized-line-label-mark {
-  margin-right: 0.25em;
-  font-weight: 800;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 1.6em;
+  height: 1.6em;
+  margin-right: 0.3em;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px rgb(15 23 42 / 0.18),
+    0 1px 2px rgb(15 23 42 / 0.25);
+  vertical-align: middle;
 }
 
-html body .finalized-line-label-mark.is-open {
-  color: #047857;
+/* 名前が入らない線に印だけを置いたとき */
+html body .finalized-line-label.is-mark-only .finalized-line-label-mark {
+  margin-right: 0;
 }
 
-html body .finalized-line-label-mark.is-limited {
-  color: #92400e;
+html body .finalized-line-label-mark svg {
+  width: 1.08em;
+  height: 1.08em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-html body .finalized-line-label-mark.is-closed,
-html body .finalized-line-label-mark.is-unknown {
-  color: #334155;
+html body .finalized-line-label-mark.is-unknown svg {
+  stroke-width: 3;
+}
+
+/* 地図のライブカメラの印。拡大の度合いで大きさを変える（地図の要素に
+   --live-camera-marker-size を入れる．LiveCameraMapOverlay）。中の絵は丸に比例させる */
+html body .live-camera-marker {
+  width: var(--live-camera-marker-size, 2rem);
+  height: var(--live-camera-marker-size, 2rem);
+}
+
+html body .live-camera-marker > svg[data-camera-glyph] {
+  width: 56%;
+  height: 56%;
 }
 
 html body .finalized-line-label-course.is-selected {
