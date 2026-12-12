@@ -13,6 +13,7 @@ import { changeResortNewsStatus, postResortNews } from "./actions";
 import {
   buildResortNewsText,
   formatResortNewsPublishedDay,
+  isResortNewsBriefTone,
   isResortNewsKind,
   RESORT_NEWS_BODY_MAX,
   RESORT_NEWS_KIND_INPUT_ORDER,
@@ -293,6 +294,9 @@ export function ResortNewsAdminClient({
                 news={{
                   kind: item.kind,
                   text: item.text,
+                  briefTone: isResortNewsBriefTone(item.tone)
+                    ? item.tone
+                    : null,
                   publishedAt: item.publishedAt ?? item.createdAt,
                 }}
               />

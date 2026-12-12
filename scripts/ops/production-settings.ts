@@ -16,6 +16,17 @@ export const communityKeys = [
   "CONTRIBUTION_TRUST_PROXY",
 ];
 
+/** 一言ニュースの見回りが公式SNS（Instagram・Facebook・Threads）の投稿を取るための設定（任意。無いSNSは取りに行かない） */
+export const newsWatchKeys = [
+  "INSTAGRAM_GRAPH_USER_ID",
+  "INSTAGRAM_GRAPH_TOKEN",
+  "INSTAGRAM_GRAPH_CALLS_PER_HOUR",
+  "FACEBOOK_GRAPH_TOKEN",
+  "FACEBOOK_GRAPH_CALLS_PER_HOUR",
+  "THREADS_GRAPH_TOKEN",
+  "THREADS_GRAPH_CALLS_PER_HOUR",
+];
+
 export type ProductionSettings = Record<string, string | undefined>;
 const MAX_TCP_PORT = 65_535;
 
@@ -41,10 +52,9 @@ export function validateSettings(
   }
   return {
     ...Object.fromEntries(
-      [...tokenKeys, ...loginKeys, ...communityKeys].map(key => [
-        key,
-        settings[key] || "",
-      ]),
+      [...tokenKeys, ...loginKeys, ...communityKeys, ...newsWatchKeys].map(
+        key => [key, settings[key] || ""],
+      ),
     ),
     API_BASE_URL: publicUrl(settings.API_BASE_URL),
     APP_PORT: validateAppPort(settings.APP_PORT),

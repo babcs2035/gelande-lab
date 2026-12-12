@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   isResortNewsDate,
   RESORT_NEWS_BODY_MAX,
+  RESORT_NEWS_BRIEF_TONES,
   RESORT_NEWS_KINDS,
   RESORT_NEWS_REASONS,
   RESORT_NEWS_TEXT_MAX,
@@ -29,12 +30,15 @@ export const RESORT_NEWS_STATUSES = [
 export type ResortNewsStatus = (typeof RESORT_NEWS_STATUSES)[number];
 
 export const RESORT_NEWS_ORIGINS = ["manual", "auto"] as const;
-/** 自動取得の出どころ。コース・リフトの数、クローラーのコメント、お知らせ一覧、トップページ */
+/** 自動取得の出どころ。コース・リフトの数、クローラーのコメント、お知らせ一覧、トップページ、公式SNS（Instagram・Facebook・Threads） */
 export const RESORT_NEWS_DETECTORS = [
   "operation",
   "comment",
   "news",
   "top",
+  "instagram",
+  "facebook",
+  "threads",
 ] as const;
 
 export const RESORT_NEWS_MAX_BODY_BYTES = 32 * 1024;
@@ -90,6 +94,8 @@ export const resortNewsCreateSchema = z
       emptyToNull,
       httpUrlSchema.nullable().default(null),
     ),
+    /** AIが書いた一言の明暗。入れると text を題名、body を一文のまとめとして出す */
+    tone: z.enum(RESORT_NEWS_BRIEF_TONES).nullable().default(null),
     status: z.enum(["published", "held"]).default("published"),
     origin: z.enum(RESORT_NEWS_ORIGINS),
     detector: z.enum(RESORT_NEWS_DETECTORS).nullable().default(null),
@@ -99,7 +105,8 @@ export const resortNewsCreateSchema = z
   })
   .superRefine((value, context) => {
     const definition = resortNewsKindOf(value.kind);
-    if (definition.dateRequired && !value.date)
+    // AIの一言は日付を文に書くので、日付の欄が空でも受け取る（期限は掲載からの日数で決まる）
+    if (definition.dateRequired && !value.date && value.tone === null)
       context.addIssue({
         code: "custom",
         path: ["date"],
@@ -126,6 +133,8 @@ export const resortNewsRecordSchema = z.object({
   reason: z.string().nullable(),
   text: z.string(),
   body: z.string().nullable(),
+  // tone を返さない古いデータAPIの応答も読めるようにする
+  tone: z.string().nullable().default(null),
   sourceUrl: z.string().nullable(),
   status: z.string(),
   origin: z.string(),

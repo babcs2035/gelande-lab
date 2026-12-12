@@ -243,6 +243,9 @@ model SkiResort {
   resortLinks         ResortLink[]
   liveCameras         ResortLiveCamera[]
   news                ResortNews[]
+  newsChanges         ResortNewsChange[]
+  newsWatermarks      ResortNewsWatermark[]
+  socialPosts         ResortSocialPost[]
   operatingPeriods    ResortOperatingPeriod[]
 
   @@index([mergedIntoId])
@@ -422,6 +425,9 @@ model ResortNews {
   text        String    @db.VarChar(40)
   /// 詳細にだけ出す補足
   body        String?   @db.VarChar(200)
+  /// AIが書いた一言（text が題名、body が一文のまとめ）の明暗。bright / dark / neutral。
+  /// null は種類のラベル＋一言（管理画面の投稿）
+  tone        String?   @db.VarChar(10)
   sourceUrl   String?   @db.Text
   /// published（掲載）/ held（自動取得の確認待ち。公開しない）/ withdrawn（取り下げ）/ replaced（同じ系列の新しい投稿で置き換え）
   status      String    @db.VarChar(20)
@@ -441,6 +447,104 @@ model ResortNews {
   @@index([status, expiresAt])
   @@index([skiResortId, status])
   @@map("resort_news")
+}
+
+// 一言ニュースの材料の変化（変化の箱）。クローラーのコメント・お知らせの項目と、公式SNSの投稿を
+// 前回見た中身と機械的に比べ、営業に関わる変化があったスキー場ごとに1行を持つ。
+// AI（スキル write-ski-resort-news-brief）が pending を読み、一言と営業する期間の判断を返す。
+// 比べ方と語の決まりは src/server/news-watch/material.ts。
+model ResortNewsChange {
+  id           String    @id @default(cuid())
+  skiResortId  String
+  skiResort    SkiResort @relation(fields: [skiResortId], references: [id], onDelete: Cascade)
+  /// 変化の中心（comment: コメントが変わった / news: お知らせの項目・SNSの投稿が増えた）
+  place        String    @db.VarChar(20)
+  /// pending（AIの判断待ち）/ done（判断済み）/ dropped（読まずに外した）
+  status       String    @db.VarChar(20)
+  /// 初めて見る・前に見てから間が空いた（前回の記録を当てにできない）
+  firstLook    Boolean   @default(false)
+  /// 前回のコメント（無ければ null）
+  before       String?   @db.Text
+  /// 今回のコメント
+  after        String?   @db.Text
+  /// 新しく出た項目 [{ title, url, date, text, source }]。text は SNS の投稿の本文
+  newItems     Json?
+  /// 変化の出典（コメントのページ、お知らせ一覧のページ）
+  sourceUrls   String[]  @default([])
+  /// AIが返した判断ファイルの中身
+  judgment     Json?
+  /// 判断で掲載した一言（resort_news）
+  resortNewsId String?
+  detectedAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+  processedAt  DateTime? @db.Timestamptz(3)
+
+  @@index([status, detectedAt])
+  @@index([skiResortId, status])
+  @@map("resort_news_changes")
+}
+
+// 変化を比べるための「前回見た中身」。スキー場・場所（comment / news）ごとに1行。
+model ResortNewsWatermark {
+  skiResortId String
+  skiResort   SkiResort @relation(fields: [skiResortId], references: [id], onDelete: Cascade)
+  place       String    @db.VarChar(20)
+  /// comment: 前回のコメント（タグを外した文）
+  text        String?   @db.Text
+  /// comment: これまでに見た行の指紋 / news: これまでに見た項目の指紋
+  seenKeys    String[]  @default([])
+  /// 最後に比べたクローラーの結果の指紋（同じなら比べ直さない）
+  contentHash String?   @db.Char(64)
+  /// 最後に見に行った時刻（中身が変わっていなくても進める）
+  seenAt      DateTime  @db.Timestamptz(3)
+
+  @@id([skiResortId, place])
+  @@index([place, seenAt])
+  @@map("resort_news_watermarks")
+}
+
+// 公式SNSのアカウントごとの取得の記録。どのスキー場のアカウントかはリンク文書（SkiResortLinks.json）が持つ。
+model ResortSocialAccount {
+  /// instagram
+  platform     String    @db.VarChar(20)
+  username     String    @db.VarChar(100)
+  /// 最後に取りに行った時刻
+  fetchedAt    DateTime  @db.Timestamptz(3)
+  /// いちばん新しい投稿の時刻（よく投稿するアカウントを先に回す）
+  lastPostedAt DateTime? @db.Timestamptz(3)
+  /// 最後の取得の失敗の理由（成功したら null）
+  note         String?   @db.VarChar(300)
+  /// 読めないアカウント（個人用・非公開・削除）は、この時刻まで取りに行かない
+  skipUntil    DateTime? @db.Timestamptz(3)
+
+  @@id([platform, username])
+  @@index([platform, fetchedAt])
+  @@map("resort_social_accounts")
+}
+
+// 公式SNS（いまは Instagram）から取った投稿。1投稿=1行。
+// 取得は公式のAPI（Business Discovery）。変化の検知が読んだ投稿は consumedAt を入れる。
+model ResortSocialPost {
+  id          String    @id @default(cuid())
+  skiResortId String
+  skiResort   SkiResort @relation(fields: [skiResortId], references: [id], onDelete: Cascade)
+  /// instagram
+  platform    String    @db.VarChar(20)
+  username    String    @db.VarChar(100)
+  postId      String    @db.VarChar(100)
+  permalink   String    @db.Text
+  caption     String?   @db.Text
+  mediaType   String?   @db.VarChar(30)
+  mediaUrl    String?   @db.Text
+  postedAt    DateTime  @db.Timestamptz(3)
+  fetchedAt   DateTime  @default(now()) @db.Timestamptz(3)
+  /// 変化の検知がこの投稿を読んだ時刻（null はまだ読んでいない）
+  consumedAt  DateTime? @db.Timestamptz(3)
+
+  @@unique([platform, postId, skiResortId])
+  @@index([consumedAt, skiResortId])
+  @@index([skiResortId, postedAt])
+  @@map("resort_social_posts")
 }
 
 // スキー場が営業する期間の指定。人またはAIが公式の発表を調べて入れる。1件 = 1期間

@@ -5,6 +5,8 @@ const SOCIAL_HOSTS: Record<string, string> = {
   "twitter.com": "x",
   "instagram.com": "instagram",
   "facebook.com": "facebook",
+  "threads.com": "threads",
+  "threads.net": "threads",
 };
 /** アカウント名ではないパス（投稿の検索・個別の投稿など） */
 const RESERVED_SEGMENTS = new Set([

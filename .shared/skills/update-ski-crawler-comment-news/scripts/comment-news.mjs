@@ -38,7 +38,7 @@ const DAY_MS = 86_400_000;
 const STALE_DAYS = 400;
 const COMMENT_KINDS = new Set(["daily", "notice", "overall"]);
 const NEWS_KINDS = new Set(["list", "block", "external"]);
-const OPERATION_WORDS = /営業|オープン|開場|開業|休業|休止|運休|リフト|積雪|滑走|終了|延期|ゲレンデ/u;
+const OPERATION_WORDS = /営業|オープン|クローズ|開場|開業|開設|休業|休止|運休|リフト|積雪|滑走|終了|延期|ゲレンデ/u;
 /** 編集前後の差分に現れたら、触ってよい範囲を越えた疑いがある語 */
 const OUT_OF_SCOPE = /course|lift|weather|status|snow|temperature|wind|NameMap/iu;
 
@@ -197,7 +197,7 @@ async function capturingWarnings(task) {
 async function probeNews(page, place) {
   const result = { problems: [], notes: [] };
   const { value, warnings } = await capturingWarnings(() =>
-    readNews("probe", page, [{ url: place.url, itemSelector: place.itemSelector || undefined, feedUrl: place.feedUrl || undefined, filter: place.filter?.length ? place.filter : undefined }]),
+    readNews("probe", page, [{ url: place.url, itemSelector: place.itemSelector || undefined, feedUrl: place.feedUrl || undefined, filter: place.filter?.length ? place.filter : undefined, waitUntil: place.waitUntil || undefined }]),
   );
   const items = value.news;
   const dated = items.filter(item => item.date).map(item => item.date).sort();
@@ -215,7 +215,7 @@ async function probeNews(page, place) {
 
 async function probeNotice(page, place) {
   const result = { problems: [], notes: [] };
-  const { value, warnings } = await capturingWarnings(() => readNotice("probe", page, [{ url: place.url, selector: place.selector, optional: place.optional }]));
+  const { value, warnings } = await capturingWarnings(() => readNotice("probe", page, [{ url: place.url, selector: place.selector, optional: place.optional, waitUntil: place.waitUntil || undefined }]));
   const text = value.comment;
   Object.assign(result, { chars: text?.length ?? 0, text });
   if (!text && !place.optional) result.problems.push("文章が取れない（selector を見直す。告知があるときだけ現れる枠なら optional: true）");
@@ -271,7 +271,13 @@ const checkCrawler = (id, file) => {
   if (wants && source === null) problems.push("読む場所があるのにクローラーが無い（crawlNotices で作る）");
   if (!wants && file.crawler?.action === "created") problems.push("読む場所が無いのにクローラーを作っている");
   if (source === null) return problems;
-  if (file.news?.result === "found" && !/readNews\(|crawlNotices\(/u.test(source)) problems.push("クローラーがお知らせの項目を読んでいない（readNews を足す）");
+  // 取得を共有部品（shared/<名前>.ts）に任せているクローラーは、共有部品の側で読んでいればよい
+  const sharedSource = [...source.matchAll(/from "\.\.\/shared\/((?!utils|type|notices)[^"]+)"/gu)]
+    .map(match => path.join(path.dirname(crawlerPath(id)), "..", "shared", `${match[1]}.ts`))
+    .filter(shared => existsSync(shared))
+    .map(shared => readFileSync(shared, "utf8"))
+    .join("\n");
+  if (file.news?.result === "found" && !/readNews\(|crawlNotices\(/u.test(`${source}\n${sharedSource}`)) problems.push("クローラーがお知らせの項目を読んでいない（readNews を足す）");
   for (const place of [...(file.news?.places ?? []), ...(file.comment?.places ?? [])]) {
     if (!source.includes(place.url.replace(/#.*$/u, "")) && !/shared\//u.test(source.match(/from "\.\.\/shared\/(?!utils|type|notices)[^"]+"/u)?.[0] ?? "")) {
       problems.push(`調査ファイルのURLがクローラーに無い: ${place.url}`);
@@ -377,10 +383,10 @@ else if (command === "probe" || command === "check") {
       const lines = [];
       if (args.notice) {
         if (!args.selector) throw new Error("--notice には --selector が必要です");
-        const place = { url: args.url, selector: args.selector };
+        const place = { url: args.url, selector: args.selector, waitUntil: args.wait === "dom" ? "domcontentloaded" : undefined };
         printProbe(lines, "コメント", place, await probeNotice(page, place));
       } else {
-        const place = { url: args.url, itemSelector: args.selector, feedUrl: args.feed, filter: args.filter ? String(args.filter).split(",") : [] };
+        const place = { url: args.url, itemSelector: args.selector, feedUrl: args.feed, filter: args.filter ? String(args.filter).split(",") : [], waitUntil: args.wait === "dom" ? "domcontentloaded" : undefined };
         printProbe(lines, "お知らせ", place, await probeNews(page, place));
       }
       console.log(lines.join("\n"));
@@ -389,6 +395,6 @@ else if (command === "probe" || command === "check") {
     await browser.close();
   }
 } else {
-  console.log("使い方: status | prepare --ids a,b|--next n --run <dir> | probe --url <url> [--selector css] [--filter 語,語] [--feed url] | probe --notice --url <url> --selector css | check --ids a,b [--run <dir>] [--crawl]");
+  console.log("使い方: status | prepare --ids a,b|--next n --run <dir> | probe --url <url> [--selector css] [--filter 語,語] [--feed url] [--wait dom] | probe --notice --url <url> --selector css [--wait dom] | check --ids a,b [--run <dir>] [--crawl]");
   process.exitCode = 1;
 }
