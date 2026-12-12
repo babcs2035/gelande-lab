@@ -945,7 +945,7 @@
     },
     "hours_bands": {
       "description_ja": "営業の時間帯区分。**2箇所で同じ語彙を使う**: `operating_hours[].hours_type`（スキー場がその時間帯に営業しているか）と `products[].covers_hours_types`（その券がその時間帯の券か）。かつて operating_hours_types と covers_hours_types の2群に分かれていたが、regular / night / early_morning が完全に重複しており、片方だけ増やすと食い違う二重管理だった。",
-      "notes_ja": "**`closed` と `unknown` は `operating_hours` 専用**（「休業日に使える券」「いつ使えるか不明な券」は意味を持たない）。この除外は `check-taxonomy-integrity.mjs` の ALLOWED_SUBSETS に理由付きで登録してある。\n`covers_hours_types` は**1日券・複数日券・時間帯固定券（`fixed_time_window`）にのみ設定する**。1日券・複数日券は「その1券でどの区分まで滑れるか」（複数指定可、例: `[\"regular\",\"night\"]`）、`fixed_time_window`（ナイター券・ゴゴイチ券等）は「この券自体がどの区分の時間帯か」（1つだけ、例: `[\"night\"]`）を表す。回数券・ポイント券・初回利用からN時間券には設定しない（「営業区分」という概念自体が無い）。\n`fixed_time_window` にも必須にしたのは、券自体に時間帯のラベルが無いと `operating_hours` の時間帯と突き合わせて推測するしかなく、資料のページが別々だと時間表記が微妙にズレて推測が機能しないことがあるため（実際に `fixed_time_window` のナイター券を検出できないバグがあった）。",
+      "notes_ja": "**`closed` と `unknown` は `operating_hours` 専用**（「休業日に使える券」「いつ使えるか不明な券」は意味を持たない）。この除外は `check-taxonomy-integrity.mjs` の ALLOWED_SUBSETS に理由付きで登録してある。\n`covers_hours_types` は**1日券・複数日券・時間帯固定券（`fixed_time_window`）に設定する**。1日券・複数日券は「その1券でどの区分まで滑れるか」（複数指定可、例: `[\"regular\",\"night\"]`）、`fixed_time_window`（ナイター券・ゴゴイチ券等）は「この券自体がどの区分の時間帯か」（1つだけ、例: `[\"night\"]`）を表す。初回利用からN時間券（`hours_from_first_use`）には、公式が「日中のみ」「ナイターのみ」と使える区分を限っているときだけ設定する（例: 日中のみの4時間券は `[\"regular\"]`。設定が無ければ日中・ナイターのどちらでも使える券として計算される）。回数券・ポイント券・`hours_pool` には設定しない（「営業区分」という概念自体が無い）。\n`fixed_time_window` にも必須にしたのは、券自体に時間帯のラベルが無いと `operating_hours` の時間帯と突き合わせて推測するしかなく、資料のページが別々だと時間表記が微妙にズレて推測が機能しないことがあるため（実際に `fixed_time_window` のナイター券を検出できないバグがあった）。",
       "labels": {
         "regular": {
           "label_ja": "通常営業",
