@@ -42,7 +42,9 @@ import type {
   MapViewRestoreRequest,
   SelectedMapFeature,
 } from "@/features/map/types";
+import { resetShowOpenOnly } from "@/features/map/utils/mapSettingsStore";
 import { setMapSheetInset } from "@/features/map/utils/mapSheetInset";
+import { useFacilityLinkNotice } from "@/features/resort-detail/components/FacilityLinkChips";
 import {
   OperationViewToggle,
   useHeldOperationNotice,
@@ -55,8 +57,13 @@ import {
   type DetailHeaderActions,
   DetailHeaderActionsContext,
 } from "@/features/resort-detail/detailHeaderActions";
+import {
+  facilityLinkTargets,
+  featureLinksFromItems,
+} from "@/features/resort-detail/facilityLinks";
 import { SkiResortDetailView } from "@/features/resort-detail/SkiResortDetailView";
 import { getHeldOperation } from "@/features/resort-detail/utils/operationView";
+import { useResortLinkItems } from "@/features/resort-links/useResortLinkGroups";
 import { cn } from "@/lib/utils";
 import { AnimatedPanel } from "@/shared/components/AnimatedPanel";
 import {
@@ -238,6 +245,46 @@ export const HomeLayout = ({
   const selectedMapData = useDisplayedResortMapData(selectedResortData ?? null);
   // 営業時間外の持ち越しを出しているスキー場だけ、何を表示しているかを知らせる
   useHeldOperationNotice(selectedResortData?.id ?? null, selectedMapData);
+  // 施設で絞り込んでいるときは、その施設のページへすぐ飛べるようにする（見出しのチップと上からのお知らせ）
+  // 一覧のデータにキッズパーク・スノーパークのページが無いとき（ページを返す前のデータAPI）は、
+  // リンクのタブと同じリンクを読んで、そこから選ぶ
+  const needsFacilityLinkLookup = Boolean(
+    selectedResortSummary &&
+      facilityLinkTargets(selectedResortSummary, filters.features).some(
+        target =>
+          !target.url && (target.id === "kidsPark" || target.id === "snowPark"),
+      ),
+  );
+  const facilityLinkItems = useResortLinkItems(
+    needsFacilityLinkLookup && selectedResortSummary
+      ? [selectedResortSummary.id, ...selectedResortSummary.sourceResortIds]
+      : null,
+  );
+  const facilityTargets = useMemo(
+    () =>
+      selectedResortSummary
+        ? facilityLinkTargets(
+            {
+              ...selectedResortSummary,
+              featureLinks: {
+                ...(facilityLinkItems
+                  ? featureLinksFromItems(facilityLinkItems)
+                  : {}),
+                ...selectedResortSummary.featureLinks,
+              },
+            },
+            filters.features,
+          )
+        : [],
+    [selectedResortSummary, filters.features, facilityLinkItems],
+  );
+  // 読み込み中はお知らせを待ち、届いたページもまとめて1回で知らせる
+  useFacilityLinkNotice(
+    selectedResortSummary?.id ?? null,
+    needsFacilityLinkLookup && facilityLinkItems === null
+      ? null
+      : facilityTargets,
+  );
   const showsOperationViewToggle = getHeldOperation(selectedMapData) !== null;
   const [composingResortId, setComposingResortId] = useState<string | null>(
     null,
@@ -268,6 +315,10 @@ export const HomeLayout = ({
   const isEditingDetail =
     Boolean(selectedResortId) && selectedResortId === composingResortId;
   // 「見る」画面: コース・リフトの詳細、投稿1件、地図で開いたライブカメラ1台
+  // 「営業中のみ」はスキー場を開くたびにオフから始める（付けたまま移ってコースが出ないと思わせない）
+  useEffect(() => {
+    if (selectedResortId) resetShowOpenOnly();
+  }, [selectedResortId]);
   const { open: openMapPosts } = useOpenCommunityMapPosts(selectedResortId);
   const openLiveCameraId = useOpenLiveCameraId(selectedResortId);
   const isViewingMapItem =
@@ -678,6 +729,7 @@ export const HomeLayout = ({
       onMobileSheetSnapChange={onDetailSheetSnapChange}
       isDesktopMapExpanded={isDesktopDetailMapExpanded}
       liftTicketInput={filters.liftTicket ?? undefined}
+      facilityTargets={facilityTargets}
     />
   );
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronRight } from "lucide-react";
 import type { ReactNode, PointerEvent as ReactPointerEvent } from "react";
 import {
   memo,
@@ -20,6 +21,8 @@ import { LiftTicketConditionsDialog } from "@/features/lift-ticket/components/Li
 import type { LiftTicketSearchInput } from "@/features/lift-ticket/types";
 import { priceText } from "@/features/lift-ticket/utils/priceText";
 import { distanceKm } from "@/features/map/utils/distance";
+import { openDetailOnTab } from "@/features/resort-detail/detailTab";
+import { facilityLinkTargets } from "@/features/resort-detail/facilityLinks";
 import { ResortNewsLine } from "@/features/resort-news/ResortNewsLine";
 import { cn } from "@/lib/utils";
 import { CompareResortButton } from "@/shared/components/CompareResortButton";
@@ -29,7 +32,7 @@ import {
   formatDistanceKm,
   knownCourseDistance,
 } from "@/shared/course-lift/courseDistance";
-import { RESORT_FEATURES, type ResortFeatureId } from "@/shared/resortFeatures";
+import type { ResortFeatureId } from "@/shared/resortFeatures";
 import { getDisplayFormerNames } from "@/shared/utils/displayFormerNames";
 import type { MapSkiResort } from "@/types/skiResorts";
 import { useGoogleMapsLinks } from "../hooks/useGoogleMapsLinks";
@@ -85,7 +88,7 @@ const hasListCoordinate = (resort: MapSkiResort) =>
 export type ResortFeatureLines = {
   yukiMagi: boolean;
   evCharger: boolean;
-  /** 絞り込みで選んだ施設。1つでも選ぶと、そのスキー場にある施設を1行に並べる */
+  /** 絞り込みで選んだ施設。選んだ施設のページへ飛ぶボタンを1行に並べる */
   features?: readonly ResortFeatureId[];
 };
 
@@ -143,33 +146,67 @@ const ListMetric = ({
 /** 雪マジ・EV充電の1行。必ず1行に収め、はみ出す分は省略（…）にする */
 const NO_FEATURES: readonly ResortFeatureId[] = [];
 
-/** そのスキー場にある施設。絞り込みで選んだものを濃く出す */
-const FacilityLine = ({
-  ids,
-  selected,
-}: {
-  ids: readonly ResortFeatureId[];
-  selected: readonly ResortFeatureId[];
-}) => (
-  <p className="mt-1 flex min-w-0 flex-wrap items-center gap-1">
-    {RESORT_FEATURES.filter(feature => ids.includes(feature.id)).map(
-      feature => (
-        <span
-          key={feature.id}
-          className={cn(
-            "shrink-0 rounded px-1.5 py-0.5 leading-4",
-            LIST_LABEL_TYPOGRAPHY,
-            selected.includes(feature.id)
-              ? "bg-blue-600 text-white"
-              : "bg-slate-100 text-slate-700",
-          )}
-        >
-          {feature.label}
-        </span>
-      ),
-    )}
-  </p>
+const FACILITY_LINK_CLASS = cn(
+  "inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-md border border-border bg-background px-1.5 py-0.5 leading-4 text-primary transition-colors hover:bg-muted hover:no-underline",
+  LIST_LABEL_TYPOGRAPHY,
 );
+
+const stopCardSelect = (event: { stopPropagation: () => void }) =>
+  event.stopPropagation();
+
+/**
+ * 施設を選んでいるあいだ、選んだ施設のページへすぐ飛べるボタンを1行に並べる。
+ * キッズパーク・スノーパーク・スクールは公式のページを別タブで開き、
+ * ライブカメラは詳細のカメラのタブを開く。ゴンドラ・高速リフトは開くページが無いので出さない。
+ * ページをまだ返さないデータAPIのときは、詳細のリンクのタブを開く。
+ */
+const FacilityLinksLine = ({
+  resort,
+  selected,
+  onOpenDetail,
+}: {
+  resort: MapSkiResort;
+  selected: readonly ResortFeatureId[];
+  onOpenDetail: () => void;
+}) => {
+  const targets = facilityLinkTargets(resort, selected);
+  if (targets.length === 0) return null;
+  return (
+    <p
+      data-ski-resort-list-actions="true"
+      className="mt-1 flex min-w-0 flex-wrap items-center gap-1"
+      onPointerDown={stopCardSelect}
+    >
+      {targets.map(target =>
+        target.url ? (
+          <ExternalLinkComponent
+            key={target.key}
+            href={target.url}
+            onClick={stopCardSelect}
+            className={FACILITY_LINK_CLASS}
+            iconClassName="size-3 shrink-0"
+          >
+            {target.label}
+          </ExternalLinkComponent>
+        ) : (
+          <button
+            key={target.key}
+            type="button"
+            className={FACILITY_LINK_CLASS}
+            onClick={event => {
+              event.stopPropagation();
+              openDetailOnTab(resort.id, target.tab);
+              onOpenDetail();
+            }}
+          >
+            {target.label}
+            <ChevronRight className="size-3 shrink-0" aria-hidden="true" />
+          </button>
+        ),
+      )}
+    </p>
+  );
+};
 
 const FeatureLine = ({
   label,
@@ -774,9 +811,10 @@ const SkiResortListItem = memo(
               />
             )}
             {selectedFeatures.length > 0 && (
-              <FacilityLine
-                ids={resort.featureIds ?? NO_FEATURES}
+              <FacilityLinksLine
+                resort={resort}
                 selected={selectedFeatures}
+                onOpenDetail={handleSelect}
               />
             )}
             {distance !== null && (

@@ -1,18 +1,17 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { FavoriteButton } from "@/features/favorites/FavoriteButton";
 import { CopyResortNameButton } from "@/shared/components/CopyResortNameButton";
 import { FormerResortNames } from "@/shared/components/FormerResortNames";
 import { PanelCloseButton } from "@/shared/components/PanelCloseButton";
 import { RubyText } from "@/shared/components/RubyText";
-import type { ResortFeatureId } from "@/shared/resortFeatures";
 import type {
   ResortFormerName,
   ResortRubySegment,
 } from "@/shared/types/resortReading";
 import { getDisplayFormerNames } from "@/shared/utils/displayFormerNames";
 import { useDetailHeaderActions } from "../detailHeaderActions";
-import { ResortFacilityChips } from "./ResortFacilityChips";
 import {
   ResortFeatureChips,
   type ResortFeatureData,
@@ -29,8 +28,8 @@ type Props = {
   hasEvCharger: boolean;
   /** 詳細の読み込み前は null（雪マジ・EV充電のチップは押せない） */
   features: ResortFeatureData | null;
-  /** そのスキー場にある施設（絞り込みの「施設」と同じ項目） */
-  featureIds?: readonly ResortFeatureId[] | null;
+  /** 絞り込みで選んだ施設のページへ飛ぶチップ（FacilityLinkChips） */
+  facilityLinks?: ReactNode;
   onClose: () => void;
 };
 
@@ -52,7 +51,7 @@ export const MobileDetailHeader = ({
   hasYukiMagi,
   hasEvCharger,
   features,
-  featureIds,
+  facilityLinks,
   onClose,
 }: Props) => {
   const actions = useDetailHeaderActions();
@@ -87,7 +86,7 @@ export const MobileDetailHeader = ({
             data={features}
             size="sm"
           />
-          <ResortFacilityChips ids={featureIds} />
+          {facilityLinks}
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-2">

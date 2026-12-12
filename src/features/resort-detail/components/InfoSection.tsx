@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { FavoriteButton } from "@/features/favorites/FavoriteButton";
 import { cn } from "@/lib/utils";
 import { CompareResortButton } from "@/shared/components/CompareResortButton";
@@ -7,11 +8,9 @@ import { CopyResortNameButton } from "@/shared/components/CopyResortNameButton";
 import { FormerResortNames } from "@/shared/components/FormerResortNames";
 import { PanelCloseButton } from "@/shared/components/PanelCloseButton";
 import { RubyText } from "@/shared/components/RubyText";
-import type { ResortFeatureId } from "@/shared/resortFeatures";
 import { getDisplayFormerNames } from "@/shared/utils/displayFormerNames";
 import { useDetailHeaderActions } from "../detailHeaderActions";
 import type { Resort } from "../types";
-import { ResortFacilityChips } from "./ResortFacilityChips";
 import {
   ResortFeatureChips,
   type ResortFeatureData,
@@ -25,8 +24,6 @@ type ResortInfo = Pick<
   hasEvCharger?: boolean;
   /** 読み込み前は null。雪マジ・EV充電のチップは押せない */
   features?: ResortFeatureData | null;
-  /** そのスキー場にある施設（絞り込みの「施設」と同じ項目） */
-  featureIds?: readonly ResortFeatureId[] | null;
 };
 
 export const InfoSection = ({
@@ -34,11 +31,14 @@ export const InfoSection = ({
   isCompareSelected,
   onToggleCompare,
   onClose,
+  facilityLinks,
 }: {
   resort: ResortInfo;
   isCompareSelected: boolean;
   onToggleCompare: (id: string, selected: boolean) => void;
   onClose: () => void;
+  /** 絞り込みで選んだ施設のページへ飛ぶチップ（FacilityLinkChips） */
+  facilityLinks?: ReactNode;
 }) => {
   const actions = useDetailHeaderActions();
   const displayFormerNames = getDisplayFormerNames(resort, resort.formerNames);
@@ -80,7 +80,7 @@ export const InfoSection = ({
             hasEvCharger={resort.hasEvCharger ?? false}
             data={resort.features ?? null}
           />
-          <ResortFacilityChips ids={resort.featureIds} />
+          {facilityLinks}
         </p>
         {actions.compare && !actions.floatingCompare && (
           <CompareResortButton

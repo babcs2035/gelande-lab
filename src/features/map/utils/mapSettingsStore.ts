@@ -1,5 +1,6 @@
 import type { CourseColorMode, MapTileVariant } from "../types";
 import {
+  ALL_COURSE_STATUSES,
   DEFAULT_MAP_DISPLAY_SETTINGS,
   type MapDisplaySettings,
 } from "./mapDisplaySettings";
@@ -44,7 +45,8 @@ const SETTINGS_KEY = "rusutsu.mapDisplaySettings.v1";
 // 画面ごとの既定へ戻すため、以前の保存は引き継がない。
 const BACKGROUNDS_KEY = "rusutsu.mapBackgrounds.v1";
 const COURSE_COLOR_MODE_KEY = "rusutsu.courseColorMode.v1";
-const SHOW_OPEN_ONLY_KEY = "rusutsu.mapShowOpenOnly.v1";
+// 「営業中のみ」は保存しない（スキー場を開くたびにオフから始める）。以前の保存は読まずに消す
+const LEGACY_SHOW_OPEN_ONLY_KEY = "rusutsu.mapShowOpenOnly.v1";
 
 export const DEFAULT_MAP_SETTINGS_STATE: MapSettingsState = {
   settings: DEFAULT_MAP_DISPLAY_SETTINGS,
@@ -123,7 +125,16 @@ function readBackgrounds(): Record<MapBackgroundScope, MapBackground> {
   };
 }
 
+function removeItem(key: string): void {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // 保存が禁止されていても地図は使える
+  }
+}
+
 function readState(): MapSettingsState {
+  removeItem(LEGACY_SHOW_OPEN_ONLY_KEY);
   const courseColorMode = readItem(COURSE_COLOR_MODE_KEY);
   return {
     settings: readSettings(),
@@ -132,7 +143,7 @@ function readState(): MapSettingsState {
       courseColorMode === "difficulty" || courseColorMode === "slope"
         ? courseColorMode
         : DEFAULT_MAP_SETTINGS_STATE.courseColorMode,
-    showOpenOnly: readItem(SHOW_OPEN_ONLY_KEY) === "true",
+    showOpenOnly: false,
   };
 }
 
@@ -164,9 +175,6 @@ function setState(next: MapSettingsState): void {
   }
   if (next.courseColorMode !== previous.courseColorMode) {
     writeItem(COURSE_COLOR_MODE_KEY, next.courseColorMode);
-  }
-  if (next.showOpenOnly !== previous.showOpenOnly) {
-    writeItem(SHOW_OPEN_ONLY_KEY, String(next.showOpenOnly));
   }
   for (const listener of listeners) listener();
 }
@@ -225,6 +233,26 @@ export function setShowOpenOnly(showOpenOnly: boolean): void {
   if (showOpenOnly !== current.showOpenOnly) {
     setState({ ...current, showOpenOnly });
   }
+}
+
+/**
+ * スキー場を開いたときに呼ぶ。「営業中のみ」を切り、コースの ○△×・不明を全部出す状態に戻す。
+ * 前のスキー場で付けたまま、別のスキー場でコースが出ないと思わせないため。
+ */
+export function resetShowOpenOnly(): void {
+  const current = getMapSettingsState();
+  const statuses = current.settings.courseStatuses;
+  const allShown = Object.entries(ALL_COURSE_STATUSES).every(
+    ([status, shown]) => statuses[status as keyof typeof statuses] === shown,
+  );
+  if (!current.showOpenOnly && allShown) return;
+  setState({
+    ...current,
+    showOpenOnly: false,
+    settings: allShown
+      ? current.settings
+      : { ...current.settings, courseStatuses: ALL_COURSE_STATUSES },
+  });
 }
 
 /** 試験用。保存値を読み直す */

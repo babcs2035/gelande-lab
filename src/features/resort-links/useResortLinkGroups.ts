@@ -36,7 +36,7 @@ const remember = (key: string, items: ResortLinkItem[]) => {
 };
 
 /** まだ読んでいないスキー場を、数件ずつまとめて読みに行く */
-const requestMissing = (targets: Target[]) => {
+const requestMissing = (targets: readonly Pick<Target, "ids" | "key">[]) => {
   const missing = targets.filter(
     target => !loadedLinks.has(target.key) && !pendingLinks.has(target.key),
   );
@@ -120,4 +120,34 @@ export const useResortLinkGroups = (
       }),
     [targets, settled],
   );
+};
+
+/**
+ * 1スキー場のリンク（リンクのタブと同じ読み込み・同じ記憶を使う）。
+ * ids が null のあいだは読まない。読み終えるまでは null、読めなかったときは空。
+ */
+export const useResortLinkItems = (
+  ids: readonly string[] | null,
+): ResortLinkItem[] | null => {
+  const key = ids ? [...new Set(ids)].join(",") : null;
+  const [settled, setSettled] = useState<{
+    key: string;
+    failed: boolean;
+  } | null>(null);
+  useEffect(() => {
+    if (!key) return;
+    let cancelled = false;
+    requestMissing([{ ids: key.split(","), key }]);
+    const mark = (failed: boolean) => () => {
+      if (!cancelled) setSettled({ key, failed });
+    };
+    pendingLinks.get(key)?.then(mark(false), mark(true));
+    return () => {
+      cancelled = true;
+    };
+  }, [key]);
+  if (!key) return null;
+  const items = loadedLinks.get(key);
+  if (items) return items;
+  return settled?.key === key && settled.failed ? [] : null;
 };

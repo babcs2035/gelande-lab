@@ -312,6 +312,14 @@ html body [data-sonner-toaster] {
   --normal-text: var(--popover-foreground);
 }
 
+/* 上から出す知らせは1つずつ出す (shared/components/TopNotice)．触れて広がった表示 (expanded) でも，
+   前に出ていた知らせの高さぶん下へずれないよう，いつも一番上の位置・中身の高さに置く */
+html body [data-sonner-toaster][data-y-position="top"]
+  [data-sonner-toast][data-mounted="true"][data-expanded="true"]:not([data-removed="true"]) {
+  --y: translateY(0);
+  height: auto;
+}
+
 html body :is(.maplibregl-map, .leaflet-bar a, .leaflet-container a.leaflet-popup-close-button) {
   font-family: inherit;
 }

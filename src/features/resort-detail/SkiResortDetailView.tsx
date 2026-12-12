@@ -84,6 +84,7 @@ import { PanelHeader } from "@/shared/components/PanelHeader";
 import { PanelResizeHandle } from "@/shared/components/PanelResizeHandle";
 import type { MapSkiResort, NullableSkiResortDetail } from "@/types/skiResorts";
 import { DetailTabs } from "./components/DetailTabs";
+import { FacilityLinkChips } from "./components/FacilityLinkChips";
 import { FinalizedFeatureDetail } from "./components/FinalizedFeatureDetail";
 import { MobileDetailHeader } from "./components/MobileDetailHeader";
 import { resortFeatureDataOf } from "./components/ResortFeatureChips";
@@ -91,6 +92,8 @@ import {
   SimultaneousToggle,
   useSimultaneousView,
 } from "./components/SimultaneousToggle";
+import { detailStateKey, openDetailOnTab } from "./detailTab";
+import type { FacilityLinkTarget } from "./facilityLinks";
 import { useBodyScrollLock } from "./hooks/useBodyScrollLock";
 import {
   InfoSection,
@@ -138,6 +141,8 @@ type Props = {
   isDesktopMapExpanded?: boolean;
   /** 検索画面で指定した料金計算の条件。料金タブの最初の入力にする */
   liftTicketInput?: LiftTicketSearchInput;
+  /** 絞り込みで選んだ施設のうち、開く先があるもの。見出しにチップで出す */
+  facilityTargets?: readonly FacilityLinkTarget[];
 };
 
 /**
@@ -152,6 +157,7 @@ const detailTabs = (hasCameras: boolean): string[] =>
 /** 全開にしたスマホの下シートの上端。地図をわずかに残し、シートだと分かるようにする */
 const MOBILE_SHEET_TOP = "calc(env(safe-area-inset-top, 0px) + 0.5rem)";
 const noop = () => undefined;
+const NO_FACILITY_TARGETS: readonly FacilityLinkTarget[] = [];
 
 /**
  * 詳細データの取得待ちに出す中身（PC の右パネル）。
@@ -165,6 +171,7 @@ const DetailLoadingPanel = ({
   onToggleCompare,
   onClose,
   onCancelCompose,
+  facilityLinks,
 }: {
   summary: MapSkiResort | null;
   isCompareSelected: boolean;
@@ -175,6 +182,7 @@ const DetailLoadingPanel = ({
    * 同じ見出しを出す（届いたら投稿画面がそのまま引き継ぐ）。
    */
   onCancelCompose?: () => void;
+  facilityLinks?: ReactNode;
 }) => (
   <div
     className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-white"
@@ -199,11 +207,11 @@ const DetailLoadingPanel = ({
           town: summary.town,
           yukiMagi: Boolean(summary.yukiMagiId),
           hasEvCharger: Boolean(summary.evChargerSummary),
-          featureIds: summary.featureIds,
         }}
         isCompareSelected={isCompareSelected}
         onToggleCompare={onToggleCompare}
         onClose={onClose}
+        facilityLinks={facilityLinks}
       />
     )}
     <LoadingSpinner className="min-h-0 flex-1 bg-white" />
@@ -229,15 +237,26 @@ export const SkiResortDetailView = ({
   onMobileSheetSnapChange = noop,
   isDesktopMapExpanded = false,
   liftTicketInput,
+  facilityTargets = NO_FACILITY_TARGETS,
 }: Props) => {
   // 「〇〇も同時に表示」中は、地図と地図で選んだ線の詳細を組全体で扱う
   const simultaneous = useSimultaneousView(resortData ?? null);
   const displayedMapData = simultaneous.mapData;
-  const stateKey = `rusutsu:detail:v1:${resortData?.id ?? "loading"}`;
+  const stateKey = detailStateKey(resortData?.id);
   const [storedTab, setActiveTab] = useScreenState<string>(
     `${stateKey}:tab`,
     tabSchema,
     ALL_TABS[0],
+  );
+  const facilityLinks = (
+    <FacilityLinkChips
+      targets={facilityTargets}
+      onOpenTab={tab => {
+        // 読み込み中は「読み込み中」の画面状態なので、届いたスキー場の画面にも書いておく
+        if (resortSummary?.id) openDetailOnTab(resortSummary.id, tab);
+        setActiveTab(tab);
+      }}
+    />
   );
   // カメラの一覧は詳細と並んで読み始める。読み込み中のタブの行も、分かっていれば
   // 「カメラ」込みで出し、届いたときにタブが詰め直されないようにする
@@ -784,7 +803,7 @@ export const SkiResortDetailView = ({
                   hasYukiMagi={Boolean(resortSummary?.yukiMagiId)}
                   hasEvCharger={Boolean(resortSummary?.evChargerSummary)}
                   features={null}
-                  featureIds={resortSummary?.featureIds}
+                  facilityLinks={facilityLinks}
                   onClose={onClose}
                 />
               )}
@@ -822,6 +841,7 @@ export const SkiResortDetailView = ({
               onToggleCompare={onToggleCompare}
               onClose={onClose}
               onCancelCompose={cancelPendingCompose}
+              facilityLinks={facilityLinks}
             />
           </AnimatedPanel>
         </div>
@@ -842,8 +862,6 @@ export const SkiResortDetailView = ({
     town: resort.town,
     yukiMagi: Boolean(resort.yukiMagi),
     features: resortFeatureDataOf(resort),
-    // 施設の有無は一覧のデータが持つ。読み込み中の見出しと同じものを出し、届いたときに行が動かないようにする
-    featureIds: resortSummary?.featureIds,
   };
   // 「〇〇も同時に表示」は、地図（「営業中のみ」の上）と、効くタブの中に置く。
   // どちらも同じ選択を見ていて、片方を変えるともう片方も変わる。
@@ -888,6 +906,7 @@ export const SkiResortDetailView = ({
       isCompareSelected={isCompareSelected}
       onToggleCompare={onToggleCompare}
       onClose={onClose}
+      facilityLinks={facilityLinks}
     />
   );
   const finalizedCourseGroups = createFinalizedCourseGroups(
@@ -1134,7 +1153,7 @@ export const SkiResortDetailView = ({
           hasYukiMagi={Boolean(resort.yukiMagi)}
           hasEvCharger={(resort.evChargers?.length ?? 0) > 0}
           features={resortInfo.features}
-          featureIds={resortInfo.featureIds}
+          facilityLinks={facilityLinks}
           onClose={onClose}
         />
         {/* シートを畳んでも、タブまでは残す。畳んだままタブを押したら、

@@ -15,7 +15,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { toast } from "sonner";
 import {
   createConnectedCourseElevationProfile,
   createLiftElevationProfile,
@@ -60,6 +59,7 @@ import {
 } from "@/features/community/mapPostStore";
 import { LiveCameraMapOverlay } from "@/features/live-cameras/LiveCameraMapOverlay";
 import { useOpenLiveCameraId } from "@/features/live-cameras/openCameraStore";
+import { dismissTopNotice, showTopNotice } from "@/shared/components/TopNotice";
 import { FinalizedMapToolbar } from "./components/FinalizedMapToolbar";
 import { MapCourseStatusControl } from "./components/MapCourseStatusControl";
 import { MapErrorBoundary } from "./components/MapErrorBoundary";
@@ -770,7 +770,7 @@ function MapLibreResortMapContent({
     // 一覧へ戻ったら忘れ、同じスキー場を開き直したときもまた知らせる
     if (!showsOpenOnlyNotice || !showOpenOnly) {
       openOnlyNoticeResortRef.current = null;
-      toast.dismiss(OPEN_ONLY_NOTICE_ID);
+      dismissTopNotice(OPEN_ONLY_NOTICE_ID);
       return;
     }
     if (
@@ -783,9 +783,10 @@ function MapLibreResortMapContent({
       openOnlyNoticeResortRef.current = selectedResortId;
       const notice = getOpenOnlyUnknownNotice(finalizedMapData);
       if (notice)
-        toast.info(notice, {
+        showTopNotice({
           id: OPEN_ONLY_NOTICE_ID,
-          position: "top-center",
+          content: notice,
+          kind: "info",
           duration: 6000,
         });
     }, 300);

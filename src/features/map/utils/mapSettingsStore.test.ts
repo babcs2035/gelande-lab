@@ -1,12 +1,18 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { DEFAULT_MAP_DISPLAY_SETTINGS } from "./mapDisplaySettings";
+import {
+  ALL_COURSE_STATUSES,
+  DEFAULT_MAP_DISPLAY_SETTINGS,
+  OPEN_COURSE_STATUSES,
+} from "./mapDisplaySettings";
 import {
   DEFAULT_MAP_BACKGROUNDS,
   getMapSettingsState,
   resetMapSettingsStateForTest,
+  resetShowOpenOnly,
   setMapDisplaySettings,
   setMapTileVariant,
+  setShowOpenOnly,
   subscribeMapSettings,
 } from "./mapSettingsStore";
 
@@ -18,6 +24,9 @@ Object.defineProperty(globalThis, "window", {
       getItem: (key: string) => stored.get(key) ?? null,
       setItem: (key: string, value: string) => {
         stored.set(key, value);
+      },
+      removeItem: (key: string) => {
+        stored.delete(key);
       },
     },
   },
@@ -92,4 +101,24 @@ test("壊れた保存値は既定に戻し、変更は開いている全地図�
   unsubscribe();
   setMapTileVariant("overview", "pale");
   assert.equal(calls, 1);
+});
+
+test("「営業中のみ」は保存せず、スキー場を開いたら切って全部のコースを出す", () => {
+  stored.set("rusutsu.mapShowOpenOnly.v1", "true");
+  assert.equal(getMapSettingsState().showOpenOnly, false);
+  assert.equal(stored.has("rusutsu.mapShowOpenOnly.v1"), false);
+
+  setMapDisplaySettings("resort", {
+    ...getMapSettingsState().settings,
+    courseStatuses: OPEN_COURSE_STATUSES,
+  });
+  setShowOpenOnly(true);
+  assert.equal(stored.has("rusutsu.mapShowOpenOnly.v1"), false);
+
+  resetShowOpenOnly();
+  assert.equal(getMapSettingsState().showOpenOnly, false);
+  assert.deepEqual(
+    getMapSettingsState().settings.courseStatuses,
+    ALL_COURSE_STATUSES,
+  );
 });
